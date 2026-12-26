@@ -1,0 +1,17 @@
+# Railway service "api". In the service settings set:
+#   Root Directory: /   (the whole pnpm workspace is needed)
+#   Config file path: /apps/api/railway.toml
+# Postgres must be Railway's pgvector template; Redis in the same project.
+[build]
+builder = "NIXPACKS"
+buildCommand = "pnpm install --frozen-lockfile && pnpm build:api"
+watchPatterns = ["apps/api/**", "packages/shared/**", "pnpm-lock.yaml", "package.json"]
+
+[deploy]
+# Migrations, then the idempotent court seed, then the server (see apps/api package.json).
+startCommand = "pnpm --filter @gaskiya/api start:migrate"
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
+numReplicas = 1

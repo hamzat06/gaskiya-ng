@@ -1,0 +1,3 @@
+# Shared by both Railway services: Node 22 and pnpm from package.json's packageManager.
+[variables]
+NIXPACKS_NODE_VERSION = "22"

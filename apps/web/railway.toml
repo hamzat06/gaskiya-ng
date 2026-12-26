@@ -1,0 +1,14 @@
+# Railway service "web" (only if the web app stays on Railway after the day-1 wildcard test).
+#   Root Directory: /
+#   Config file path: /apps/web/railway.toml
+#   Custom domains: gaskiya.ng and *.gaskiya.ng
+[build]
+builder = "NIXPACKS"
+buildCommand = "pnpm install --frozen-lockfile && pnpm build:web"
+watchPatterns = ["apps/web/**", "packages/shared/**", "pnpm-lock.yaml", "package.json"]
+
+[deploy]
+startCommand = "pnpm --filter @gaskiya/web start"
+healthcheckPath = "/"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
