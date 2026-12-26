@@ -234,6 +234,15 @@ export const ErrorCode = z.enum([
   'NOT_FOUND',
   'FORBIDDEN',
   'INTERNAL',
+  'SEAT_LIMIT',
+  'LAST_ADMIN',
+  'ALREADY_MEMBER',
+  'ALREADY_INVITED',
+  'INVITE_INVALID',
+  'INVITE_WRONG_ACCOUNT',
+  'ACCOUNT_EXISTS',
+  'REASSIGN_REQUIRED',
+  'CONFLICT',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

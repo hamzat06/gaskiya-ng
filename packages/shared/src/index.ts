@@ -4,3 +4,6 @@ export * from './tenancy.js';
 export * from './inspector.js';
 export * from './phone.js';
 export * from './auth.js';
+export * from './plans.js';
+export * from './members.js';
+export * from './dates.js';
