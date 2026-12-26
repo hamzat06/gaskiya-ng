@@ -1,0 +1,715 @@
+// Gaskiya 2.0 — Prisma schema (SPEC.md "Data model").
+// Conventions:
+//   - TS fields are camelCase, columns and tables are snake_case (@map / @@map).
+//   - IDs are UUIDv7 (time-ordered).
+//   - Every firm-owned model has firm_id, created_at, updated_at; trashable ones add deleted_at.
+//   - Children of a case carry firm_id and reference the case through (firm_id, case_id), so the
+//     database itself refuses a row that points at another firm's case.
+//   - Money is stored in kobo as BigInt.
+//   - All timestamps are timestamptz (UTC). Hearing.date is a calendar date in Lagos.
+
+generator client {
+  provider            = "prisma-client"
+  output              = "../generated/prisma"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────────────────────── Enums ─────────────────────────────
+
+enum UserStatus {
+  ACTIVE
+  CLOSED
+}
+
+enum SignupType {
+  SOLO
+  FIRM
+}
+
+enum Plan {
+  SOLO
+  FIRM
+  PRO
+  ENTERPRISE
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  GRACE // failed renewal, 7 days before read-only
+  EXPIRED // read-only
+  CANCELLED // read-only once the paid period ends
+}
+
+enum BillingInterval {
+  MONTHLY
+  ANNUAL
+}
+
+enum Role {
+  ADMIN
+  LAWYER
+  STAFF
+}
+
+enum MembershipStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum EmailCodePurpose {
+  VERIFY
+  RESET
+}
+
+enum ClientType {
+  INDIVIDUAL
+  CORPORATE
+}
+
+enum CourtType {
+  HIGH_COURT
+  FEDERAL_HIGH_COURT
+  MAGISTRATE_COURT
+  COURT_OF_APPEAL
+}
+
+enum CaseStatus {
+  ACTIVE
+  ADJOURNED
+  PENDING
+  CLOSED
+}
+
+enum CaseType {
+  CIVIL
+  CRIMINAL
+  LAND_PROPERTY
+  FAMILY // matrimonial, custody
+  PROBATE // estates, letters of administration
+  COMMERCIAL // contracts, debt recovery, banking
+  EMPLOYMENT
+  FUNDAMENTAL_RIGHTS
+  ELECTION_PETITION
+  CORPORATE // company matters, winding up
+  TAX
+  ARBITRATION
+  APPEAL
+  OTHER
+}
+
+enum PartyRole {
+  CLAIMANT
+  DEFENDANT
+  APPELLANT
+  RESPONDENT
+  APPLICANT
+  PETITIONER
+  PROSECUTION
+  ACCUSED
+  INTERVENER
+  THIRD_PARTY
+  OTHER
+}
+
+enum HearingPurpose {
+  MENTION
+  HEARING
+  TRIAL
+  MOTION
+  ADOPTION
+  RULING
+  JUDGMENT
+  REPORT
+  OTHER
+}
+
+enum DocumentType {
+  PROCESS
+  MOTION
+  JUDGMENT
+  CORRESPONDENCE
+  EVIDENCE
+  OTHER
+}
+
+enum TextStatus {
+  PENDING
+  EXTRACTED
+  NO_TEXT
+  FAILED
+}
+
+enum InvoiceStatus {
+  DRAFT
+  SENT
+  PART_PAID
+  PAID
+  OVERDUE
+  CANCELLED
+}
+
+enum PaymentMethod {
+  PAYSTACK
+  CASH
+  BANK_TRANSFER
+  USSD
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  LOGGED // log driver: written, not sent
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+  SKIPPED // channel unavailable
+  BLOCKED // staging allow-list
+}
+
+// ───────────────────────── Accounts & tenancy ─────────────────────────
+
+/// Global account. Not firm-scoped. email/passwordHash/phone are erased when an account closes.
+model User {
+  id              String     @id @default(uuid(7)) @db.Uuid
+  email           String?    @unique // stored lower-case; null once the account is closed
+  passwordHash    String?    @map("password_hash")
+  fullName        String     @map("full_name")
+  phone           String? // E.164
+  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  totpSecret      String?    @map("totp_secret") // Phase 2 (two-step login)
+  status          UserStatus @default(ACTIVE)
+  closedAt        DateTime?  @map("closed_at") @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships            Membership[]
+  deactivatedMemberships Membership[]   @relation("MembershipDeactivatedBy")
+  refreshTokens          RefreshToken[]
+  emailCodes             EmailCode[]
+  invitesSent            Invite[]       @relation("InviteInvitedBy")
+
+  @@map("users")
+}
+
+model Firm {
+  id                  String             @id @default(uuid(7)) @db.Uuid
+  name                String
+  slug                String             @unique
+  email               String
+  phone               String?
+  nbaNumber           String?            @map("nba_number")
+  address             String?
+  city                String?
+  state               String?
+  logoUrl             String?            @map("logo_url")
+  brandColour         String?            @map("brand_colour")
+  plan                Plan? // null while on trial (no plan picked at sign-up)
+  subscriptionStatus  SubscriptionStatus @default(TRIAL) @map("subscription_status")
+  trialEndsAt         DateTime           @map("trial_ends_at") @db.Timestamptz(3)
+  signupType          SignupType         @map("signup_type")
+  onboardingCompleted Boolean            @default(false) @map("onboarding_completed")
+  storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  memberships      Membership[]
+  invites          Invite[]
+  clients          Client[]
+  cases            Case[]
+  caseParties      CaseParty[]
+  caseAssignments  CaseAssignment[]
+  hearings         Hearing[]
+  caseNotes        CaseNote[]
+  documents        Document[]
+  documentTexts    DocumentText[]
+  invoices         Invoice[]
+  invoiceItems     InvoiceItem[]
+  payments         Payment[]
+  subscription     Subscription?
+  notificationLogs NotificationLog[]
+  auditLogs        AuditLog[]
+  judgesAdded      Judge[]
+
+  @@map("firms")
+}
+
+model Membership {
+  id              String           @id @default(uuid(7)) @db.Uuid
+  userId          String           @map("user_id") @db.Uuid
+  firmId          String           @map("firm_id") @db.Uuid
+  role            Role
+  status          MembershipStatus @default(ACTIVE)
+  deactivatedAt   DateTime?        @map("deactivated_at") @db.Timestamptz(3)
+  deactivatedById String?          @map("deactivated_by") @db.Uuid
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  user                   User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
+  firm                   Firm                    @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  deactivatedBy          User?                   @relation("MembershipDeactivatedBy", fields: [deactivatedById], references: [id], onDelete: SetNull)
+  assignments            CaseAssignment[]
+  notificationPreference NotificationPreference?
+
+  @@unique([userId, firmId])
+  @@unique([firmId, id]) // target for (firm_id, membership_id) foreign keys
+  @@index([firmId, status])
+  @@map("memberships")
+}
+
+model Invite {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  firmId      String    @map("firm_id") @db.Uuid
+  email       String // lower-case
+  role        Role
+  tokenHash   String    @unique @map("token_hash") // SHA-256 of the link token
+  invitedById String    @map("invited_by") @db.Uuid
+  expiresAt   DateTime  @map("expires_at") @db.Timestamptz(3) // 7 days
+  acceptedAt  DateTime? @map("accepted_at") @db.Timestamptz(3)
+  cancelledAt DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm      Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  invitedBy User @relation("InviteInvitedBy", fields: [invitedById], references: [id], onDelete: Restrict)
+
+  @@index([firmId, email])
+  @@map("invites")
+}
+
+/// Belongs to the user, not a firm. Rotated on every use; reuse revokes the whole family.
+model RefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash") // SHA-256
+  familyId     String    @map("family_id") @db.Uuid
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @unique @map("replaced_by_id") @db.Uuid
+  userAgent    String?   @map("user_agent")
+  ip           String?
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user       User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  replacedBy RefreshToken? @relation("RefreshTokenRotation", fields: [replacedById], references: [id], onDelete: SetNull)
+  replaces   RefreshToken? @relation("RefreshTokenRotation")
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model EmailCode {
+  id        String           @id @default(uuid(7)) @db.Uuid
+  userId    String           @map("user_id") @db.Uuid
+  purpose   EmailCodePurpose
+  codeHash  String           @map("code_hash")
+  expiresAt DateTime         @map("expires_at") @db.Timestamptz(3)
+  attempts  Int              @default(0) // max 5 wrong tries
+  usedAt    DateTime?        @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@map("email_codes")
+}
+
+// ───────────────────────── Shared reference data ─────────────────────────
+
+/// Shared across all firms. Seeded.
+model Court {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  state     String // "Lagos", "FCT", "Rivers"
+  courtType CourtType @map("court_type")
+  division  String // "Ikeja", "Lagos Judicial Division", ...
+  name      String // display name
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  judges Judge[]
+  cases  Case[]
+
+  @@unique([courtType, state, division])
+  @@index([state])
+  @@map("courts")
+}
+
+/// Shared across all firms; any firm can add one (added_by_firm_id records who).
+model Judge {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  courtId       String   @map("court_id") @db.Uuid
+  name          String
+  nameNorm      String   @map("name_norm")
+  addedByFirmId String?  @map("added_by_firm_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  court       Court  @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  addedByFirm Firm?  @relation(fields: [addedByFirmId], references: [id], onDelete: SetNull)
+  cases       Case[]
+
+  @@unique([courtId, nameNorm])
+  @@map("judges")
+}
+
+// ───────────────────────── Practice data (firm-owned) ─────────────────────────
+
+model Client {
+  id          String     @id @default(uuid(7)) @db.Uuid
+  firmId      String     @map("firm_id") @db.Uuid
+  type        ClientType
+  name        String
+  nameNorm    String     @map("name_norm") // for conflict check
+  phone       String? // E.164
+  email       String?
+  address     String?
+  notes       String?
+  createdById String?    @map("created_by") @db.Uuid
+  deletedAt   DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  deletedById String?    @map("deleted_by") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm     Firm      @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  cases    Case[]
+  invoices Invoice[]
+
+  @@unique([firmId, id])
+  @@index([firmId, nameNorm])
+  @@index([firmId, phone])
+  @@index([firmId, deletedAt])
+  @@map("clients")
+}
+
+model Case {
+  id             String     @id @default(uuid(7)) @db.Uuid
+  firmId         String     @map("firm_id") @db.Uuid
+  clientId       String     @map("client_id") @db.Uuid
+  title          String
+  suitNumber     String?    @map("suit_number")
+  suitNumberNorm String?    @map("suit_number_norm") // "LD/1234/2025" and "ld 1234 2025" -> "LD12342025"
+  caseType       CaseType   @map("case_type")
+  caseTypeDetail String?    @map("case_type_detail") // used when case_type is OTHER
+  status         CaseStatus @default(ACTIVE)
+  courtId        String?    @map("court_id") @db.Uuid
+  judgeId        String?    @map("judge_id") @db.Uuid
+  createdById    String?    @map("created_by") @db.Uuid
+  deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?    @map("deleted_by") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm        Firm             @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  client      Client           @relation(fields: [firmId, clientId], references: [firmId, id], onDelete: Restrict)
+  court       Court?           @relation(fields: [courtId], references: [id], onDelete: Restrict)
+  judge       Judge?           @relation(fields: [judgeId], references: [id], onDelete: SetNull)
+  parties     CaseParty[]
+  assignments CaseAssignment[]
+  hearings    Hearing[]
+  notes       CaseNote[]
+  documents   Document[]
+  invoices    Invoice[]
+
+  @@unique([firmId, suitNumberNorm])
+  @@unique([firmId, id])
+  @@index([firmId, status])
+  @@index([firmId, clientId])
+  @@index([firmId, deletedAt])
+  @@map("cases")
+}
+
+model CaseParty {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  firmId    String    @map("firm_id") @db.Uuid
+  caseId    String    @map("case_id") @db.Uuid
+  name      String
+  nameNorm  String    @map("name_norm")
+  role      PartyRole
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case Case @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+
+  @@index([firmId, nameNorm])
+  @@index([caseId])
+  @@map("case_parties")
+}
+
+model CaseAssignment {
+  firmId       String   @map("firm_id") @db.Uuid
+  caseId       String   @map("case_id") @db.Uuid
+  membershipId String   @map("membership_id") @db.Uuid
+  assignedById String?  @map("assigned_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  firm       Firm       @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case       Case       @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  membership Membership @relation(fields: [firmId, membershipId], references: [firmId, id], onDelete: Restrict)
+
+  @@id([caseId, membershipId])
+  @@index([firmId, membershipId])
+  @@map("case_assignments")
+}
+
+model Hearing {
+  id                String         @id @default(uuid(7)) @db.Uuid
+  firmId            String         @map("firm_id") @db.Uuid
+  caseId            String         @map("case_id") @db.Uuid
+  date              DateTime       @db.Date // calendar date in Africa/Lagos
+  time              String? // "HH:mm" Lagos wall-clock time, optional
+  startsAt          DateTime       @map("starts_at") @db.Timestamptz(3) // UTC instant used for reminders and sorting
+  purpose           HearingPurpose
+  purposeDetail     String?        @map("purpose_detail")
+  outcome           String?
+  adjournmentReason String?        @map("adjournment_reason")
+  outcomeRecordedAt DateTime?      @map("outcome_recorded_at") @db.Timestamptz(3)
+  nextHearingId     String?        @unique @map("next_hearing_id") @db.Uuid
+  createdById       String?        @map("created_by") @db.Uuid
+  createdByName     String         @map("created_by_name")
+  recordedById      String?        @map("recorded_by") @db.Uuid
+  recordedByName    String?        @map("recorded_by_name")
+  externalRef       String?        @map("external_ref") // CauseList.ng, later
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm            Firm     @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case            Case     @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  nextHearing     Hearing? @relation("HearingAdjournedTo", fields: [nextHearingId], references: [id], onDelete: SetNull)
+  previousHearing Hearing? @relation("HearingAdjournedTo")
+
+  @@index([firmId, startsAt])
+  @@index([caseId, startsAt])
+  @@map("hearings")
+}
+
+model CaseNote {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  firmId     String    @map("firm_id") @db.Uuid
+  caseId     String    @map("case_id") @db.Uuid
+  authorId   String?   @map("author_id") @db.Uuid // null for system notes
+  authorName String    @map("author_name")
+  body       String
+  isSystem   Boolean   @default(false) @map("is_system")
+  editedAt   DateTime? @map("edited_at") @db.Timestamptz(3)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case Case @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+
+  @@index([caseId, createdAt(sort: Desc)])
+  @@map("case_notes")
+}
+
+model Document {
+  id             String       @id @default(uuid(7)) @db.Uuid
+  firmId         String       @map("firm_id") @db.Uuid
+  caseId         String       @map("case_id") @db.Uuid
+  docType        DocumentType @map("doc_type")
+  storageKey     String       @unique @map("storage_key") // private Bunny path, never a public URL
+  fileName       String       @map("file_name")
+  mimeType       String       @map("mime_type")
+  sizeBytes      BigInt       @map("size_bytes")
+  uploadedById   String?      @map("uploaded_by") @db.Uuid
+  uploadedByName String       @map("uploaded_by_name")
+  deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?      @map("deleted_by") @db.Uuid
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm          @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case Case          @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  text DocumentText?
+
+  @@unique([firmId, id])
+  @@index([firmId, caseId])
+  @@index([firmId, deletedAt])
+  @@map("documents")
+}
+
+/// Extracted text for full-text search. `tsv` is a generated column with a GIN index,
+/// created in raw SQL (see migration). Never written by the app.
+model DocumentText {
+  id         String                   @id @default(uuid(7)) @db.Uuid
+  firmId     String                   @map("firm_id") @db.Uuid
+  documentId String                   @unique @map("document_id") @db.Uuid
+  content    String                   @default("")
+  status     TextStatus               @default(PENDING)
+  tsv        Unsupported("tsvector")? @default(dbgenerated("to_tsvector('english'::regconfig, COALESCE(content, ''::text))"))
+  createdAt  DateTime                 @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt  DateTime                 @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm     Firm     @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  document Document @relation(fields: [firmId, documentId], references: [firmId, id], onDelete: Cascade)
+
+  @@unique([firmId, documentId])
+  @@index([tsv], type: Gin, map: "document_texts_tsv_idx")
+  @@map("document_texts")
+}
+
+// ───────────────────────── Billing ─────────────────────────
+
+/// The firm's Gaskiya subscription (Phase 1).
+model Subscription {
+  id                       String             @id @default(uuid(7)) @db.Uuid
+  firmId                   String             @unique @map("firm_id") @db.Uuid
+  paystackCustomerCode     String?            @map("paystack_customer_code")
+  paystackSubscriptionCode String?            @unique @map("paystack_subscription_code")
+  paystackEmailToken       String?            @map("paystack_email_token")
+  plan                     Plan
+  interval                 BillingInterval
+  status                   SubscriptionStatus
+  currentPeriodEnd         DateTime?          @map("current_period_end") @db.Timestamptz(3)
+  graceUntil               DateTime?          @map("grace_until") @db.Timestamptz(3)
+  pendingPlan              Plan?              @map("pending_plan") // downgrade at next billing date
+  cancelAtPeriodEnd        Boolean            @default(false) @map("cancel_at_period_end")
+  createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@map("subscriptions")
+}
+
+/// Phase 2 stub: invoices to the firm's own clients.
+model Invoice {
+  id             String        @id @default(uuid(7)) @db.Uuid
+  firmId         String        @map("firm_id") @db.Uuid
+  clientId       String        @map("client_id") @db.Uuid
+  caseId         String?       @map("case_id") @db.Uuid
+  number         String
+  status         InvoiceStatus @default(DRAFT)
+  currency       String        @default("NGN")
+  subtotalKobo   BigInt        @default(0) @map("subtotal_kobo")
+  vatKobo        BigInt        @default(0) @map("vat_kobo")
+  totalKobo      BigInt        @default(0) @map("total_kobo")
+  amountPaidKobo BigInt        @default(0) @map("amount_paid_kobo")
+  dueDate        DateTime?     @map("due_date") @db.Date
+  issuedAt       DateTime?     @map("issued_at") @db.Timestamptz(3)
+  createdById    String?       @map("created_by") @db.Uuid
+  createdByName  String        @map("created_by_name")
+  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  deletedById    String?       @map("deleted_by") @db.Uuid
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm     Firm          @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  client   Client        @relation(fields: [firmId, clientId], references: [firmId, id], onDelete: Restrict)
+  case     Case?         @relation(fields: [caseId], references: [id], onDelete: SetNull)
+  items    InvoiceItem[]
+  payments Payment[]
+
+  @@unique([firmId, number])
+  @@unique([firmId, id])
+  @@index([firmId, status])
+  @@map("invoices")
+}
+
+/// Phase 2 stub.
+model InvoiceItem {
+  id            String   @id @default(uuid(7)) @db.Uuid
+  firmId        String   @map("firm_id") @db.Uuid
+  invoiceId     String   @map("invoice_id") @db.Uuid
+  description   String
+  quantity      Decimal  @default(1) @db.Decimal(12, 2)
+  unitPriceKobo BigInt   @map("unit_price_kobo")
+  amountKobo    BigInt   @map("amount_kobo")
+  position      Int      @default(0)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm    Firm    @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  invoice Invoice @relation(fields: [firmId, invoiceId], references: [firmId, id], onDelete: Cascade)
+
+  @@index([invoiceId])
+  @@map("invoice_items")
+}
+
+/// Phase 2 stub.
+model Payment {
+  id                String        @id @default(uuid(7)) @db.Uuid
+  firmId            String        @map("firm_id") @db.Uuid
+  invoiceId         String        @map("invoice_id") @db.Uuid
+  amountKobo        BigInt        @map("amount_kobo")
+  method            PaymentMethod
+  paystackReference String?       @unique @map("paystack_reference")
+  paidAt            DateTime      @map("paid_at") @db.Timestamptz(3)
+  recordedById      String?       @map("recorded_by") @db.Uuid
+  recordedByName    String        @map("recorded_by_name")
+  createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm    Firm    @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  invoice Invoice @relation(fields: [firmId, invoiceId], references: [firmId, id], onDelete: Restrict)
+
+  @@index([invoiceId])
+  @@map("payments")
+}
+
+// ───────────────────────── Notifications & audit ─────────────────────────
+
+/// Phase 2 stub: per-membership channel and timing choices.
+model NotificationPreference {
+  membershipId String                @id @map("membership_id") @db.Uuid
+  channels     NotificationChannel[] @default([EMAIL])
+  timing       String[]              @default(["DAY_BEFORE"]) // DAY_BEFORE, MORNING_OF
+  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@map("notification_preferences")
+}
+
+/// Every outbound message, including ones the `log` driver only wrote down.
+/// firm_id is null for account-level mail (verification codes, password reset).
+model NotificationLog {
+  id          String              @id @default(uuid(7)) @db.Uuid
+  firmId      String?             @map("firm_id") @db.Uuid
+  channel     NotificationChannel
+  recipient   String
+  template    String
+  status      NotificationStatus
+  driver      String // log | resend | termii
+  providerRef String?             @map("provider_ref")
+  error       String?
+  dedupeKey   String?             @unique @map("dedupe_key") // makes job sends idempotent
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm? @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@index([firmId, createdAt])
+  @@map("notification_logs")
+}
+
+/// Phase 2 stub. Insert-only: a database trigger rejects UPDATE and DELETE.
+model AuditLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  firmId    String?  @map("firm_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  userName  String?  @map("user_name")
+  action    String
+  entity    String
+  entityId  String?  @map("entity_id")
+  changes   Json?
+  ip        String?
+  userAgent String?  @map("user_agent")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  firm Firm? @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@index([firmId, createdAt])
+  @@index([firmId, entity, entityId])
+  @@map("audit_logs")
+}

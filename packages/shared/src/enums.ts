@@ -31,3 +31,21 @@ export const CourtType = z.enum([
   'COURT_OF_APPEAL',
 ]);
 export type CourtType = z.infer<typeof CourtType>;
+
+export const CaseType = z.enum([
+  'CIVIL',
+  'CRIMINAL',
+  'LAND_PROPERTY',
+  'FAMILY',
+  'PROBATE',
+  'COMMERCIAL',
+  'EMPLOYMENT',
+  'FUNDAMENTAL_RIGHTS',
+  'ELECTION_PETITION',
+  'CORPORATE',
+  'TAX',
+  'ARBITRATION',
+  'APPEAL',
+  'OTHER',
+]);
+export type CaseType = z.infer<typeof CaseType>;
