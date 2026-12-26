@@ -40,8 +40,19 @@ export class AuthController {
     private readonly sessions: SessionsService,
   ) {}
 
-  private apply(res: Response, outcome: AuthOutcome): AuthResult {
-    if (outcome.session) setSessionCookies(res, outcome.session.access, outcome.session.refresh);
+  /**
+   * Writes the outcome's cookies. When a new session starts in a browser that already had one
+   * (log in again, or sign up for a second firm), the old session is ended: its cookie is about
+   * to be overwritten, and it would otherwise linger in the sessions list until it expired.
+   */
+  private async apply(req: Request, res: Response, outcome: AuthOutcome): Promise<AuthResult> {
+    if (outcome.session) {
+      const previous = await this.sessions.familyOf(readCookie(req, REFRESH_COOKIE));
+      if (previous && previous !== outcome.session.sessionId) {
+        await this.sessions.revokeFamily(previous, 'logout');
+      }
+      setSessionCookies(res, outcome.session.access, outcome.session.refresh);
+    }
     if (outcome.access) setAccessCookie(res, outcome.access);
     if (outcome.ticket) setVerifyCookie(res, outcome.ticket, this.auth.ticketMaxAge());
     if (outcome.clearTicket) clearVerifyCookie(res);
@@ -65,7 +76,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResult> {
-    return this.apply(res, await this.auth.signup(body, meta(req)));
+    return this.apply(req, res, await this.auth.signup(body, meta(req)));
   }
 
   @Post('verify-email')
@@ -84,7 +95,7 @@ export class AuthController {
       readCookie(req, VERIFY_COOKIE),
       meta(req),
     );
-    return this.apply(res, outcome);
+    return this.apply(req, res, outcome);
   }
 
   @Post('resend-code')
@@ -105,7 +116,7 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResult> {
-    return this.apply(res, await this.auth.login(body.email, body.password, meta(req)));
+    return this.apply(req, res, await this.auth.login(body.email, body.password, meta(req)));
   }
 
   /** Not on the 10/minute auth limit: a whole office often shares one IP address. */

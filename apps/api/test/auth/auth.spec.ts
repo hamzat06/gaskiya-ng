@@ -564,6 +564,21 @@ describe('Sessions and cookies', () => {
     stale.cookies.set('gsk_access', access);
     expect((await stale.get('/me')).status).toBe(401);
   });
+
+  it('logging in again in the same browser ends the browser\'s old session', async () => {
+    const { c, body } = await verifiedUser();
+    const oldRefresh = c.cookies.get('gsk_refresh')!;
+    await c.post('/auth/login', { email: body.email, password: PASSWORD });
+    expect(c.last!.status).toBe(200);
+
+    const list = await c.get('/me/sessions');
+    expect(list.body.sessions).toHaveLength(1);
+    expect(list.body.sessions[0].current).toBe(true);
+
+    const stale = new Client(app);
+    stale.cookies.set('gsk_refresh', oldRefresh);
+    expect((await stale.post('/auth/refresh')).status).toBe(401);
+  });
 });
 
 describe('Password reset', () => {
