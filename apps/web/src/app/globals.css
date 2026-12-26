@@ -1,0 +1,60 @@
+@import 'tailwindcss';
+@import 'tw-animate-css';
+
+/* Gaskiya brand tokens (light theme only for now). */
+@theme inline {
+  --color-evergreen: #0b2f29;
+  --color-emerald: #0e9f6e;
+  --color-emerald-strong: #047857;
+  --color-champagne: #c8a05a;
+  --color-ivory: #f7f5ee;
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-outfit), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+}
+
+:root {
+  --radius: 0.5rem;
+  --background: #f7f5ee;
+  --foreground: #1a1f1d;
+  --card: #ffffff;
+  --card-foreground: #1a1f1d;
+  --primary: #047857;
+  --primary-foreground: #ffffff;
+  --muted: #eceae1;
+  --muted-foreground: #4b5550;
+  --border: #dedad0;
+  --input: #dedad0;
+  --ring: #047857;
+  --destructive: #b42318;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  h1,
+  h2 {
+    @apply font-display;
+  }
+}

@@ -1,0 +1,7 @@
+pnpm-lock.yaml
+**/dist
+**/.next
+apps/api/generated
+SPEC.md
+CLAUDE.md
+KICKOFF.md
