@@ -16,3 +16,8 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Access: development from this machine with no token; anywhere else needs `INSPECTOR_TOKEN`
   (browser Basic auth). When login exists, replace with an allow-list of user emails and mark the
   routes public to the global auth guards (they have their own guard).
+
+## Design polish pass (4 Jan, with the end-to-end phone/laptop run)
+
+- Pages built so far are functional, not final. Review layout, spacing and empty states across every screen together.
+- Decide the evergreen: logo files use `#012821`, CLAUDE.md token is `#0B2F29`. The token stays until the user decides.
