@@ -28,6 +28,7 @@ import { AllowUnverified, AuthRateLimit, NoFirm, Public } from '../common/auth/d
 import { Errors } from '../common/http/app-error.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { type AuthOutcome, AuthService } from './auth.service.js';
+import { startBrowserSession } from './browser-session.js';
 import { type ClientMeta, SessionsService } from './sessions.service.js';
 
 const meta = (req: Request): ClientMeta => ({ ip: req.ip, userAgent: req.header('user-agent') });
@@ -40,19 +41,9 @@ export class AuthController {
     private readonly sessions: SessionsService,
   ) {}
 
-  /**
-   * Writes the outcome's cookies. When a new session starts in a browser that already had one
-   * (log in again, or sign up for a second firm), the old session is ended: its cookie is about
-   * to be overwritten, and it would otherwise linger in the sessions list until it expired.
-   */
+  /** Writes the outcome's cookies. */
   private async apply(req: Request, res: Response, outcome: AuthOutcome): Promise<AuthResult> {
-    if (outcome.session) {
-      const previous = await this.sessions.familyOf(readCookie(req, REFRESH_COOKIE));
-      if (previous && previous !== outcome.session.sessionId) {
-        await this.sessions.revokeFamily(previous, 'logout');
-      }
-      setSessionCookies(res, outcome.session.access, outcome.session.refresh);
-    }
+    if (outcome.session) await startBrowserSession(this.sessions, req, res, outcome.session);
     if (outcome.access) setAccessCookie(res, outcome.access);
     if (outcome.ticket) setVerifyCookie(res, outcome.ticket, this.auth.ticketMaxAge());
     if (outcome.clearTicket) clearVerifyCookie(res);

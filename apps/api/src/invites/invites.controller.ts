@@ -1,0 +1,130 @@
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  AcceptInviteNewBody,
+  type AuthResult,
+  CreateInviteBody,
+  type InviteInfo,
+  type InviteLookupResponse,
+  type InvitesResponse,
+  InviteTokenBody,
+} from '@gaskiya/shared';
+import type { Request, Response } from 'express';
+import type { z } from 'zod';
+import { startBrowserSession } from '../auth/browser-session.js';
+import { SessionsService } from '../auth/sessions.service.js';
+import { setAccessCookie } from '../common/auth/cookies.js';
+import {
+  AllowUnverified,
+  AuthRateLimit,
+  NoFirm,
+  Public,
+  Roles,
+} from '../common/auth/decorators.js';
+import { RequestContextStore } from '../common/context/request-context.js';
+import { ZodPipe } from '../common/http/zod.pipe.js';
+import { InvitesService } from './invites.service.js';
+
+const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
+
+@Controller('invites')
+export class InvitesController {
+  constructor(
+    private readonly invites: InvitesService,
+    private readonly sessions: SessionsService,
+  ) {}
+
+  // ───────────── Admins of the subdomain's firm ─────────────
+
+  @Get()
+  @Roles('ADMIN')
+  list(): Promise<InvitesResponse> {
+    return this.invites.list();
+  }
+
+  @Post()
+  @Roles('ADMIN')
+  create(
+    @Body(new ZodPipe(CreateInviteBody)) body: z.output<typeof CreateInviteBody>,
+  ): Promise<InviteInfo> {
+    return this.invites.create(body);
+  }
+
+  @Post(':id/resend')
+  @Roles('ADMIN')
+  @HttpCode(200)
+  resend(@Param('id', uuid) id: string): Promise<InviteInfo> {
+    return this.invites.resend(id);
+  }
+
+  @Delete(':id')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  cancel(@Param('id', uuid) id: string): Promise<void> {
+    return this.invites.cancel(id);
+  }
+
+  // ───────────── The invitee (token in the body, never in a URL the server logs) ─────────────
+
+  @Post('lookup')
+  @Public()
+  @AuthRateLimit()
+  @HttpCode(200)
+  lookup(
+    @Body(new ZodPipe(InviteTokenBody)) body: z.output<typeof InviteTokenBody>,
+  ): Promise<InviteLookupResponse> {
+    return this.invites.lookup(body.token);
+  }
+
+  @Post('accept-new')
+  @Public()
+  @AuthRateLimit()
+  @HttpCode(200)
+  async acceptNew(
+    @Body(new ZodPipe(AcceptInviteNewBody)) body: z.output<typeof AcceptInviteNewBody>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResult> {
+    const { result, session } = await this.invites.acceptNew(
+      body.token,
+      body.fullName,
+      body.password,
+      {
+        ip: req.ip,
+        userAgent: req.header('user-agent'),
+      },
+    );
+    await startBrowserSession(this.sessions, req, res, session);
+    return result;
+  }
+
+  /** Logged in (verified or not: the link proves the inbox), no firm needed yet. */
+  @Post('accept')
+  @NoFirm()
+  @AllowUnverified()
+  @AuthRateLimit()
+  @HttpCode(200)
+  async accept(
+    @Body(new ZodPipe(InviteTokenBody)) body: z.output<typeof InviteTokenBody>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResult> {
+    const ctx = RequestContextStore.get()!;
+    const { result, access } = await this.invites.acceptExisting(
+      body.token,
+      ctx.user!.id,
+      ctx.sessionId!,
+    );
+    setAccessCookie(res, access);
+    return result;
+  }
+}

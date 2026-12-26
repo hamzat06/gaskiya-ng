@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { AuthModule } from './auth/auth.module.js';
 import { AuthGuard } from './common/auth/auth.guard.js';
+import { RolesGuard } from './common/auth/roles.guard.js';
 import { MembershipGuard } from './common/auth/membership.guard.js';
 import { VerifiedGuard } from './common/auth/verified.guard.js';
 import { RequestContextMiddleware } from './common/context/request-context.middleware.js';
@@ -13,7 +14,9 @@ import { FirmsModule } from './firms/firms.module.js';
 import { HealthModule } from './health/health.module.js';
 import { InspectorRequestMiddleware } from './inspector/inspector-request.middleware.js';
 import { InspectorModule } from './inspector/inspector.module.js';
+import { InvitesModule } from './invites/invites.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
+import { MembershipsModule } from './memberships/memberships.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -33,6 +36,8 @@ import { UsersModule } from './users/users.module.js';
     AuthModule,
     UsersModule,
     FirmsModule,
+    MembershipsModule,
+    InvitesModule,
   ],
   providers: [
     // Global guards run in this order (CLAUDE.md): throttle -> auth -> email verified ->
@@ -41,6 +46,8 @@ import { UsersModule } from './users/users.module.js';
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: VerifiedGuard },
     { provide: APP_GUARD, useClass: MembershipGuard },
+    // Subscription and plan guards (3 Jan) go here, before the role guard.
+    { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],
 })

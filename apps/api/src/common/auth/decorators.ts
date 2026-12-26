@@ -1,4 +1,5 @@
 import { SetMetadata } from '@nestjs/common';
+import type { Role } from '@gaskiya/shared';
 import { Throttle } from '@nestjs/throttler';
 
 export const IS_PUBLIC = 'gaskiya:public';
@@ -16,3 +17,8 @@ export const NoFirm = () => SetMetadata(NO_FIRM, true);
 
 /** Auth endpoints: 10 requests a minute per IP (SPEC "Rate limits"). Default is 60. */
 export const AuthRateLimit = () => Throttle({ default: { limit: 10, ttl: 60_000 } });
+
+export const ROLES = 'gaskiya:roles';
+
+/** Only these roles in the subdomain's firm (SPEC "Roles and access"). Checked by RolesGuard. */
+export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);

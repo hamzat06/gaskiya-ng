@@ -36,7 +36,11 @@ export class Client {
     return this;
   }
 
-  async send(method: 'get' | 'post' | 'delete', path: string, body?: object): Promise<Response> {
+  async send(
+    method: 'get' | 'post' | 'patch' | 'delete',
+    path: string,
+    body?: object,
+  ): Promise<Response> {
     let r = request(this.app.getHttpServer())[method](path).set('X-Forwarded-For', this.ip);
     if (this.cookies.size) {
       r = r.set(
@@ -53,6 +57,7 @@ export class Client {
 
   get = (path: string) => this.send('get', path);
   post = (path: string, body?: object) => this.send('post', path, body);
+  patch = (path: string, body?: object) => this.send('patch', path, body);
   delete = (path: string) => this.send('delete', path);
 
   private absorb(res: Response) {

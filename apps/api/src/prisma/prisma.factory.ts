@@ -24,3 +24,17 @@ export function createScopedClient(base: PrismaClient) {
 }
 
 export type ScopedPrismaClient = ReturnType<typeof createScopedClient>;
+
+/** The scoped client inside `db.$transaction(async (tx) => …)`. Still firm-scoped. */
+export type ScopedTx = Omit<
+  ScopedPrismaClient,
+  '$connect' | '$disconnect' | '$on' | '$transaction' | '$extends'
+>;
+
+/**
+ * Serialises member and invite changes for one firm until the transaction ends, so two Admins
+ * acting at once can't both take the last seat or both remove the last other Admin.
+ */
+export async function lockFirm(tx: ScopedTx, firmId: string): Promise<void> {
+  await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${firmId}::text, 7))`;
+}

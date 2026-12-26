@@ -17,6 +17,6 @@ import { TicketsService } from './tickets.service.js';
     SessionsService,
     TicketsService,
   ],
-  exports: [SessionsService],
+  exports: [SessionsService, LimitsService, PasswordsService],
 })
 export class AuthModule {}

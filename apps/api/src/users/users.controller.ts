@@ -1,5 +1,10 @@
-import { Controller, Delete, Get, HttpCode, Param } from '@nestjs/common';
-import type { MeResponse, SessionsResponse } from '@gaskiya/shared';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
+import { CloseAccountBody, type MeResponse, type SessionsResponse } from '@gaskiya/shared';
+import type { Response } from 'express';
+import type { z } from 'zod';
+import { clearSessionCookies } from '../common/auth/cookies.js';
+import { ZodPipe } from '../common/http/zod.pipe.js';
+import { AccountService } from './account.service.js';
 import { RequestContextStore } from '../common/context/request-context.js';
 import { NoFirm } from '../common/auth/decorators.js';
 import { Errors } from '../common/http/app-error.js';
@@ -14,7 +19,19 @@ export class UsersController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly sessions: SessionsService,
+    private readonly account: AccountService,
   ) {}
+
+  /** Asks for the password again. Logs out everywhere. */
+  @Post('close')
+  @HttpCode(204)
+  async close(
+    @Body(new ZodPipe(CloseAccountBody)) body: z.output<typeof CloseAccountBody>,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    await this.account.close(RequestContextStore.get()!.user!.id, body.password);
+    clearSessionCookies(res);
+  }
 
   @Get()
   async me(): Promise<MeResponse> {

@@ -70,3 +70,48 @@ export function accountExistsTemplate(
     ),
   };
 }
+
+/**
+ * Invite link (SPEC "Invites"). Never contains a password. The wording differs for people who
+ * already have an account; only the invitee's inbox sees which one was sent.
+ */
+export function inviteTemplate(p: {
+  firmName: string;
+  inviterName: string;
+  roleLabel: string;
+  link: string;
+  expiresOn: string;
+  existingAccount: boolean;
+}): RenderedEmail {
+  const action = p.existingAccount
+    ? 'Log in with your Gaskiya account to accept.'
+    : 'Choose your name and password to accept.';
+  return {
+    template: 'invites.invite',
+    subject: `${p.inviterName} invited you to ${p.firmName} on Gaskiya`,
+    text: `Hello,\n\n${p.inviterName} invited you to join ${p.firmName} on Gaskiya as ${p.roleLabel}.\n\n${action}\n${p.link}\n\nThe link works until ${p.expiresOn}. If you weren't expecting this, ignore this email.`,
+    html: layout(
+      `Join ${p.firmName} on Gaskiya`,
+      `<p>${esc(p.inviterName)} invited you to join <strong>${esc(p.firmName)}</strong> as ${esc(p.roleLabel)}.</p><p>${esc(action)}</p><p><a href="${esc(p.link)}" style="display:inline-block;background:#047857;color:#ffffff;padding:12px 20px;border-radius:6px;font-weight:600;text-decoration:none">Accept invite</a></p><p style="color:#4b5550;font-size:13px">The link works until ${esc(p.expiresOn)}. If you weren't expecting this, ignore this email.</p>`,
+    ),
+  };
+}
+
+/** To a firm's Admins when someone leaves and some open cases are left with nobody assigned. */
+export function casesUnassignedTemplate(p: {
+  firmName: string;
+  personName: string;
+  cases: { title: string; suitNumber: string | null }[];
+  link: string;
+}): RenderedEmail {
+  const lines = p.cases.map((c) => (c.suitNumber ? `${c.title} (${c.suitNumber})` : c.title));
+  return {
+    template: 'members.cases-unassigned',
+    subject: `${p.cases.length} case${p.cases.length === 1 ? '' : 's'} at ${p.firmName} need someone assigned`,
+    text: `Hello,\n\n${p.personName} is no longer in ${p.firmName}. These open cases now have nobody assigned:\n\n${lines.map((l) => `- ${l}`).join('\n')}\n\nAssign someone so reminders reach the right person: ${p.link}`,
+    html: layout(
+      'Cases need someone assigned',
+      `<p>${esc(p.personName)} is no longer in ${esc(p.firmName)}. These open cases now have nobody assigned:</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Open Gaskiya</a></p>`,
+    ),
+  };
+}

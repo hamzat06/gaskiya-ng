@@ -1,0 +1,79 @@
+import { Injectable } from '@nestjs/common';
+import { PasswordsService } from '../auth/passwords.service.js';
+import { SessionsService } from '../auth/sessions.service.js';
+import { runAsFirm } from '../common/context/request-context.js';
+import { AppError, Errors } from '../common/http/app-error.js';
+import { MembersService } from '../memberships/members.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+
+/**
+ * Closing an account (SPEC "Closing a whole account erases email, password and phone; the firms'
+ * records keep the stored name"). Decision 29 Dec: refused while the person is the last Admin of
+ * a firm that has other members; allowed when they are its only member (the firm stays, empty).
+ */
+@Injectable()
+export class AccountService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly passwords: PasswordsService,
+    private readonly sessions: SessionsService,
+    private readonly members: MembersService,
+  ) {}
+
+  async close(userId: string, password: string): Promise<void> {
+    const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
+    if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
+    if (!(await this.passwords.check(password, user.passwordHash))) {
+      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
+        password: ['That password is not right.'],
+      });
+    }
+
+    // The person's own memberships, across firms: unscoped on purpose.
+    const memberships = await this.prisma.unscoped.membership.findMany({
+      where: { userId, status: 'ACTIVE' },
+      select: { id: true, role: true, firm: { select: { id: true, name: true } } },
+    });
+
+    // Check every firm first, so we don't leave some firms and then refuse.
+    const blocked: string[] = [];
+    for (const m of memberships.filter((x) => x.role === 'ADMIN')) {
+      const [admins, others] = await runAsFirm(m.firm, () =>
+        Promise.all([
+          this.prisma.db.membership.count({
+            where: { status: 'ACTIVE', role: 'ADMIN', user: { status: 'ACTIVE' } },
+          }),
+          this.prisma.db.membership.count({
+            where: { status: 'ACTIVE', id: { not: m.id }, user: { status: 'ACTIVE' } },
+          }),
+        ]),
+      );
+      if (admins <= 1 && others > 0) blocked.push(m.firm.name);
+    }
+    if (blocked.length) {
+      throw Errors.lastAdmin(
+        `You're the only Admin of ${blocked.join(', ')}. Make someone else an Admin there first.`,
+      );
+    }
+
+    // Each firm under its own lock (re-checks the last-Admin rule), then the account itself.
+    for (const m of memberships) {
+      await runAsFirm(m.firm, () => this.members.depart(m.id, userId, { soleMemberMayGo: true }));
+    }
+    await this.prisma.unscoped.$transaction([
+      this.prisma.unscoped.user.update({
+        where: { id: userId },
+        data: {
+          email: null,
+          passwordHash: null,
+          phone: null,
+          totpSecret: null,
+          status: 'CLOSED',
+          closedAt: new Date(),
+        },
+      }),
+      this.prisma.unscoped.emailCode.deleteMany({ where: { userId } }),
+    ]);
+    await this.sessions.revokeAllForUser(userId);
+  }
+}
