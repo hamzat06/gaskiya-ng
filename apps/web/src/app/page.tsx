@@ -1,38 +1,33 @@
-import { headers } from 'next/headers';
+import Link from 'next/link';
+import { Logo } from '@/components/brand/logo';
+import { Button } from '@/components/ui/button';
 
-/** Day 1 wildcard-domain check: shows the slug proxy.ts read from the host. */
-export default async function HomePage() {
-  const h = await headers();
-  const slug = h.get('x-firm-slug');
-  const host = h.get('x-forwarded-host') ?? h.get('host') ?? 'unknown';
-
+export default function HomePage() {
   return (
-    <main className="mx-auto flex min-h-dvh max-w-xl flex-col justify-center gap-6 p-6">
-      <div className="rounded-lg bg-evergreen p-6 text-white">
-        <h1 className="text-3xl font-semibold">
-          Gaskiya<span className="text-champagne">.</span>
+    <main className="flex min-h-dvh flex-col">
+      <header className="bg-evergreen px-4 py-4 text-white sm:px-8">
+        <div className="mx-auto flex max-w-5xl items-center justify-between">
+          <Logo surface="dark" size="md" showDescriptor />
+          <Link href="/login" className="text-sm font-medium text-white underline-offset-4 hover:underline">
+            Log in
+          </Link>
+        </div>
+      </header>
+      <section className="mx-auto flex w-full max-w-5xl flex-1 flex-col justify-center gap-6 px-4 py-16 sm:px-8">
+        <h1 className="max-w-2xl text-4xl font-semibold text-evergreen sm:text-5xl">
+          Practice management for Nigerian law firms
         </h1>
-        <p className="mt-1 text-sm text-white/80">Practice management for Nigerian law firms</p>
-      </div>
-
-      <section className="rounded-lg border bg-card p-6" aria-labelledby="slug-heading">
-        <h2 id="slug-heading" className="text-lg font-semibold">
-          Subdomain check
-        </h2>
-        <dl className="mt-4 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
-          <dt className="text-muted-foreground">Host</dt>
-          <dd className="font-mono break-all" data-testid="host">
-            {host}
-          </dd>
-          <dt className="text-muted-foreground">Firm slug</dt>
-          <dd className="font-mono" data-testid="slug">
-            {slug ? (
-              <span className="font-semibold text-emerald-strong">{slug}</span>
-            ) : (
-              <span>None (main site)</span>
-            )}
-          </dd>
-        </dl>
+        <p className="max-w-xl text-lg text-muted-foreground">
+          Clients, cases, hearings and documents in one place, with reminders before every court date.
+        </p>
+        <div className="flex flex-wrap gap-3">
+          <Button asChild size="lg">
+            <Link href="/signup">Start your 14-day free trial</Link>
+          </Button>
+          <Button asChild size="lg" variant="outline">
+            <Link href="/login">Log in</Link>
+          </Button>
+        </div>
       </section>
     </main>
   );

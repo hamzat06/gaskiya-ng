@@ -2,24 +2,46 @@ import { parseFirmSlug } from '@gaskiya/shared';
 import { type NextRequest, NextResponse } from 'next/server';
 
 const BASE_DOMAIN = process.env.NEXT_PUBLIC_BASE_DOMAIN ?? 'gaskiya.ng';
+const WEB_URL = process.env.NEXT_PUBLIC_WEB_URL ?? 'https://gaskiya.ng';
 export const FIRM_SLUG_HEADER = 'x-firm-slug';
 
 /**
- * Reads the firm slug from {slug}.gaskiya.ng and passes it to the app in a request header.
- * Any x-firm-slug the browser sent is thrown away first, so pages only ever see ours.
- *
- * Day 1 only reads the slug. Session and access redirects (no session -> gaskiya.ng/login,
- * no membership -> "You don't have access to this firm") arrive with auth on 28 Dec.
+ * Routing by host (CLAUDE.md "Frontend conventions"):
+ * - {slug}.gaskiya.ng/... is served from the internal /firm/[slug]/... pages.
+ *   No session cookie -> gaskiya.ng/login?next=<this page>.
+ *   Whether the user may see this firm is decided by the API on every request; the firm layout
+ *   shows "You don't have access to this firm" when it says no.
+ * - gaskiya.ng/... serves the main site. /firm/... is not reachable there directly.
+ * Any x-firm-slug the browser sent is dropped; pages only ever see the one read here.
  */
 export function proxy(request: NextRequest) {
   const headers = new Headers(request.headers);
   headers.delete(FIRM_SLUG_HEADER);
-  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host');
+  const host = request.headers.get('x-forwarded-host') ?? request.headers.get('host') ?? '';
   const slug = parseFirmSlug(host, BASE_DOMAIN);
-  if (slug) headers.set(FIRM_SLUG_HEADER, slug);
-  return NextResponse.next({ request: { headers } });
+  const { pathname, search } = request.nextUrl;
+
+  if (!slug) {
+    if (pathname === '/firm' || pathname.startsWith('/firm/')) {
+      return new NextResponse('Not found', { status: 404 });
+    }
+    return NextResponse.next({ request: { headers } });
+  }
+
+  const hasSession = request.cookies.has('gsk_refresh') || request.cookies.has('gsk_access');
+  if (!hasSession) {
+    const here = `${request.nextUrl.protocol}//${host}${pathname}${search}`;
+    const login = new URL('/login', WEB_URL);
+    login.searchParams.set('next', here);
+    return NextResponse.redirect(login);
+  }
+
+  headers.set(FIRM_SLUG_HEADER, slug);
+  const target = request.nextUrl.clone();
+  target.pathname = `/firm/${slug}${pathname === '/' ? '' : pathname}`;
+  return NextResponse.rewrite(target, { request: { headers } });
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|ico|webp)$).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|ico|webp|txt)$).*)'],
 };
