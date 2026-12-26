@@ -7,6 +7,10 @@
     "node": ">=22"
   },
   "scripts": {
+    "setup": "docker compose up -d --wait && pnpm install && pnpm build:shared && pnpm --filter @gaskiya/api db:deploy && pnpm --filter @gaskiya/api db:seed",
+    "dev": "docker compose up -d --wait && pnpm build:shared && pnpm --parallel --filter @gaskiya/shared --filter @gaskiya/api --filter @gaskiya/web dev",
+    "services:up": "docker compose up -d --wait",
+    "services:down": "docker compose stop",
     "build:shared": "pnpm --filter @gaskiya/shared build",
     "dev:api": "pnpm build:shared && pnpm --filter @gaskiya/api dev",
     "dev:web": "pnpm build:shared && pnpm --filter @gaskiya/web dev",
