@@ -7,7 +7,7 @@
     "dev": "nest start --watch",
     "build": "prisma generate && nest build",
     "start": "node dist/src/main.js",
-    "start:migrate": "prisma migrate deploy && node dist/src/main.js",
+    "start:migrate": "prisma migrate deploy && node dist/prisma/seed.js && node dist/src/main.js",
     "test": "vitest run",
     "test:watch": "vitest",
     "typecheck": "tsc -p tsconfig.json --noEmit",
