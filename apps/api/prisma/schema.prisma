@@ -717,3 +717,33 @@ model AuditLog {
   @@index([firmId, entity, entityId])
   @@map("audit_logs")
 }
+
+// ───────────────────────── Developer inspector ─────────────────────────
+
+enum InspectorEntryType {
+  REQUEST
+  QUERY
+  JOB
+  NOTIFICATION
+  EXCEPTION
+}
+
+/// Telescope-style debug record. System table: the scoped client refuses it entirely.
+/// Never holds bodies, query parameter values, cookies, tokens or codes. Pruned after 48 hours.
+model InspectorEntry {
+  id         String             @id @default(uuid(7)) @db.Uuid
+  type       InspectorEntryType
+  batchId    String?            @map("batch_id") // request id or job id, groups related entries
+  firmId     String?            @map("firm_id") @db.Uuid // plain column on purpose: no FK, no cascade
+  userId     String?            @map("user_id") @db.Uuid
+  summary    String
+  status     String? // HTTP status, job state, notification status
+  durationMs Float?             @map("duration_ms")
+  content    Json
+  createdAt  DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([type, createdAt(sort: Desc)])
+  @@index([batchId])
+  @@index([createdAt])
+  @@map("inspector_entries")
+}

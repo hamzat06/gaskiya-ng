@@ -2,15 +2,17 @@
 
 Ideas and out-of-scope work parked during build sessions.
 
-## Queued (approved, scheduled)
+## Built outside the build order
 
-### Inspector (Laravel Telescope-style) — build at the end of Day 1 (27 Dec), after foundations pass
-Approved 26 Dec 2026. Our own NestJS module, not a third-party package.
-- Records: requests (method, path, status, duration, user, firm, request id), Prisma queries
-  (SQL shape and timing, **no parameter values**), BullMQ jobs (name, attempts, result, timing,
-  no payload), outgoing notifications (channel, template, recipient, driver, status, no body),
-  exceptions (stack trace).
-- Never stores request or response bodies, cookies, auth headers, passwords, codes or tokens.
-- Stored in Postgres, pruned after 48 hours by a job.
-- Web page `/inspector`, behind a separate allow-list (not firm Admins).
-- On in dev and staging; production only when `INSPECTOR_ENABLED=true`.
+### Inspector (Laravel Telescope-style) — built 26 Dec 2026
+Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec 2026.
+- Open it at `http://localhost:4000/inspector` (served by the API, not the web app).
+- Records requests, Prisma SQL (no values), BullMQ jobs (no data) and 5xx exceptions.
+  Nothing yet writes NOTIFICATION entries: the email/SMS services (28 Dec onwards) must call
+  `InspectorService.record({ type: 'NOTIFICATION', ... })` with channel, template, recipient,
+  driver and status, never the message body or codes.
+- Kept 48 hours (hourly prune job). On in development and staging, off in production and tests
+  unless `INSPECTOR_ENABLED=true`.
+- Access: development from this machine with no token; anywhere else needs `INSPECTOR_TOKEN`
+  (browser Basic auth). When login exists, replace with an allow-list of user emails and mark the
+  routes public to the global auth guards (they have their own guard).

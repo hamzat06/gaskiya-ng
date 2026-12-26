@@ -72,3 +72,10 @@ describe('BullMQ test job', () => {
     await job.waitUntilFinished(events, 10_000);
   });
 });
+
+describe('Inspector when switched off (the test default)', () => {
+  it('every inspector route is a plain 404', async () => {
+    await request(app.getHttpServer()).get('/inspector').expect(404);
+    await request(app.getHttpServer()).get('/inspector/api/entries').expect(404);
+  });
+});

@@ -1,5 +1,6 @@
 import { Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { inspectorEnabled } from '../config/env.js';
 import { createBaseClient, createScopedClient, type ScopedPrismaClient } from './prisma.factory.js';
 
 /**
@@ -19,7 +20,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
   constructor() {
     const url = process.env.DATABASE_URL;
     if (!url) throw new Error('DATABASE_URL is not set');
-    this.unscoped = createBaseClient(url);
+    this.unscoped = createBaseClient(url, { emitQueries: inspectorEnabled() });
     this.db = createScopedClient(this.unscoped);
   }
 

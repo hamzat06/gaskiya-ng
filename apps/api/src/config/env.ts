@@ -17,6 +17,14 @@ const Env = z.object({
     .or(z.literal('').transform(() => undefined)),
   SENTRY_ENVIRONMENT: z.string().optional(),
   RAILWAY_GIT_COMMIT_SHA: z.string().optional(),
+  /** Inspector: on by default in development and staging, off in production and tests. */
+  INSPECTOR_ENABLED: z.enum(['true', 'false']).optional(),
+  /** Required outside development; sent as the Basic-auth password. */
+  INSPECTOR_TOKEN: z
+    .string()
+    .min(24)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
 });
 export type Env = z.infer<typeof Env>;
 
@@ -32,4 +40,10 @@ export function env(): Env {
   }
   cached = parsed.data;
   return cached;
+}
+
+export function inspectorEnabled(): boolean {
+  const { INSPECTOR_ENABLED, NODE_ENV } = env();
+  if (INSPECTOR_ENABLED) return INSPECTOR_ENABLED === 'true';
+  return NODE_ENV === 'development' || NODE_ENV === 'staging';
 }

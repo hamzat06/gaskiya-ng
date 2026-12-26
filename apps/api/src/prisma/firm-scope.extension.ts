@@ -51,6 +51,9 @@ export const SHARED_MODELS = new Set<string>([
   'EmailCode',
 ]);
 
+/** Operational tables the app's firm code must never touch. Only the unscoped client may. */
+export const SYSTEM_MODELS = new Set<string>(['InspectorEntry']);
+
 const INSERT_ONLY_MODELS = new Set<string>(['AuditLog']);
 
 const READ_OPS = new Set([
@@ -100,7 +103,12 @@ export function buildRelationMap(client: unknown): RelationMap {
     map.set(model, rel);
   }
   for (const model of map.keys()) {
-    if (model !== 'Firm' && !FIRM_OWNED_MODELS.has(model) && !SHARED_MODELS.has(model)) {
+    if (
+      model !== 'Firm' &&
+      !FIRM_OWNED_MODELS.has(model) &&
+      !SHARED_MODELS.has(model) &&
+      !SYSTEM_MODELS.has(model)
+    ) {
       // A new model must be classified before the app will start.
       throw new FirmScopeError(`Model ${model} is not classified as firm-owned or shared`);
     }
@@ -223,6 +231,10 @@ export function firmScopeExtension(relations: RelationMap) {
       $allModels: {
         async $allOperations({ model, operation, args, query }) {
           const a = (args ?? {}) as Record<string, unknown>;
+
+          if (SYSTEM_MODELS.has(model)) {
+            throw new FirmScopeError(`${model} is a system table; the scoped client cannot use it`);
+          }
 
           if (SHARED_MODELS.has(model)) {
             // No firm filter, but no path into firm data either. firmId only matters for nested
