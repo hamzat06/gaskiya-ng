@@ -223,23 +223,24 @@ model Firm {
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships      Membership[]
-  invites          Invite[]
-  clients          Client[]
-  cases            Case[]
-  caseParties      CaseParty[]
-  caseAssignments  CaseAssignment[]
-  hearings         Hearing[]
-  caseNotes        CaseNote[]
-  documents        Document[]
-  documentTexts    DocumentText[]
-  invoices         Invoice[]
-  invoiceItems     InvoiceItem[]
-  payments         Payment[]
-  subscription     Subscription?
-  notificationLogs NotificationLog[]
-  auditLogs        AuditLog[]
-  judgesAdded      Judge[]
+  memberships       Membership[]
+  invites           Invite[]
+  clients           Client[]
+  cases             Case[]
+  caseParties       CaseParty[]
+  caseAssignments   CaseAssignment[]
+  hearings          Hearing[]
+  caseNotes         CaseNote[]
+  documents         Document[]
+  documentTexts     DocumentText[]
+  invoices          Invoice[]
+  invoiceItems      InvoiceItem[]
+  payments          Payment[]
+  subscription      Subscription?
+  notificationPrefs NotificationPreference[]
+  notificationLogs  NotificationLog[]
+  auditLogs         AuditLog[]
+  judgesAdded       Judge[]
 
   @@map("firms")
 }
@@ -661,13 +662,16 @@ model Payment {
 /// Phase 2 stub: per-membership channel and timing choices.
 model NotificationPreference {
   membershipId String                @id @map("membership_id") @db.Uuid
+  firmId       String                @map("firm_id") @db.Uuid
   channels     NotificationChannel[] @default([EMAIL])
   timing       String[]              @default(["DAY_BEFORE"]) // DAY_BEFORE, MORNING_OF
   createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  firm       Firm       @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  membership Membership @relation(fields: [firmId, membershipId], references: [firmId, id], onDelete: Cascade)
 
+  @@unique([firmId, membershipId])
   @@map("notification_preferences")
 }
 
