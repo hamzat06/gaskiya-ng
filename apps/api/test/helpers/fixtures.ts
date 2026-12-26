@@ -1,0 +1,192 @@
+import { unscoped } from './db.js';
+
+let counter = 0;
+
+/**
+ * One fully populated firm: a row in every firm-owned table, created with the unscoped client so
+ * the fixture itself does not depend on the code under test.
+ */
+export async function createFirmFixture(label: string, court: { id: string }) {
+  const n = `${label.toLowerCase()}${++counter}${Date.now() % 100000}`;
+  const user = await unscoped.user.create({
+    data: {
+      email: `${n}@example.ng`,
+      fullName: `${label} Admin`,
+      passwordHash: 'x',
+      emailVerifiedAt: new Date(),
+    },
+  });
+  const firm = await unscoped.firm.create({
+    data: {
+      name: `${label} Chambers`,
+      slug: n,
+      email: `${n}@firm.ng`,
+      signupType: 'FIRM',
+      trialEndsAt: new Date(Date.now() + 14 * 864e5),
+    },
+  });
+  const membership = await unscoped.membership.create({
+    data: { userId: user.id, firmId: firm.id, role: 'ADMIN' },
+  });
+  const client = await unscoped.client.create({
+    data: {
+      firmId: firm.id,
+      type: 'INDIVIDUAL',
+      name: `${label} Client`,
+      nameNorm: `${label}CLIENT`,
+    },
+  });
+  const kase = await unscoped.case.create({
+    data: {
+      firmId: firm.id,
+      clientId: client.id,
+      title: `${label} v State`,
+      suitNumber: `LD/${counter}/2025`,
+      suitNumberNorm: `LD${counter}2025`,
+      caseType: 'CIVIL',
+      courtId: court.id,
+    },
+  });
+  const party = await unscoped.caseParty.create({
+    data: {
+      firmId: firm.id,
+      caseId: kase.id,
+      name: `${label} Party`,
+      nameNorm: `${label}PARTY`,
+      role: 'CLAIMANT',
+    },
+  });
+  await unscoped.caseAssignment.create({
+    data: { firmId: firm.id, caseId: kase.id, membershipId: membership.id },
+  });
+  const hearing = await unscoped.hearing.create({
+    data: {
+      firmId: firm.id,
+      caseId: kase.id,
+      date: new Date('2027-01-14'),
+      startsAt: new Date('2027-01-14T08:00:00Z'),
+      purpose: 'MENTION',
+      createdByName: user.fullName,
+    },
+  });
+  const note = await unscoped.caseNote.create({
+    data: {
+      firmId: firm.id,
+      caseId: kase.id,
+      authorId: user.id,
+      authorName: user.fullName,
+      body: 'note',
+    },
+  });
+  const document = await unscoped.document.create({
+    data: {
+      firmId: firm.id,
+      caseId: kase.id,
+      docType: 'MOTION',
+      storageKey: `${firm.id}/${n}.pdf`,
+      fileName: 'motion.pdf',
+      mimeType: 'application/pdf',
+      sizeBytes: 1024n,
+      uploadedByName: user.fullName,
+    },
+  });
+  await unscoped.documentText.create({
+    data: {
+      firmId: firm.id,
+      documentId: document.id,
+      content: `${label} secret words`,
+      status: 'EXTRACTED',
+    },
+  });
+  const invite = await unscoped.invite.create({
+    data: {
+      firmId: firm.id,
+      email: `invitee-${n}@example.ng`,
+      role: 'LAWYER',
+      tokenHash: `hash-${n}`,
+      invitedById: user.id,
+      expiresAt: new Date(Date.now() + 7 * 864e5),
+    },
+  });
+  const invoice = await unscoped.invoice.create({
+    data: {
+      firmId: firm.id,
+      clientId: client.id,
+      caseId: kase.id,
+      number: `INV-${n}`,
+      createdByName: user.fullName,
+    },
+  });
+  await unscoped.invoiceItem.create({
+    data: {
+      firmId: firm.id,
+      invoiceId: invoice.id,
+      description: 'Fees',
+      unitPriceKobo: 100n,
+      amountKobo: 100n,
+    },
+  });
+  await unscoped.payment.create({
+    data: {
+      firmId: firm.id,
+      invoiceId: invoice.id,
+      amountKobo: 100n,
+      method: 'CASH',
+      paidAt: new Date(),
+      recordedByName: user.fullName,
+    },
+  });
+  await unscoped.subscription.create({
+    data: { firmId: firm.id, plan: 'FIRM', interval: 'MONTHLY', status: 'ACTIVE' },
+  });
+  await unscoped.notificationPreference.create({
+    data: { firmId: firm.id, membershipId: membership.id },
+  });
+  await unscoped.notificationLog.create({
+    data: {
+      firmId: firm.id,
+      channel: 'EMAIL',
+      recipient: user.email!,
+      template: 'test',
+      status: 'LOGGED',
+      driver: 'log',
+    },
+  });
+  await unscoped.auditLog.create({
+    data: {
+      firmId: firm.id,
+      userId: user.id,
+      userName: user.fullName,
+      action: 'create',
+      entity: 'Case',
+      entityId: kase.id,
+    },
+  });
+
+  return {
+    user,
+    firm,
+    membership,
+    client,
+    case: kase,
+    party,
+    hearing,
+    note,
+    document,
+    invite,
+    invoice,
+  };
+}
+
+export type FirmFixture = Awaited<ReturnType<typeof createFirmFixture>>;
+
+export async function createCourt() {
+  return unscoped.court.create({
+    data: {
+      state: 'Lagos',
+      courtType: 'HIGH_COURT',
+      division: `Ikeja ${Date.now()}`,
+      name: 'High Court of Lagos State, Ikeja',
+    },
+  });
+}
