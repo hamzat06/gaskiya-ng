@@ -1,0 +1,395 @@
+# Gaskiya 2.0 rebuild spec
+
+Dec 26, 2026 · @Opreet Technology Limited
+
+## Overview
+
+Gaskiya 2.0 is a from-scratch rebuild of the first Gaskiya build: practice management for Nigerian law firms, with Slack-style accounts and the first build’s security gaps fixed by design. Phase 1 reaches the 6 test lawyers on **5 January 2027**.
+
+- **Stack:** pnpm 10 workspace monorepo. `apps/api` = NestJS 11 + Prisma 7 + Postgres (pgvector). `apps/web` = Next.js 16 + React 19. Redis + BullMQ for jobs. Bunny Storage for files. Resend for email, Termii for SMS and WhatsApp, Paystack for payments.
+- **Hosting:** API, Postgres and Redis on Railway. The web app goes on Railway or Vercel, decided by the day-1 wildcard-domain test.
+- **Tenancy:** every firm has its own subdomain (`myfirm.gaskiya.ng`); all firm data is scoped by `firm_id`.
+- **Accounts:** one person = one account (one email, one password) that can belong to many firms.
+- **Reference:** the first build’s repo stays untouched as the fallback and the behaviour reference.
+
+| Phase | Scope | Target |
+| --- | --- | --- |
+| Phase 1 | Accounts, firms, clients, cases, hearings, email reminders, documents, notes, dashboard, search, conflict check, subscriptions, all foundations | 5 Jan 2027, testers onboard |
+| Phase 2 | Invoicing, SMS and WhatsApp reminders, audit log, Excel import and export, notification settings, two-step login, analytics | about 19 Jan 2027 |
+| Phase 3 | Client portal, time tracking, cross-firm “my hearings”, court calendar, dark mode, mobile apps | after first paying firms |
+
+**Rule:** nothing from a later phase starts until the current phase’s acceptance criteria all pass.
+
+## Tech stack and repo
+
+The rebuild keeps the first build’s stack and fixes its one structural weakness: the two apps now share their types and validation through a real shared package.
+
+```
+gaskiya/
+├── apps/
+│   ├── api/        NestJS backend
+│   └── web/        Next.js frontend
+├── packages/
+│   └── shared/     @gaskiya/shared: Zod schemas, enums, API types
+├── SPEC.md         this document
+└── CLAUDE.md       rules for Claude Code
+```
+
+| Part | Choice | Notes |
+| --- | --- | --- |
+| Workspace | pnpm 10 workspaces | No Turborepo or Nx; root scripts run each app with `pnpm --filter` |
+| API | NestJS 11, TypeScript, ES modules | Imports end in `.js` |
+| Database | Postgres with pgvector, Prisma 7 | Client generated into `apps/api/generated/prisma`; firm-scoping Prisma extension |
+| Jobs | BullMQ + Redis (ioredis) | Reminders, digests, text extraction, trial expiry, overdue invoices, trash purge, backups |
+| Auth | Hand-built in NestJS | JWT access + refresh, bcrypt or argon2, httpOnly cookies, global guards |
+| Web | Next.js 16 App Router, React 19 | API client only: no API routes, no database access |
+| UI | Tailwind CSS v4, shadcn/ui on Radix | Brand tokens from the logo palette |
+| Data and forms | TanStack Query, react-hook-form, Zod 4 | Forms use the Zod schemas from `@gaskiya/shared` |
+| Tenancy routing | `proxy.ts` reads the slug from `{slug}.gaskiya.ng` | API checks membership on every request |
+| Files | Bunny Storage, private zone, signed links | Never public CDN paths |
+| Email / SMS / WhatsApp | Resend / Termii / Termii |  |
+| Payments | Paystack | Firm subscriptions and client invoice links |
+| API hosting | Railway, `railway.toml`, migrations on boot | Postgres and Redis in the same Railway project |
+| Web hosting | Railway or Vercel | Whichever passes the wildcard subdomain + SSL test on day 1 |
+| Monitoring | Sentry, uptime checker |  |
+
+**Shared package rule:** every request body and response shape is a Zod schema in `@gaskiya/shared`. The API validates with it; the web app builds forms and types from it. No duplicated type files.
+
+## Accounts and tenancy
+
+A person has one `User` account and a `Membership` in each firm they belong to, each with its own role. A solo lawyer is a one-person firm.
+
+### Sign-up
+
+- [ ] The first screen asks **“Just me”** or **“My firm”**. No plan is picked at sign-up.
+- [ ] **Just me:** full name, email, password. Firm name, slug and firm email are filled in from those details and can be edited before submitting.
+- [ ] **My firm:** firm name, slug (checked live, 3–30 characters, a–z, 0–9 and hyphens), firm email, phone; then the admin’s full name, email, password. NBA number, address, city and state are optional.
+- [ ] An email that already has an account signs in instead of creating a second account, then creates the new firm under the same account.
+- [ ] Sign-up creates the User, the Firm (status TRIAL, trial ends in 14 days) and an ADMIN Membership in one transaction, and sends a 6-digit email code valid for 24 hours.
+- [ ] **Verification is enforced by the API:** until the code is confirmed, every endpoint except verify, resend-code and logout returns 403.
+
+### Login
+
+- [ ] One login page at `gaskiya.ng/login`: email and password only.
+- [ ] Wrong email or wrong password give the same message: “Email or password is incorrect.” No endpoint reveals whether an email has an account.
+- [ ] One active membership → straight to that firm’s dashboard. Several → a “Choose a firm” screen.
+- [ ] A **firm switcher** in the sidebar lists the user’s firms; switching does not ask for the password again.
+- [ ] Visiting `slug.gaskiya.ng` without access to that firm shows “You don’t have access to this firm” with a link to log in.
+
+### Invites
+
+- [ ] An Admin invites by email and role. The invite is a link that expires after 7 days. No password is ever emailed.
+- [ ] New email: the link opens “set your name and password”; accepting verifies the email and creates the account and membership.
+- [ ] Existing account: the link asks them to log in, then adds the membership.
+- [ ] Admins can resend or cancel pending invites. Pending invites count toward seats.
+
+### Removing someone and closing an account
+
+- [ ] Removing a member sets the membership to DEACTIVATED with who did it and when. Nothing is deleted.
+- [ ] Before confirming, the Admin must reassign that person’s open cases and upcoming hearings.
+- [ ] Their name stays on all their work, shown as “Name (former member)”. They lose access to that firm only.
+- [ ] Deactivated members don’t count toward seats or get reminders, and can be reactivated.
+- [ ] Closing a whole account erases email, password and phone; the firms’ records keep the stored name as “Name (account closed)”.
+- [ ] An Admin cannot leave or be removed if they are the firm’s last Admin.
+
+### Sessions
+
+- [ ] Access JWT valid 15 minutes: `{sub, active_firm_id, membership_id, role}`. Switching firms issues a new one after checking the membership is active.
+- [ ] Refresh JWT valid 7 days, belongs to the user, stored as a SHA-256 hash, rotated on every use; reuse of an old token revokes the whole chain.
+- [ ] Cookies `gsk_access` and `gsk_refresh` are httpOnly, Secure, SameSite=Lax, on `.gaskiya.ng`.
+- [ ] Every request checks that the user has an active membership in the firm of the subdomain.
+- [ ] Password reset by 6-digit email code (valid 1 hour) logs out every session. Users can see and end their sessions in settings.
+
+## Plans, trial and subscriptions
+
+Plans and prices carry over from the first build. Firms pay Gaskiya through Paystack recurring plans, monthly or annual.
+
+| Plan | Monthly | Annual | Max users | Storage | Extras |
+| --- | --- | --- | --- | --- | --- |
+| Solo | ₦15,000 | ₦150,000 | 1 | 5 GB | none |
+| Firm | ₦45,000 | ₦450,000 | 10 | 25 GB | team invites, assigning lawyers to cases |
+| Pro | ₦120,000 | ₦1,200,000 | 30 | 100 GB | + analytics dashboard |
+| Enterprise | custom | custom | unlimited | unlimited | contact sales only |
+
+- [ ] **Trial:** 14 days, all features unlocked, storage capped at 25 GB.
+- [ ] **Trial seats:** “Just me” firms get 1 seat, “My firm” firms get 5.
+- [ ] A banner shows days left from day 10. The Admin can pick a plan at any time during the trial.
+- [ ] **Choosing a plan with fewer seats than active members:** the Admin picks who to deactivate before payment goes through.
+- [ ] Trial ends unpaid → firm becomes EXPIRED: read-only, with a page explaining how to pay. A daily job expires trials; the API also checks on each request.
+- [ ] Webhooks handle successful charge, failed payment and subscription disabled. A failed renewal gives 7 days’ grace with a banner, then read-only.
+- [ ] Plan upgrades take effect at once. Downgrades take effect at the next billing date.
+- [ ] Cancellation keeps access until the end of the paid period.
+- [ ] Plan limits (seats, storage, plan-only features) are enforced in the API, not only by hiding buttons.
+
+The prices are the first build’s. Ask the 6 testers whether ₦15k / ₦45k feel right before the trial ends.
+
+## Roles and access
+
+Roles belong to a membership, so the same person can be Admin in one firm and Lawyer in another. Admins see every case; Lawyers and Staff see only cases they are assigned to.
+
+| Action | Admin | Lawyer | Staff |
+| --- | --- | --- | --- |
+| Manage subscription and billing | Yes | No | No |
+| Invite, remove, reactivate members; change roles | Yes | No | No |
+| Edit firm profile, logo, brand colour | Yes | No | No |
+| See all cases | Yes | Assigned only | Assigned only |
+| Create and edit clients and cases | Yes | Yes | Yes |
+| Assign lawyers to cases (Firm plan and up) | Yes | Yes | No |
+| Record hearings and outcomes, add notes | Yes | Yes | Yes |
+| Upload and download documents | Yes | Yes | Yes |
+| Create and send invoices, record payments | Yes | Yes | No |
+| Delete (to trash) and restore | Yes | No | No |
+| Run a conflict check | Yes | Yes | Yes |
+| View audit log and analytics | Yes | No | No |
+| Export firm data | Yes | No | No |
+
+Every rule in this table is enforced by NestJS guards, and every case query filters by assignment for Lawyers and Staff.
+
+## Phase 1 features (by 5 Jan 2027)
+
+Phase 1 is what the testers use first. Each feature is done when every box under it is ticked.
+
+### Onboarding
+
+- [ ] A checklist on the dashboard until done: add a client, add a case, add a hearing, invite a colleague (My firm only), choose notification settings.
+- [ ] Dismissing it sets `onboarding_completed`.
+
+### Clients
+
+- [ ] Individual or corporate clients: name, phone (stored as +234…), email, address, notes.
+- [ ] Create, view, edit, delete to trash; search by name or phone.
+- [ ] A client’s page lists their cases and (Phase 2) invoices.
+
+### Cases
+
+- [ ] Title, suit number, case type, status (Active, Adjourned, Pending, Closed), court and division (picked from a list), judge (picked or added), parties with their roles (claimant, defendant, appellant, respondent and so on), client, assigned lawyers.
+- [ ] Suit number unique within a firm, compared in cleaned-up form (`LD/1234/2025` and `ld 1234 2025` count as the same).
+- [ ] Filter by status, court, assigned lawyer, client; sort by next hearing date.
+
+### Hearings and reminders
+
+- [ ] Schedule a hearing: date, time (optional), purpose (mention, hearing, ruling, judgment and so on).
+- [ ] Record the outcome with an adjournment reason and next date; the next hearing is created automatically.
+- [ ] A past hearing with no outcome is flagged “outcome missing” on the dashboard.
+- [ ] Upcoming-hearings view for the firm, with a “My hearings” filter.
+- [ ] **Email reminders** to assigned lawyers 24 hours before each hearing, plus a 7:00 am Lagos-time digest of the day’s hearings. Sent through the job queue.
+
+### Case notes
+
+- [ ] Internal notes on a case with author and time, newest first.
+- [ ] Recording a hearing outcome adds an automatic note.
+- [ ] Authors can edit their own note for 24 hours.
+
+### Documents
+
+- [ ] Upload to a case with a document type (process, motion, judgment, correspondence, evidence, other). Max 50 MB per file.
+- [ ] Files are private; downloads use signed links (see Platform foundations).
+- [ ] Per-plan storage limits enforced; usage shown in settings.
+
+* [ ] After each upload, a background job extracts the text (PDF and Word) and stores it in `DocumentText`; scanned files with no text are marked “no text found” for now.
+
+### Dashboard
+
+- [ ] Today’s and this week’s hearings, “outcome missing” list, recently updated cases.
+- [ ] Role-aware: Lawyers and Staff see only their assigned cases.
+
+### Search and conflict check
+
+- [ ] A search bar in the top bar finds cases (title, suit number, parties), clients, and documents by name and by the words inside them (Postgres full-text search over extracted text).
+- [ ] **Conflict check** page: type a person or company name and see every client and case party in the firm that matches, including closed cases and trashed records, with closeness of match shown.
+- [ ] Creating a new client or adding a party offers a one-click conflict check.
+
+### Firm and user settings
+
+- [ ] Firm: name, address, logo, brand colour (Admin only).
+- [ ] User: name, phone, password, active sessions.
+- [ ] Members page: invite, resend, cancel, change role, deactivate, reactivate.
+
+### Subscriptions
+
+- [ ] Everything in Plans, trial and subscriptions works in Paystack test mode, and switches to live keys by environment variable.
+
+## Phase 2 features (about 19 Jan 2027)
+
+Phase 2 brings back the rest of the first build and adds import, notification choices and two-step login.
+
+### Invoicing the firm’s clients
+
+- [ ] Invoices with line items, VAT option, due date, linked to a client and optionally a case.
+- [ ] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
+- [ ] Clients pay through a Paystack payment link; staff can record manual payments (cash, bank transfer, USSD).
+- [ ] Printable and PDF invoice with the firm’s logo and brand colour.
+- [ ] A daily job marks invoices overdue and emails the client a reminder.
+
+### SMS and WhatsApp reminders (Termii)
+
+- [ ] Hearing reminders by SMS and WhatsApp to assigned lawyers, and optionally “notify client” updates to clients.
+- [ ] Sent through the job queue with retries; each send logged with delivery status.
+- [ ] If WhatsApp approval is not through yet, the channel stays off and email plus SMS run.
+
+### Notification settings
+
+- [ ] Each user picks channels (email, SMS, WhatsApp) and timing (24 hours before, the morning of, both).
+- [ ] Admins set whether client notifications are on for the firm.
+
+### Audit log
+
+- [ ] Logs auth events and every create, update, delete and restore on key records, with user, firm, time and IP.
+- [ ] Nobody can edit or delete entries, Admins included. Admins can view and filter it.
+
+### Excel import and export
+
+- [ ] Import clients and cases from an Excel template, with a preview, row-by-row errors, and nothing saved until confirmed.
+- [ ] Export clients, cases, hearings and invoices to Excel; Admin can export everything as one file.
+
+### Two-step login
+
+- [ ] Optional authenticator-app codes for any user, with backup codes.
+- [ ] Admins can require it for everyone in their firm.
+
+### Analytics (Pro plan)
+
+- [ ] Cases by status and type, hearings per month, adjournment counts per case, invoices billed vs paid.
+- [ ] Phase 1 dashboard stays for all plans.
+
+## Smart search (after Phase 2, Pro plan)
+
+A lawyer describes a matter in their own words, even a fragment, and Gaskiya returns the matching cases with their related documents, notes and hearings. Build it only if testers are uploading documents and using search by then.
+
+- [ ] Documents, case notes, hearing outcomes and case details are split into chunks and embedded in a background job; embeddings stored in Postgres with pgvector.
+- [ ] Search combines meaning (vector similarity) with keywords (full-text), so exact names and suit numbers still rank first.
+- [ ] Access is filtered before ranking: only the active firm, and for Lawyers and Staff only their assigned cases.
+- [ ] Results are grouped by case, each showing why it matched.
+- [ ] Optional AI answer above the results, citing the cases and files it used.
+- [ ] OCR for scanned documents.
+- [ ] Embedding and AI providers must not train on Gaskiya data; firms can switch the feature off.
+
+## Phase 3 features (after the first paying firms)
+
+Phase 3 is new ground, so each item gets its own short spec once testers have used Phases 1 and 2.
+
+| Feature | What it does | Note |
+| --- | --- | --- |
+| Client portal | Clients log in to see their cases, next dates, shared documents and invoices | Firm chooses what each client sees |
+| Time tracking | Log time per case, billable or not, pull into invoices | Mainly for firms that bill hourly |
+| Cross-firm “my hearings” | One view of a user’s hearings across all their firms | Shows only cases they are assigned to in each firm; nothing else crosses firms |
+| Court calendar | Legal vacations and public holidays per state; warns when a hearing date falls on one | Needs a maintained data source |
+| Dark mode | Full dark theme | Needs the dark colour tokens defined and contrast-tested |
+| Mobile apps | React Native apps for iOS and Android with push reminders | The web app already works on phones |
+
+## Platform foundations and security
+
+These are Phase 1 requirements: cheap to build now, expensive to add once firms have real data in the system.
+
+- [ ] **Private documents.** Files live in a private Bunny Storage zone, never on a public CDN path. Downloads go through the API, which checks membership and case access, then returns a signed link that expires in 5 minutes.
+- [ ] **Firm isolation.** Every Prisma query on firm data includes `firm_id` from the active membership (a Prisma extension or repository layer adds it). Automated tests prove firm A cannot read or change firm B’s records.
+- [ ] **Soft delete.** Cases, clients, documents and invoices go to a trash for 30 days; Admins can restore; a daily job deletes them for good after 30 days.
+- [ ] **Backups.** Railway database backups switched on, plus a nightly pg\_dump job that copies the dump to a separate private Bunny zone, kept 14 days; one restore tested before 5 Jan.
+- [ ] **Time.** All timestamps stored in UTC; shown and scheduled in Africa/Lagos time.
+- [ ] **Author snapshots.** Notes, hearings, documents, invoices and audit entries store the author’s name at the time, alongside the user ID.
+- [ ] **Monitoring.** Sentry on API and web; an uptime check on the API and login page that alerts by email.
+- [ ] **Rate limits.** Auth endpoints 10 requests per minute per IP; everything else 60.
+- [ ] **Passwords and codes.** Passwords hashed with argon2 or bcrypt; email codes hashed, single-use, limited to 5 wrong tries.
+- [ ] **Secrets.** All keys in environment variables; nothing committed to the repo.
+- [ ] **Code ownership.** Repo, domain, hosting, Paystack, Termii, Resend and Bunny accounts are all in your own name, not Pgold’s.
+
+## Data model
+
+The main change from the first build: `User` is global (email unique across Gaskiya) and `Membership` links users to firms. Every firm-owned model has `firm_id`, `created_at`, `updated_at` and, where it can be trashed, `deleted_at`.
+
+| Model | Key fields | Notes |
+| --- | --- | --- |
+| `User` | id, email (unique), password\_hash, full\_name, phone, email\_verified\_at, totp\_secret, status | status: active, closed |
+| `Firm` | id, name, slug (unique), email, phone, nba\_number, address, city, state, logo\_url, brand\_colour, plan, subscription\_status, trial\_ends\_at, signup\_type, onboarding\_completed | signup\_type: solo, firm |
+| `Membership` | id, user\_id, firm\_id, role, status, deactivated\_at, deactivated\_by | unique (user\_id, firm\_id); role: admin, lawyer, staff |
+| `Invite` | id, firm\_id, email, role, token\_hash, invited\_by, expires\_at, accepted\_at, cancelled\_at | 7-day expiry |
+| `RefreshToken` | id, user\_id, token\_hash, family\_id, expires\_at, revoked\_at, user\_agent, ip | rotation and reuse detection |
+| `EmailCode` | id, user\_id, purpose, code\_hash, expires\_at, attempts, used\_at | purpose: verify, reset |
+| `Client` | id, firm\_id, type, name, phone, email, address, notes, deleted\_at | type: individual, corporate |
+| `Court` | id, state, court\_type, division, name | shared reference data, seeded |
+| `Judge` | id, court\_id, name | shared; firms can add |
+| `Case` | id, firm\_id, client\_id, title, suit\_number, suit\_number\_norm, case\_type, status, court\_id, judge\_id, deleted\_at | unique (firm\_id, suit\_number\_norm) |
+| `CaseParty` | id, case\_id, firm\_id, name, name\_norm, role | used by conflict check |
+| `CaseAssignment` | case\_id, membership\_id | assigned lawyers |
+| `Hearing` | id, firm\_id, case\_id, date, time, purpose, outcome, adjournment\_reason, next\_hearing\_id, recorded\_by, recorded\_by\_name, external\_ref | external\_ref kept for CauseList.ng |
+| `CaseNote` | id, firm\_id, case\_id, author\_id, author\_name, body, is\_system |  |
+| `Document` | id, firm\_id, case\_id, doc\_type, storage\_key, file\_name, size\_bytes, uploaded\_by, uploaded\_by\_name, deleted\_at | storage\_key is private |
+| `Invoice`, `InvoiceItem`, `Payment` | firm\_id, client\_id, case\_id, number, status, items, totals, paystack\_reference, method | Phase 2 |
+| `Subscription` | firm\_id, paystack\_customer\_code, paystack\_subscription\_code, plan, interval, status, current\_period\_end, grace\_until |  |
+| `NotificationPreference` | membership\_id, channels, timing | Phase 2 |
+| `NotificationLog` | firm\_id, channel, recipient, template, status, provider\_ref |  |
+| `AuditLog` | id, firm\_id, user\_id, user\_name, action, entity, entity\_id, changes, ip, created\_at | insert-only |
+
+**Cleaned-up forms:** `suit_number_norm` and `name_norm` are upper case with spaces and punctuation removed, set by the API on every write.
+
+**Text and search models:**
+
+| Model | Key fields | Notes |
+| --- | --- | --- |
+| `DocumentText` | id, firm\_id, document\_id (unique), content, status, tsv | Phase 1; `tsv` is a generated tsvector with a GIN index (raw SQL migration) |
+| `SearchChunk` | id, firm\_id, case\_id, source\_type, source\_id, content, embedding | Smart search phase; `embedding` is `Unsupported("vector(1536)")` with an HNSW index, written with raw SQL |
+
+## Build order
+
+Phase 1 runs 27 Dec to 4 Jan at 4–5 hours a day; testers get access on 5 Jan. Each day ends when its “done when” passes.
+
+| Day | Build | Done when |
+| --- | --- | --- |
+| 27 Dec | Monorepo, Prisma schema, firm-isolation layer, court seed data, Redis and BullMQ, Sentry, deploy pipeline, wildcard subdomain on staging | Isolation tests pass; `test.gaskiya.ng` loads over HTTPS |
+| 28 Dec | Sign-up (Just me, My firm), email verification, login, sessions, password reset | Every box in Sign-up, Login and Sessions ticked |
+| 29 Dec | Firm switcher, invites, members page, removal and reactivation | Every box in Invites and Removing someone ticked |
+| 30 Dec | Clients, cases, parties, assignments, soft delete and trash | Clients and Cases ticked |
+| 31 Dec | Hearings, outcomes, case notes, email reminders and daily digest | Hearings and Case notes ticked; a test reminder arrives |
+| 1 Jan | Documents with private storage, signed links and text extraction; dashboard | Documents and Dashboard ticked; a copied link stops working after 5 minutes |
+| 2 Jan | Search, conflict check, onboarding checklist, settings | Search, conflict check, Onboarding and Settings ticked |
+| 3 Jan | Subscriptions, trial, seat limits, expiry, webhooks | Plans section ticked in Paystack test mode |
+| 4 Jan | Backups and restore test, security pass, run every flow end to end on a phone and a laptop | No open Phase 1 boxes |
+| 5 Jan | Invite the 6 testers | All 6 have logged in |
+
+Phase 2 follows the same way from 6 Jan: invoicing, Termii, notification settings, audit log, Excel import and export, two-step login, analytics.
+
+**How to work with Claude Code:** give it this spec as `SPEC.md` and the first build’s repo as read-only reference. One day’s row per session: schema and plan first, review, then build, then tick the boxes before moving on.
+
+## External approvals to start now
+
+These depend on other companies and take days regardless of how fast the code moves, so they run alongside the build.
+
+- [ ] **Domain:** `gaskiya.ng` registered in your own name.
+- [ ] **DNS:** wildcard `*.gaskiya.ng` record and a wildcard SSL certificate on the host.
+- [ ] **Resend:** `gaskiya.ng` domain verified (SPF, DKIM) so codes and reminders don’t land in spam.
+- [ ] **Termii:** SMS sender ID “Gaskiya” registered.
+- [ ] **Termii / WhatsApp:** business account and message templates submitted for approval (hearing reminder, client update, invoice reminder).
+- [ ] **Paystack:** business verification for live mode; recurring plans created for Solo, Firm and Pro, monthly and annual.
+- [ ] **Bunny:** private storage zone and token authentication set up.
+- [ ] **Legal pages:** terms of service and privacy policy reviewed by one of your tester lawyers before live payments.
+
+## Parity checklist and later
+
+The rebuild matches the first build when every row below is in place; the right column shows what changed.
+
+| First build | Rebuild | Phase |
+| --- | --- | --- |
+| Firm per subdomain, scoped by `firm_id` | Same | 1 |
+| Solo lawyer = one-person firm | Same, with a “Just me” sign-up that fills firm fields | 1 |
+| One account per firm per email | One global account, many memberships, firm switcher | 1 |
+| Email lookup before login | Plain email and password; no account lookup | 1 |
+| Invites email a plain-text password | Expiring invite links; users set their own password | 1 |
+| Email verification checked by the frontend | Enforced by the API | 1 |
+| Extra trial users survive a Solo plan | Admin deactivates extras before paying | 1 |
+| Access and refresh JWTs, httpOnly cookies | Same, plus reuse detection and active-firm switching | 1 |
+| Subscription, plan and role guards | Same, plus membership check per request | 1 |
+| Clients, cases, hearings, notes, documents | Same, plus parties, private files, trash | 1 |
+| Reminders 24 hours ahead by email | Same, plus a 7 am daily digest | 1 |
+| Subscriptions with Paystack | Same, plus grace period and seat checks | 1 |
+| Dashboard by role | Same | 1 |
+| Firm settings, logo, brand colour | Same | 1 |
+| Reminders by SMS and WhatsApp (Termii) | Same, plus per-user channel choices | 2 |
+| Invoicing with Paystack links and manual payments | Same, plus PDF | 2 |
+| Excel export | Same, plus Excel import | 2 |
+| Audit log | Same, insert-only | 2 |
+| Analytics (Pro) | Same | 2 |
+| Marketing pages: landing, pricing, privacy, terms, expired | Same; find-firm page removed | 1 |
+
+**New in the rebuild:** conflict check, global search, soft delete, author snapshots, backups, monitoring, two-step login (Phase 2).
+
+**Later, not in any phase:** AI features (case summaries, drafting from case data, filling cases from uploaded documents) and CauseList.ng integration.
