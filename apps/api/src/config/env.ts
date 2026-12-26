@@ -11,6 +11,21 @@ const Env = z.object({
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
   APP_BASE_DOMAIN: z.string().min(3).default('gaskiya.ng'),
+  /** Where people open the web app, for links in emails, e.g. https://gaskiya.ng */
+  WEB_BASE_URL: z.url().default('https://gaskiya.ng'),
+  /** Regex for allowed browser origins (CORS), e.g. ^https://([a-z0-9-]+\.)?gaskiya\.ng$ */
+  WEB_ORIGIN_PATTERN: z.string().min(1),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_REFRESH_SECRET: z.string().min(32),
+  COOKIE_DOMAIN: z.string().min(3),
+  /** Secure cookies. Only ever false for a non-Chrome browser on plain-http local dev. */
+  COOKIE_SECURE: z
+    .enum(['true', 'false'])
+    .default('true')
+    .transform((v) => v === 'true'),
+  EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
+  RESEND_API_KEY: z.string().optional(),
+  EMAIL_FROM: z.string().default('Gaskiya <no-reply@gaskiya.ng>'),
   SENTRY_DSN: z
     .url()
     .optional()
@@ -37,6 +52,11 @@ export function env(): Env {
     // Names only, never values.
     const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment variables: ${names}`);
+  }
+  if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
+    throw new Error(
+      'Invalid environment variables: RESEND_API_KEY (needed when EMAIL_DRIVER=resend)',
+    );
   }
   cached = parsed.data;
   return cached;

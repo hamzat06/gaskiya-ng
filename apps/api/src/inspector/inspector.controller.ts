@@ -15,6 +15,8 @@ import {
   type InspectorListResponse,
   type InspectorEntry,
 } from '@gaskiya/shared';
+import { SkipThrottle } from '@nestjs/throttler';
+import { Public } from '../common/auth/decorators.js';
 import { InspectorAccessGuard } from './inspector-access.guard.js';
 import { INSPECTOR_HTML, INSPECTOR_JS } from './inspector.page.js';
 import { InspectorService } from './inspector.service.js';
@@ -22,7 +24,10 @@ import { InspectorService } from './inspector.service.js';
 const CSP =
   "default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'";
 
+/** Not a firm feature: skips the login guards and uses its own access guard. */
 @Controller('inspector')
+@Public()
+@SkipThrottle()
 @UseGuards(InspectorAccessGuard)
 export class InspectorController {
   constructor(private readonly inspector: InspectorService) {}

@@ -34,6 +34,8 @@ export interface RequestContext {
   /** Slug read from the Host header; not yet checked against the user's memberships. */
   subdomainSlug?: string | null;
   user?: ContextUser;
+  /** Refresh-token family of the current login, from the access token's `sid`. */
+  sessionId?: string;
   membership?: ContextMembership;
   /** Set only after the membership for this firm has been checked. Prisma scopes by this. */
   firm?: ContextFirm;

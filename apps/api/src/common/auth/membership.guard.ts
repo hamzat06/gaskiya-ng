@@ -1,0 +1,46 @@
+import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { RequestContextStore } from '../context/request-context.js';
+import { Errors } from '../http/app-error.js';
+import { IS_PUBLIC, NO_FIRM } from './decorators.js';
+
+/**
+ * The subdomain decides the firm (decision A, 26 Dec 2026). On every firm request this looks up
+ * the user's membership in that firm; only an ACTIVE one passes. Role comes from the database, so
+ * deactivation and role changes apply immediately. Only after this does `context.firm` exist,
+ * which is what the firm-scoped Prisma client filters by.
+ */
+@Injectable()
+export class MembershipGuard implements CanActivate {
+  constructor(
+    private readonly reflector: Reflector,
+    private readonly prisma: PrismaService,
+  ) {}
+
+  async canActivate(context: ExecutionContext): Promise<boolean> {
+    const targets = [context.getHandler(), context.getClass()];
+    if (this.reflector.getAllAndOverride<boolean>(IS_PUBLIC, targets)) return true;
+    if (this.reflector.getAllAndOverride<boolean>(NO_FIRM, targets)) return true;
+
+    const ctx = RequestContextStore.get();
+    const slug = ctx?.subdomainSlug;
+    if (!ctx?.user || !slug) throw Errors.noFirmAccess();
+
+    // Unscoped on purpose: this is the lookup that establishes the firm scope.
+    const membership = await this.prisma.unscoped.membership.findFirst({
+      where: { userId: ctx.user.id, status: 'ACTIVE', firm: { slug } },
+      select: {
+        id: true,
+        role: true,
+        firm: { select: { id: true, slug: true, subscriptionStatus: true, plan: true } },
+      },
+    });
+    // Same answer whether the firm doesn't exist or the user isn't in it.
+    if (!membership) throw Errors.noFirmAccess();
+
+    ctx.membership = { id: membership.id, role: membership.role };
+    ctx.firm = membership.firm;
+    return true;
+  }
+}

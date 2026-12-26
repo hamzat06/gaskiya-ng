@@ -3,6 +3,7 @@ import { Controller, Get, HttpStatus, Res } from '@nestjs/common';
 import type { HealthResponse } from '@gaskiya/shared';
 import type { Queue } from 'bullmq';
 import type { Response } from 'express';
+import { Public } from '../common/auth/decorators.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -17,6 +18,7 @@ const withTimeout = <T>(p: Promise<T>, ms: number) =>
  * Returns 503 when Postgres or Redis is down. Reveals nothing about firms or users.
  */
 @Controller('health')
+@Public()
 export class HealthController {
   constructor(
     private readonly prisma: PrismaService,

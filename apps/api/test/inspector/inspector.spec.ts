@@ -11,6 +11,7 @@ process.env.INSPECTOR_ENABLED = 'true';
 process.env.INSPECTOR_TOKEN = TOKEN;
 
 const { AppModule } = await import('../../src/app.module.js');
+const { Public } = await import('../../src/common/auth/decorators.js');
 const { RequestContextStore } = await import('../../src/common/context/request-context.js');
 const { InspectorService } = await import('../../src/inspector/inspector.service.js');
 const { redisConnection } = await import('../../src/jobs/jobs.module.js');
@@ -22,6 +23,7 @@ const SECRET = 'Chief-Adewale-SECRET-client-detail';
 const auth = { Authorization: `Basic ${Buffer.from(`x:${TOKEN}`).toString('base64')}` };
 
 @Controller('inspector-test')
+@Public()
 class TestController {
   @Post('echo')
   echo() {

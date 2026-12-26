@@ -1,0 +1,249 @@
+import { z } from 'zod';
+import { Plan, Role, SignupType, SubscriptionStatus } from './enums.js';
+import { PhoneNumber } from './phone.js';
+import { FirmSlug } from './tenancy.js';
+
+// ───────────── Building blocks ─────────────
+
+export const Email = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .max(254)
+  .pipe(z.email('Enter a valid email address'));
+
+/** Short list of passwords people actually use; the API also blocks these. */
+const COMMON_PASSWORDS = new Set([
+  '1234567890',
+  '12345678910',
+  '0123456789',
+  'password123',
+  'password12',
+  'password1234',
+  'qwertyuiop',
+  'qwerty1234',
+  'qwerty12345',
+  '1q2w3e4r5t',
+  'iloveyou12',
+  'abcdefghij',
+  'abc1234567',
+  'passw0rd123',
+  'welcome123',
+  'admin12345',
+  'letmein123',
+  'gaskiya123',
+  'lawyer1234',
+  'nigeria123',
+  'naija12345',
+  '11111111111',
+  '0000000000',
+  '1111111111',
+  'aaaaaaaaaa',
+  'football12',
+  'princess12',
+  'sunshine12',
+  'chelsea123',
+  'arsenal123',
+]);
+
+export const PASSWORD_MIN = 10;
+
+export const NewPassword = z
+  .string()
+  .min(PASSWORD_MIN, `Use at least ${PASSWORD_MIN} characters`)
+  .max(128, 'Use at most 128 characters')
+  .refine(
+    (p) => !COMMON_PASSWORDS.has(p.toLowerCase()),
+    'This password is too common. Choose another.',
+  );
+
+/** Login only checks presence: rules can change without locking anyone out. */
+export const AnyPassword = z.string().min(1, 'Enter your password').max(128);
+
+export const FullName = z.string().trim().min(2, 'Enter your full name').max(120);
+
+export const EmailCode = z
+  .string()
+  .trim()
+  .regex(/^\d{6}$/, 'Enter the 6-digit code');
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .trim()
+    .max(max)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+// ───────────── Sign-up ─────────────
+
+const FirmFields = {
+  firmName: z.string().trim().min(2, 'Enter the firm name').max(120),
+  slug: FirmSlug,
+  firmEmail: Email,
+};
+
+export const SignupSoloBody = z.object({
+  type: z.literal(SignupType.enum.SOLO),
+  fullName: FullName,
+  email: Email,
+  password: NewPassword,
+  ...FirmFields,
+});
+
+export const SignupFirmBody = z.object({
+  type: z.literal(SignupType.enum.FIRM),
+  ...FirmFields,
+  firmPhone: PhoneNumber,
+  nbaNumber: optionalText(40),
+  address: optionalText(200),
+  city: optionalText(80),
+  state: optionalText(40),
+  fullName: FullName,
+  email: Email,
+  password: NewPassword,
+});
+
+export const SignupBody = z.discriminatedUnion('type', [SignupSoloBody, SignupFirmBody]);
+export type SignupBody = z.input<typeof SignupBody>;
+export type SignupSoloBody = z.input<typeof SignupSoloBody>;
+export type SignupFirmBody = z.input<typeof SignupFirmBody>;
+
+export const SlugAvailabilityQuery = z.object({ slug: z.string().max(60) });
+export const SlugAvailabilityResponse = z.object({
+  slug: z.string(),
+  available: z.boolean(),
+  reason: z.enum(['taken', 'invalid', 'reserved']).optional(),
+  message: z.string().optional(),
+});
+export type SlugAvailabilityResponse = z.infer<typeof SlugAvailabilityResponse>;
+
+/** Suggests a slug from a name: "Ada Obi & Co." -> "ada-obi-co". */
+export function suggestSlug(name: string): string {
+  return name
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/&/g, ' and ')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 30)
+    .replace(/-+$/, '');
+}
+
+// ───────────── Verification, login, reset ─────────────
+
+export const VerifyEmailBody = z.object({ code: EmailCode });
+export type VerifyEmailBody = z.input<typeof VerifyEmailBody>;
+
+export const LoginBody = z.object({ email: Email, password: AnyPassword });
+export type LoginBody = z.input<typeof LoginBody>;
+
+export const ForgotPasswordBody = z.object({ email: Email });
+export type ForgotPasswordBody = z.input<typeof ForgotPasswordBody>;
+
+export const ResetPasswordBody = z.object({ email: Email, code: EmailCode, password: NewPassword });
+export type ResetPasswordBody = z.input<typeof ResetPasswordBody>;
+
+export const SwitchFirmBody = z.object({ firmId: z.uuid() });
+export type SwitchFirmBody = z.input<typeof SwitchFirmBody>;
+
+// ───────────── Responses ─────────────
+
+export const MyFirm = z.object({
+  firmId: z.string(),
+  membershipId: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  role: Role,
+  logoUrl: z.string().nullable(),
+  brandColour: z.string().nullable(),
+});
+export type MyFirm = z.infer<typeof MyFirm>;
+
+export const MeResponse = z.object({
+  user: z.object({
+    id: z.string(),
+    email: z.string(),
+    fullName: z.string(),
+    phone: z.string().nullable(),
+    emailVerified: z.boolean(),
+  }),
+  /** Active memberships only. */
+  firms: z.array(MyFirm),
+  activeFirmId: z.string().nullable(),
+});
+export type MeResponse = z.infer<typeof MeResponse>;
+
+/**
+ * Returned by sign-up, login, verify and switch. `next` tells the web app where to go:
+ * - verify: show the code screen
+ * - firm: go to firm.slug's dashboard
+ * - choose-firm: show the firm chooser
+ * - no-firm: the account has no active firm (e.g. all memberships deactivated)
+ */
+export const AuthResult = z.object({
+  next: z.enum(['verify', 'firm', 'choose-firm', 'no-firm']),
+  firm: z.object({ id: z.string(), slug: z.string(), name: z.string() }).nullable(),
+});
+export type AuthResult = z.infer<typeof AuthResult>;
+
+export const CurrentFirmResponse = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  logoUrl: z.string().nullable(),
+  brandColour: z.string().nullable(),
+  signupType: SignupType,
+  plan: Plan.nullable(),
+  subscriptionStatus: SubscriptionStatus,
+  trialEndsAt: z.iso.datetime(),
+  onboardingCompleted: z.boolean(),
+  membership: z.object({ id: z.string(), role: Role }),
+});
+export type CurrentFirmResponse = z.infer<typeof CurrentFirmResponse>;
+
+export const SessionInfo = z.object({
+  id: z.string(),
+  current: z.boolean(),
+  device: z.string(),
+  ip: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  lastUsedAt: z.iso.datetime(),
+});
+export type SessionInfo = z.infer<typeof SessionInfo>;
+export const SessionsResponse = z.object({ sessions: z.array(SessionInfo) });
+export type SessionsResponse = z.infer<typeof SessionsResponse>;
+
+// ───────────── Errors ─────────────
+
+/** Machine-readable error codes the web app reacts to. Messages are for people. */
+export const ErrorCode = z.enum([
+  'VALIDATION',
+  'INVALID_CREDENTIALS',
+  'UNAUTHENTICATED',
+  'EMAIL_NOT_VERIFIED',
+  'NO_FIRM_ACCESS',
+  'FIRM_NOT_FOUND',
+  'CODE_INVALID',
+  'CODE_EXPIRED',
+  'CODE_LOCKED',
+  'RESEND_TOO_SOON',
+  'SLUG_TAKEN',
+  'RATE_LIMITED',
+  'NOT_FOUND',
+  'FORBIDDEN',
+  'INTERNAL',
+]);
+export type ErrorCode = z.infer<typeof ErrorCode>;
+
+export const ApiError = z.object({
+  error: z.object({
+    code: ErrorCode,
+    message: z.string(),
+    fields: z.record(z.string(), z.array(z.string())).optional(),
+  }),
+});
+export type ApiError = z.infer<typeof ApiError>;
+
+export const LOGIN_ERROR_MESSAGE = 'Email or password is incorrect.';
