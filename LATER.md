@@ -21,3 +21,10 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 - Pages built so far are functional, not final. Review layout, spacing and empty states across every screen together.
 - Decide the evergreen: logo files use `#012821`, CLAUDE.md token is `#0B2F29`. The token stays until the user decides.
+
+## From Day 3 (invites and members)
+
+- Firms left with no members (their only member closed the account): decide whether to export, then delete, their data after a grace period. Today they stay, untouched.
+- Invite sending has a per-invite resend pace (1 a minute) and seat limits, but no per-firm hourly cap. Add one if invite spam shows up.
+- Email a member when they are removed or reactivated ("You no longer have access to X"). Not in the spec; not built.
+- Members list for case assignment pickers (Lawyers need to see colleagues' names on 30 Dec); `GET /members` is Admin-only today.

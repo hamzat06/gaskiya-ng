@@ -16,7 +16,10 @@ export function Alert({
     success: 'border-[#a9dcc4] bg-[#eef8f3] text-emerald-strong',
   }[tone];
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} className={cn('rounded-md border px-3 py-2 text-sm', styles, className)}>
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={cn('rounded-md border px-3 py-2 text-sm', styles, className)}
+    >
       {children}
     </div>
   );

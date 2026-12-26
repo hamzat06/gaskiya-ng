@@ -27,7 +27,9 @@ export default function DashboardPage() {
           Status: <span className="font-medium">{STATUS[firm.subscriptionStatus]}</span>
         </p>
         {firm.subscriptionStatus === 'TRIAL' ? (
-          <p className="mt-1 text-sm text-muted-foreground">Trial ends {formatDate(firm.trialEndsAt)}.</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Trial ends {formatDate(firm.trialEndsAt)}.
+          </p>
         ) : null}
       </section>
       <section className="rounded-lg border border-dashed bg-white/60 p-5 text-sm text-muted-foreground">

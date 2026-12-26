@@ -15,8 +15,10 @@ import { cn } from '@/lib/utils';
 
 // The proxy rewrites {slug}.gaskiya.ng/x to /firm/{slug}/x, so links inside the firm are
 // written as the browser sees them ("/", "/settings/sessions"), not with the /firm prefix.
-const NAV = [
+const NAV: { href: string; label: string; adminOnly?: boolean }[] = [
   { href: '/', label: 'Dashboard' },
+  { href: '/settings/members', label: 'Members', adminOnly: true },
+  { href: '/settings/account', label: 'Your account' },
   { href: '/settings/sessions', label: 'Sessions' },
 ];
 
@@ -43,9 +45,15 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
   }, [error, code]);
 
   if (code === 'NO_FIRM_ACCESS') return <NoAccess />;
-  if (error && !(error instanceof ApiError && (error.status === 401 || code === 'EMAIL_NOT_VERIFIED'))) {
+  if (
+    error &&
+    !(error instanceof ApiError && (error.status === 401 || code === 'EMAIL_NOT_VERIFIED'))
+  ) {
     return (
-      <AuthCard title="Something went wrong" subtitle="We couldn't load this firm. Check your connection and try again.">
+      <AuthCard
+        title="Something went wrong"
+        subtitle="We couldn't load this firm. Check your connection and try again."
+      >
         <Button className="w-full" onClick={() => window.location.reload()}>
           Try again
         </Button>
@@ -71,7 +79,10 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
 
 function NoAccess() {
   return (
-    <AuthCard title="You don't have access to this firm" subtitle="Ask the firm's admin for an invite, or log in with a different account.">
+    <AuthCard
+      title="You don't have access to this firm"
+      subtitle="Ask the firm's admin for an invite, or log in with a different account."
+    >
       <div className="grid gap-2">
         <Button asChild className="w-full">
           <a href={apexUrl('/login')}>Log in</a>
@@ -84,7 +95,15 @@ function NoAccess() {
   );
 }
 
-function Shell({ firm, me, children }: { firm: CurrentFirmResponse; me: MeResponse; children: ReactNode }) {
+function Shell({
+  firm,
+  me,
+  children,
+}: {
+  firm: CurrentFirmResponse;
+  me: MeResponse;
+  children: ReactNode;
+}) {
   const [menuOpen, setMenuOpen] = useState(false);
   const raw = usePathname();
   // The App Router sees the rewritten path; strip /firm/{slug} to match our nav links.
@@ -92,7 +111,7 @@ function Shell({ firm, me, children }: { firm: CurrentFirmResponse; me: MeRespon
 
   const nav = (
     <nav aria-label="Main" className="flex flex-col gap-1">
-      {NAV.map((item) => {
+      {NAV.filter((item) => !item.adminOnly || firm.membership.role === 'ADMIN').map((item) => {
         const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
         return (
           <Link
@@ -151,7 +170,9 @@ function Shell({ firm, me, children }: { firm: CurrentFirmResponse; me: MeRespon
           {sidebar}
         </div>
       ) : null}
-      <aside className="hidden w-64 shrink-0 bg-evergreen md:sticky md:top-0 md:block md:h-dvh">{sidebar}</aside>
+      <aside className="hidden w-64 shrink-0 bg-evergreen md:sticky md:top-0 md:block md:h-dvh">
+        {sidebar}
+      </aside>
       <main className="min-w-0 flex-1 px-4 py-6 md:px-8 md:py-8">{children}</main>
     </div>
   );
