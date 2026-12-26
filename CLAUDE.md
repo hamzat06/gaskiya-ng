@@ -1,0 +1,140 @@
+# Gaskiya 2.0 — rules for Claude Code
+
+Gaskiya is practice-management software for Nigerian law firms. This repo is a from-scratch rebuild.
+**SPEC.md is the source of truth.** Read the relevant section before starting any task. If the spec and
+a request disagree, stop and ask.
+
+The first build lives at `../gaskiya` (read-only). Use it only as a behaviour reference. Never copy
+its auth or invite code: those are the parts the rebuild fixes.
+
+## Working rules
+
+- Work one row of the SPEC.md "Build order" table per session.
+- For each row: read the spec section, propose the schema/plan, wait for approval, build, then show which
+  acceptance boxes now pass and how you checked them.
+- Build nothing from a later phase. New ideas go in `LATER.md`, not in code.
+- Small commits with clear messages. Never commit `.env` files or secrets.
+- Before saying a task is done, run typecheck, lint and tests for the apps you touched.
+
+## Repo
+
+```
+gaskiya-ng/
+├── apps/api/          NestJS 11 backend (ES modules, imports end in .js)
+├── apps/web/          Next.js 16 App Router + React 19 (API client only)
+├── packages/shared/   @gaskiya/shared: Zod 4 schemas, enums, API types
+├── SPEC.md
+├── LATER.md
+└── CLAUDE.md
+```
+
+- pnpm 10 workspaces. No Turborepo or Nx. Root scripts use `pnpm --filter`:
+  `dev:api`, `dev:web`, `build:api`, `build:web`, `test:api`, `lint`, `typecheck`, `db:migrate`, `db:studio`.
+- Prisma 7, client generated into `apps/api/generated/prisma`.
+
+## Shared package (strict)
+
+- Every request body, query and response shape is a Zod schema in `@gaskiya/shared`.
+- The API validates input with those schemas (a global Zod validation pipe).
+- The web app types TanStack Query hooks and react-hook-form forms from the same schemas.
+- No duplicated type files in `apps/web`. If a type is missing, add it to `@gaskiya/shared`.
+
+## Backend conventions (`apps/api`)
+
+- Modules by domain: `auth`, `users`, `firms`, `memberships`, `invites`, `clients`, `cases`, `hearings`,
+  `notes`, `documents`, `search`, `billing` (subscriptions), `notifications`, `jobs`, `audit`, `health`.
+- Controllers are thin. Business logic lives in services. Database access goes through Prisma only.
+- **Firm isolation is mandatory.** A Prisma client extension adds `firm_id` from the request's active
+  membership to every query on firm-owned models. Never query firm data without it. Shared reference
+  models (`Court`, `Judge`) and `User` are the only exceptions.
+- **Case access:** Admins see all firm cases. Lawyers and Staff see only cases in `CaseAssignment` for
+  their membership. Apply this in every case, hearing, note, document and search query.
+- Global guards on every route, in this order: throttle → auth (JWT) → email verified → membership active
+  for the subdomain's firm → subscription status → plan → role. Public routes opt out explicitly.
+- Soft delete: firm-owned trashable models use `deleted_at`. Default queries exclude trashed rows.
+- Store every timestamp in UTC. Schedule and display in `Africa/Lagos`.
+- Author snapshots: write `*_by_name` / `author_name` alongside user IDs on notes, hearings, documents,
+  invoices and audit entries.
+- Jobs run on BullMQ with retries and backoff. Every job is idempotent.
+- Outside services sit behind one service each (`EmailService`, `SmsService`, `WhatsAppService`,
+  `PaymentsService`, `StorageService`) so they can be mocked in tests.
+
+## Notification channels
+
+- **Email (Resend) is the only live channel for now.** Every reminder, digest, invite and code goes by email.
+- **Termii is fully integrated but switched off** until its API keys are added. Build the Termii client,
+  the SMS and WhatsApp services, the job handlers and the NotificationLog entries now, so turning it on
+  needs only environment variables.
+- Each channel uses a driver set by an environment variable:
+  - `EMAIL_DRIVER=log|resend`, `SMS_DRIVER=log|termii`, `WHATSAPP_DRIVER=log|termii`.
+  - `log` writes the message to the console and `NotificationLog` and sends nothing. It is the default in
+    local dev and tests.
+- **A channel is "available" only when its driver is `termii` and `TERMII_API_KEY` and `TERMII_SENDER_ID`
+  are set.** `GET /notifications/channels` returns the available channels.
+- While SMS or WhatsApp is unavailable: the web app hides or disables those options (with "Coming soon"),
+  the API rejects attempts to enable them in notification settings, and jobs skip them without errors.
+- Adding the keys and switching the driver to `termii` must turn the channels on with no code change.
+- On staging, SMS and WhatsApp only send to numbers in `SMS_ALLOWED_NUMBERS`; others are blocked and logged.
+- Phone numbers are stored in E.164 format (`+234…`).
+
+## Security rules (never break these)
+
+- Never email, log or return a password. Invites are expiring links (7 days, token stored hashed).
+- Login errors are always "Email or password is incorrect." No endpoint may reveal whether an email
+  has an account.
+- Email verification is enforced by the API, not only the frontend.
+- Passwords: bcrypt or argon2. Email codes: hashed, single-use, max 5 wrong tries.
+- Refresh tokens: stored as SHA-256 hashes, rotated on every use; reuse revokes the whole family.
+- Cookies `gsk_access`, `gsk_refresh`: httpOnly, Secure, SameSite=Lax, domain `.gaskiya.ng`.
+- Documents live in a **private** Bunny Storage zone. Downloads go through the API: check membership
+  and case access, then return a signed link that expires in 5 minutes. Never store or return a public
+  CDN URL for a document.
+- Plan limits, roles and seats are enforced in the API, not only by hiding buttons.
+- Audit log is insert-only. No update or delete path exists, for anyone.
+- Never log request bodies that may contain client data.
+
+## Frontend conventions (`apps/web`)
+
+- Next.js 16 App Router. `proxy.ts` reads the firm slug from `{slug}.gaskiya.ng` and handles redirects
+  (no session → `gaskiya.ng/login`; no access → "You don't have access to this firm").
+- No Next.js API routes and no database access. All data comes from the API via TanStack Query.
+- Tailwind CSS v4 + shadcn/ui (Radix). Light theme only for now.
+- Brand tokens:
+  - Deep Evergreen `#0B2F29`: sidebar, headers, dark surfaces
+  - Emerald `#0E9F6E`: icons, badges, large accents only
+  - Emerald Strong `#047857`: buttons, links, any text on light backgrounds
+  - Champagne Gold `#C8A05A`: only on evergreen or as decoration, never text on light backgrounds
+  - Warm Ivory `#F7F5EE`: page background
+  - Fonts: Outfit for page titles, Inter for all UI text
+- Text contrast at least 4.5:1. Status always shown with a word, not colour alone.
+- Every screen must work on a phone: lawyers check hearings at court.
+- Dates shown like "Tue 14 Jan 2027", in Lagos time.
+
+## Tests
+
+- Firm isolation tests are required: firm A can never read, change or search firm B's data.
+- Case-access tests: an unassigned Lawyer or Staff member cannot see a case anywhere (lists, search,
+  documents, hearings).
+- Auth tests: verification enforced, invite flow, refresh-token reuse detection, generic login errors.
+- Use a separate test database. Never run tests against production.
+
+## Environment variables (names only; values live in Railway/Vercel and local `.env`)
+
+```
+# api
+DATABASE_URL, REDIS_URL, JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, COOKIE_DOMAIN=.gaskiya.ng,
+APP_BASE_DOMAIN=gaskiya.ng, WEB_ORIGIN_PATTERN, EMAIL_DRIVER, RESEND_API_KEY, EMAIL_FROM,
+SMS_DRIVER, WHATSAPP_DRIVER, TERMII_BASE_URL, TERMII_API_KEY, TERMII_SENDER_ID (empty until approved),
+SMS_ALLOWED_NUMBERS (staging only), PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET,
+BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY, BUNNY_STORAGE_REGION, BUNNY_SIGNING_KEY,
+BUNNY_BACKUP_ZONE, BUNNY_BACKUP_KEY, SENTRY_DSN
+# web
+NEXT_PUBLIC_API_URL=https://api.gaskiya.ng, NEXT_PUBLIC_BASE_DOMAIN=gaskiya.ng, NEXT_PUBLIC_SENTRY_DSN
+```
+
+## Deployment
+
+- API: Railway via `railway.toml` (nixpacks), `prisma generate` at build, migrations run on boot
+  (`start:migrate`). Postgres (with the `vector` extension) and Redis in the same Railway project.
+- Web: Railway or Vercel, whichever passes the day-1 wildcard subdomain + SSL test.
+- Nightly `pg_dump` job copies a dump to the private Bunny backup zone; keep 14 days.
