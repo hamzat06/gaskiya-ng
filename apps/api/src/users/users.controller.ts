@@ -1,12 +1,18 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Res } from '@nestjs/common';
-import { CloseAccountBody, type MeResponse, type SessionsResponse } from '@gaskiya/shared';
+import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import {
+  ChangePasswordBody,
+  CloseAccountBody,
+  type MeResponse,
+  type SessionsResponse,
+  UpdateProfileBody,
+} from '@gaskiya/shared';
 import type { Response } from 'express';
 import type { z } from 'zod';
 import { clearSessionCookies } from '../common/auth/cookies.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { AccountService } from './account.service.js';
 import { RequestContextStore } from '../common/context/request-context.js';
-import { NoFirm } from '../common/auth/decorators.js';
+import { AuthRateLimit, NoFirm } from '../common/auth/decorators.js';
 import { Errors } from '../common/http/app-error.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -31,6 +37,24 @@ export class UsersController {
   ): Promise<void> {
     await this.account.close(RequestContextStore.get()!.user!.id, body.password);
     clearSessionCookies(res);
+  }
+
+  @Put()
+  @HttpCode(204)
+  async updateProfile(
+    @Body(new ZodPipe(UpdateProfileBody)) body: z.output<typeof UpdateProfileBody>,
+  ): Promise<void> {
+    await this.account.updateProfile(RequestContextStore.get()!.user!.id, body);
+  }
+
+  @Post('password')
+  @AuthRateLimit()
+  @HttpCode(204)
+  async changePassword(
+    @Body(new ZodPipe(ChangePasswordBody)) body: z.output<typeof ChangePasswordBody>,
+  ): Promise<void> {
+    const ctx = RequestContextStore.get()!;
+    await this.account.changePassword(ctx.user!.id, ctx.sessionId, body);
   }
 
   @Get()

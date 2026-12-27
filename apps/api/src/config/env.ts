@@ -26,6 +26,11 @@ const Env = z.object({
   EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Gaskiya <no-reply@gaskiya.ng>'),
+  /** SMS and WhatsApp stay off (log only) until Termii is approved: see notifications/channels.ts. */
+  SMS_DRIVER: z.enum(['log', 'termii']).default('log'),
+  WHATSAPP_DRIVER: z.enum(['log', 'termii']).default('log'),
+  TERMII_API_KEY: z.string().optional(),
+  TERMII_SENDER_ID: z.string().optional(),
   /** local: files in STORAGE_LOCAL_DIR on this machine (dev and tests). bunny: the private zone. */
   STORAGE_DRIVER: z.enum(['local', 'bunny']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),

@@ -1,4 +1,9 @@
 import { Injectable } from '@nestjs/common';
+import type { ChangePasswordBody, UpdateProfileBody } from '@gaskiya/shared';
+import type { z } from 'zod';
+import { env } from '../config/env.js';
+import { passwordChangedTemplate } from '../notifications/email.templates.js';
+import { EmailService } from '../notifications/email.service.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { runAsFirm } from '../common/context/request-context.js';
@@ -18,7 +23,52 @@ export class AccountService {
     private readonly passwords: PasswordsService,
     private readonly sessions: SessionsService,
     private readonly members: MembersService,
+    private readonly email: EmailService,
   ) {}
+
+  /** Name and phone. Notes, hearings and documents keep the name they were written under. */
+  async updateProfile(userId: string, body: z.output<typeof UpdateProfileBody>): Promise<void> {
+    await this.prisma.unscoped.user.update({
+      where: { id: userId },
+      data: { fullName: body.fullName, phone: body.phone },
+    });
+  }
+
+  /**
+   * Needs the current password. Signs out every other session and emails a notice
+   * (decision 5, 2 Jan); this session stays signed in.
+   */
+  async changePassword(
+    userId: string,
+    sessionId: string | undefined,
+    body: z.output<typeof ChangePasswordBody>,
+  ): Promise<void> {
+    const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
+    if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
+    if (!(await this.passwords.check(body.currentPassword, user.passwordHash))) {
+      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
+        currentPassword: ['That password is not right.'],
+      });
+    }
+    if (body.currentPassword === body.newPassword) {
+      throw Errors.validation({ newPassword: ['Choose a password you are not using now.'] });
+    }
+    const passwordHash = await this.passwords.hash(body.newPassword);
+    await this.prisma.unscoped.$transaction([
+      this.prisma.unscoped.user.update({ where: { id: userId }, data: { passwordHash } }),
+      this.prisma.unscoped.refreshToken.updateMany({
+        where: { userId, revokedAt: null, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
+        data: { revokedAt: new Date() },
+      }),
+    ]);
+    if (user.email) {
+      const web = env().WEB_BASE_URL;
+      this.email.sendInBackground({
+        to: user.email,
+        email: passwordChangedTemplate(user.fullName, `${web}/forgot-password`),
+      });
+    }
+  }
 
   async close(userId: string, password: string): Promise<void> {
     const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });

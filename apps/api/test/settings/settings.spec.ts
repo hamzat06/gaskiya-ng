@@ -1,0 +1,196 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { AppModule } from '../../src/app.module.js';
+import { configureApp } from '../../src/configure-app.js';
+import { EmailService } from '../../src/notifications/email.service.js';
+import { Client } from '../helpers/client.js';
+import { resetDatabase, unscoped } from '../helpers/db.js';
+import { firmHelpers, PASSWORD } from '../helpers/firms.js';
+
+let app: INestApplication;
+let h: ReturnType<typeof firmHelpers>;
+let email: EmailService;
+
+const png = { name: 'logo.png', data: readFileSync(resolve(import.meta.dirname, '../fixtures/scan.png')) };
+const svg = { name: 'logo.svg', data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>') };
+
+beforeAll(async () => {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  app = moduleRef.createNestApplication();
+  configureApp(app);
+  await app.init();
+  h = firmHelpers(app);
+  email = app.get(EmailService);
+  await resetDatabase();
+});
+
+afterAll(async () => {
+  await app?.close();
+});
+
+const settle = () => new Promise((r) => setTimeout(r, 80));
+const steps = (body: { steps: { key: string; done: boolean }[] }) =>
+  Object.fromEntries(body.steps.map((s) => [s.key, s.done]));
+
+describe('Onboarding checklist', () => {
+  it('steps tick from real data; finishing them all completes onboarding', async () => {
+    const { admin, slug } = await h.newFirm();
+    let r = (await admin.get('/onboarding')).body;
+    expect(r).toEqual({
+      completed: false,
+      steps: [
+        { key: 'CLIENT', done: false },
+        { key: 'CASE', done: false },
+        { key: 'HEARING', done: false },
+        { key: 'INVITE', done: false },
+        { key: 'NOTIFICATIONS', done: false },
+      ],
+    });
+    const client = await admin.post('/clients', { type: 'INDIVIDUAL', name: 'First Client' });
+    const kase = await admin.post('/cases', { title: 'First v. Case', caseType: 'CIVIL', clientId: client.body.id });
+    await admin.post(`/cases/${kase.body.id}/hearings`, { date: '2027-03-01', purpose: 'MENTION' });
+    await h.join(admin, slug, 'LAWYER');
+    r = (await admin.get('/onboarding')).body;
+    expect(steps(r)).toEqual({ CLIENT: true, CASE: true, HEARING: true, INVITE: true, NOTIFICATIONS: false });
+    expect(r.completed).toBe(false);
+
+    expect((await admin.post('/notifications/reviewed')).status).toBe(204);
+    r = (await admin.get('/onboarding')).body;
+    expect(r.completed).toBe(true);
+    expect((await admin.get('/firms/current')).body.onboardingCompleted).toBe(true);
+  });
+
+  it('a solo firm has no invite step; dismissing sets onboarding_completed', async () => {
+    const { admin, firm } = await h.newFirm('SOLO');
+    const r = (await admin.get('/onboarding')).body;
+    expect(r.steps.map((s: { key: string }) => s.key)).toEqual(['CLIENT', 'CASE', 'HEARING', 'NOTIFICATIONS']);
+    expect((await admin.post('/onboarding/dismiss')).status).toBe(204);
+    expect((await unscoped.firm.findUniqueOrThrow({ where: { id: firm.id } })).onboardingCompleted).toBe(true);
+  });
+
+  it('is for Admins only', async () => {
+    const { admin, slug } = await h.newFirm();
+    const lawyer = await h.join(admin, slug, 'LAWYER');
+    expect((await lawyer.person.get('/onboarding')).status).toBe(403);
+    expect((await lawyer.person.post('/onboarding/dismiss')).status).toBe(403);
+  });
+});
+
+describe('Notification channels', () => {
+  it('only email is available until Termii is switched on; anyone can confirm their settings', async () => {
+    const { admin, slug } = await h.newFirm();
+    const staff = await h.join(admin, slug, 'STAFF');
+    expect((await staff.person.get('/notifications/channels')).body).toEqual({ channels: ['EMAIL'], reviewedAt: null });
+    expect((await staff.person.post('/notifications/reviewed')).status).toBe(204);
+    expect((await staff.person.get('/notifications/channels')).body.reviewedAt).toEqual(expect.any(String));
+    // Per person: the Admin hasn't confirmed theirs.
+    expect((await admin.get('/notifications/channels')).body.reviewedAt).toBeNull();
+  });
+});
+
+describe('Firm settings', () => {
+  it('an Admin edits the profile and brand colour; the web address never changes', async () => {
+    const { admin, slug } = await h.newFirm();
+    const res = await admin.put('/firm', {
+      name: 'Renamed & Partners',
+      email: 'hello@renamed.ng',
+      phone: '0809 000 1111',
+      nbaNumber: 'NBA/123',
+      address: '12 Broad Street',
+      city: 'Lagos',
+      state: 'Lagos',
+      brandColour: '#0e9f6e',
+    });
+    expect(res.status, JSON.stringify(res.body)).toBe(200);
+    expect(res.body).toMatchObject({ name: 'Renamed & Partners', slug, phone: '+2348090001111', brandColour: '#0E9F6E' });
+    expect((await admin.get('/firms/current')).body).toMatchObject({ name: 'Renamed & Partners', slug, brandColour: '#0E9F6E' });
+    const bad = await admin.put('/firm', { name: 'X Firm', email: 'a@b.ng', brandColour: 'green' });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields.brandColour).toBeDefined();
+  });
+
+  it('Lawyers and Staff can’t read or change firm settings or the logo', async () => {
+    const { admin, slug } = await h.newFirm();
+    for (const role of ['LAWYER', 'STAFF'] as const) {
+      const p = (await h.join(admin, slug, role)).person;
+      expect((await p.get('/firm')).status).toBe(403);
+      expect((await p.put('/firm', { name: 'Hijack', email: 'x@y.ng' })).status).toBe(403);
+      expect((await p.upload('/firm/logo', {}, png)).status).toBe(403);
+      expect((await p.delete('/firm/logo')).status).toBe(403);
+    }
+  });
+
+  it('logo: PNG accepted and served publicly with a new path each time; SVG and big files refused', async () => {
+    const { admin, firm } = await h.newFirm();
+    const up = await admin.upload('/firm/logo', {}, png);
+    expect(up.status, JSON.stringify(up.body)).toBe(201);
+    const first = up.body.logoUrl as string;
+    expect(first).toMatch(new RegExp(`^/logos/${firm.id}/[0-9a-f]{12}\\.png$`));
+    const served = await request(app.getHttpServer()).get(first);
+    expect(served.status).toBe(200);
+    expect(served.headers['content-type']).toBe('image/png');
+    expect(served.headers['cache-control']).toContain('immutable');
+    expect(served.headers['x-content-type-options']).toBe('nosniff');
+
+    const again = await admin.upload('/firm/logo', {}, png);
+    expect(again.body.logoUrl).not.toBe(first);
+    expect((await request(app.getHttpServer()).get(first)).status).toBe(404); // the old one is gone
+
+    expect((await admin.upload('/firm/logo', {}, svg)).status).toBe(400);
+    expect((await admin.upload('/firm/logo', {}, { name: 'renamed.png', data: svg.data })).status).toBe(400);
+    const big = await admin.upload('/firm/logo', {}, { name: 'big.png', data: Buffer.concat([png.data, Buffer.alloc(1024 * 1024)]) });
+    expect(big.status).toBe(413);
+    expect(big.body.error.message).toContain('1 MB');
+
+    const removed = await admin.delete('/firm/logo');
+    expect(removed.body.logoUrl).toBeNull();
+    expect((await request(app.getHttpServer()).get(again.body.logoUrl)).status).toBe(404);
+  });
+
+  it('a logo path for another firm, or a made-up one, is not served', async () => {
+    const a = await h.newFirm();
+    const b = await h.newFirm();
+    const up = await a.admin.upload('/firm/logo', {}, png);
+    const forged = (up.body.logoUrl as string).replace(a.firm.id, b.firm.id);
+    expect((await request(app.getHttpServer()).get(forged)).status).toBe(404);
+    expect((await request(app.getHttpServer()).get(`/logos/${a.firm.id}/../../etc`)).status).toBe(404);
+  });
+});
+
+describe('Your account', () => {
+  it('edit name and phone (stored as +234…)', async () => {
+    const { admin } = await h.newFirm();
+    expect((await admin.put('/me', { fullName: 'Ada Okafor', phone: '0803 123 4567' })).status).toBe(204);
+    expect((await admin.get('/me')).body.user).toMatchObject({ fullName: 'Ada Okafor', phone: '+2348031234567' });
+    expect((await admin.put('/me', { fullName: 'A', phone: 'abc' })).status).toBe(400);
+  });
+
+  it('changing the password needs the current one, signs out other sessions, keeps this one, and sends a notice', async () => {
+    const { admin, adminEmail } = await h.newFirm();
+    const other = new Client(app);
+    expect((await other.post('/auth/login', { email: adminEmail, password: PASSWORD })).status).toBe(200);
+    expect((await other.get('/me')).status).toBe(200);
+
+    const wrong = await admin.post('/me/password', { currentPassword: 'not it at all', newPassword: 'a fresh long password 9' });
+    expect(wrong.status).toBe(400);
+    expect(wrong.body.error.fields.currentPassword).toEqual(['That password is not right.']);
+    const same = await admin.post('/me/password', { currentPassword: PASSWORD, newPassword: PASSWORD });
+    expect(same.status).toBe(400);
+
+    expect((await admin.post('/me/password', { currentPassword: PASSWORD, newPassword: 'a fresh long password 9' })).status).toBe(204);
+    expect((await admin.get('/me')).status).toBe(200);
+    expect((await admin.post('/auth/refresh')).status).toBe(204); // this session lives on
+    expect((await other.post('/auth/refresh')).status).toBe(401); // the other was signed out
+    await settle();
+    const notice = [...email.outbox].reverse().find((m) => m.to === adminEmail && m.template === 'auth.password-changed');
+    expect(notice?.text).toContain('other devices were logged out');
+    expect(notice?.text).not.toContain('a fresh long password 9');
+
+    expect((await new Client(app).post('/auth/login', { email: adminEmail, password: PASSWORD })).status).toBe(401);
+    expect((await new Client(app).post('/auth/login', { email: adminEmail, password: 'a fresh long password 9' })).status).toBe(200);
+  });
+});

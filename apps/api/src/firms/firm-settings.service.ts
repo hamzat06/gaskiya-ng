@@ -1,0 +1,157 @@
+import { randomBytes } from 'node:crypto';
+import { Injectable } from '@nestjs/common';
+import {
+  type FirmProfile,
+  MAX_LOGO_BYTES,
+  type OnboardingResponse,
+  type OnboardingStepKey,
+  type UpdateFirmBody,
+} from '@gaskiya/shared';
+import { fileTypeFromBuffer } from 'file-type';
+import type { z } from 'zod';
+import { currentMember } from '../common/context/current-member.js';
+import { AppError } from '../common/http/app-error.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { StorageService } from '../storage/storage.service.js';
+
+const LOGO_TYPES: Record<string, string> = {
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+  'image/webp': 'webp',
+};
+
+/** `/logos/{firmId}/{version}.{ext}`: a new version on every upload, so it can be cached forever. */
+export const LOGO_PATH = /^\/logos\/([0-9a-f-]{36})\/([0-9a-f]{12})\.(png|jpg|webp)$/;
+const logoKey = (firmId: string, file: string) => `${firmId}/branding/${file}`;
+
+export interface LogoFile {
+  originalname: string;
+  size: number;
+  buffer: Buffer;
+}
+
+/** Settings → Firm (Admins) and the onboarding checklist. */
+@Injectable()
+export class FirmSettingsService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly storage: StorageService,
+  ) {}
+
+  async profile(): Promise<FirmProfile> {
+    const f = await this.prisma.db.firm.findFirstOrThrow({});
+    return {
+      name: f.name,
+      slug: f.slug,
+      email: f.email,
+      phone: f.phone,
+      nbaNumber: f.nbaNumber,
+      address: f.address,
+      city: f.city,
+      state: f.state,
+      logoUrl: f.logoUrl,
+      brandColour: f.brandColour,
+    };
+  }
+
+  /** The web address (slug) never changes here (decision 6, 2 Jan). */
+  async update(body: z.output<typeof UpdateFirmBody>): Promise<FirmProfile> {
+    const me = currentMember();
+    await this.prisma.db.firm.update({ where: { id: me.firmId }, data: body });
+    return this.profile();
+  }
+
+  async setLogo(file: LogoFile | undefined): Promise<FirmProfile> {
+    const me = currentMember();
+    if (!file?.size) throw logoError('Choose an image to upload.');
+    if (file.size > MAX_LOGO_BYTES) throw logoError('Logos can be up to 1 MB.', 413);
+    // By content, not name. SVG is refused: it can carry scripts (decision 4, 2 Jan).
+    const kind = await fileTypeFromBuffer(file.buffer);
+    const ext = kind ? LOGO_TYPES[kind.mime] : undefined;
+    if (!kind || !ext) throw logoError('Use a PNG, JPG or WebP image.');
+
+    const name = `${randomBytes(6).toString('hex')}.${ext}`;
+    await this.storage.put(logoKey(me.firmId, name), file.buffer, kind.mime);
+    const old = await this.prisma.db.firm.findFirstOrThrow({ select: { logoUrl: true } });
+    await this.prisma.db.firm.update({
+      where: { id: me.firmId },
+      data: { logoUrl: `/logos/${me.firmId}/${name}` },
+    });
+    await this.removeStored(old.logoUrl);
+    return this.profile();
+  }
+
+  async removeLogo(): Promise<FirmProfile> {
+    const me = currentMember();
+    const old = await this.prisma.db.firm.findFirstOrThrow({ select: { logoUrl: true } });
+    await this.prisma.db.firm.update({ where: { id: me.firmId }, data: { logoUrl: null } });
+    await this.removeStored(old.logoUrl);
+    return this.profile();
+  }
+
+  private async removeStored(url: string | null) {
+    const m = url ? LOGO_PATH.exec(url) : null;
+    if (m) await this.storage.delete(logoKey(m[1]!, `${m[2]}.${m[3]}`)).catch(() => undefined);
+  }
+
+  /** Reads a logo for the public route. Null unless it is the firm's current logo. */
+  async readLogo(path: string): Promise<{ body: Buffer; mime: string } | null> {
+    const m = LOGO_PATH.exec(path);
+    if (!m) return null;
+    // Unscoped: the public logo route has no signed-in firm. The path must be the live logo.
+    const firm = await this.prisma.unscoped.firm.findFirst({
+      where: { id: m[1]!, logoUrl: path },
+      select: { id: true },
+    });
+    if (!firm) return null;
+    const ext = m[3]!;
+    const mime = Object.entries(LOGO_TYPES).find(([, e]) => e === ext)![0];
+    return { body: await this.storage.get(logoKey(m[1]!, `${m[2]}.${ext}`)), mime };
+  }
+
+  /**
+   * SPEC "Onboarding". Worked out from the firm's real data, so the checklist can't drift from it.
+   * Finishing every step completes onboarding too (decision 3, 2 Jan).
+   */
+  async onboarding(): Promise<OnboardingResponse> {
+    const me = currentMember();
+    const [firm, clients, cases, hearings, invites, members, mine] = await Promise.all([
+      this.prisma.db.firm.findFirstOrThrow({ select: { onboardingCompleted: true, signupType: true } }),
+      this.prisma.db.client.count({ take: 1 }),
+      this.prisma.db.case.count({ take: 1 }),
+      this.prisma.db.hearing.count({ take: 1 }),
+      this.prisma.db.invite.count({ take: 1 }),
+      this.prisma.db.membership.count({ take: 2 }),
+      this.prisma.db.membership.findFirstOrThrow({
+        where: { id: me.membershipId },
+        select: { notificationsReviewedAt: true },
+      }),
+    ]);
+    const steps: { key: OnboardingStepKey; done: boolean }[] = [
+      { key: 'CLIENT', done: clients > 0 },
+      { key: 'CASE', done: cases > 0 },
+      { key: 'HEARING', done: hearings > 0 },
+      ...(firm.signupType === 'FIRM'
+        ? [{ key: 'INVITE' as const, done: invites > 0 || members > 1 }]
+        : []),
+      { key: 'NOTIFICATIONS', done: !!mine.notificationsReviewedAt },
+    ];
+    let completed = firm.onboardingCompleted;
+    if (!completed && steps.every((s) => s.done)) {
+      await this.complete();
+      completed = true;
+    }
+    return { completed, steps };
+  }
+
+  async complete(): Promise<void> {
+    const me = currentMember();
+    await this.prisma.db.firm.update({
+      where: { id: me.firmId },
+      data: { onboardingCompleted: true },
+    });
+  }
+}
+
+const logoError = (message: string, status = 400) =>
+  new AppError('VALIDATION', status, message, { file: [message] });

@@ -172,3 +172,17 @@ export function dailyDigestTemplate(p: {
     ),
   };
 }
+
+/** Sent after someone changes their password from Settings (decision 5, 2 Jan). */
+export function passwordChangedTemplate(name: string, resetUrl: string): RenderedEmail {
+  const first = name.split(' ')[0] ?? name;
+  return {
+    template: 'auth.password-changed',
+    subject: 'Your Gaskiya password was changed',
+    text: `Hello ${first},\n\nYour Gaskiya password was just changed, and your other devices were logged out.\n\nIf this wasn't you, reset your password now: ${resetUrl}`,
+    html: layout(
+      'Your password was changed',
+      `<p>Hello ${esc(first)},</p><p>Your Gaskiya password was just changed, and your other devices were logged out.</p><p style="color:#4b5550;font-size:13px">If this wasn't you, <a href="${esc(resetUrl)}" style="color:#047857">reset your password now</a>.</p>`,
+    ),
+  };
+}

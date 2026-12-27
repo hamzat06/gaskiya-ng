@@ -1,14 +1,42 @@
-import { Controller, Get } from '@nestjs/common';
-import type { CurrentFirmResponse } from '@gaskiya/shared';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Post,
+  Put,
+  Req,
+  Res,
+  UploadedFile,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import {
+  type CurrentFirmResponse,
+  type FirmProfile,
+  MAX_LOGO_BYTES,
+  type OnboardingResponse,
+  UpdateFirmBody,
+} from '@gaskiya/shared';
+import type { Request, Response } from 'express';
+import type { z } from 'zod';
+import { Public, Roles } from '../common/auth/decorators.js';
 import { RequestContextStore } from '../common/context/request-context.js';
+import { ZodPipe } from '../common/http/zod.pipe.js';
+import { LogoUploadErrorInterceptor } from '../documents/upload-error.interceptor.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FirmSettingsService, type LogoFile } from './firm-settings.service.js';
 
-@Controller('firms')
+@Controller()
 export class FirmsController {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly settings: FirmSettingsService,
+  ) {}
 
   /** The subdomain's firm, for the app shell. Firm-scoped: only reachable by its members. */
-  @Get('current')
+  @Get('firms/current')
   async current(): Promise<CurrentFirmResponse> {
     const ctx = RequestContextStore.get()!;
     const firm = await this.prisma.db.firm.findFirstOrThrow({});
@@ -25,5 +53,68 @@ export class FirmsController {
       onboardingCompleted: firm.onboardingCompleted,
       membership: ctx.membership!,
     };
+  }
+
+  // ── Settings → Firm (SPEC roles: Admins only) ──
+
+  @Get('firm')
+  @Roles('ADMIN')
+  profile(): Promise<FirmProfile> {
+    return this.settings.profile();
+  }
+
+  @Put('firm')
+  @Roles('ADMIN')
+  update(@Body(new ZodPipe(UpdateFirmBody)) body: z.output<typeof UpdateFirmBody>): Promise<FirmProfile> {
+    return this.settings.update(body);
+  }
+
+  @Post('firm/logo')
+  @Roles('ADMIN')
+  @UseInterceptors(
+    LogoUploadErrorInterceptor,
+    FileInterceptor('file', { limits: { fileSize: MAX_LOGO_BYTES + 1, files: 1, fields: 0 } }),
+  )
+  setLogo(@UploadedFile() file: LogoFile | undefined): Promise<FirmProfile> {
+    return this.settings.setLogo(file);
+  }
+
+  @Delete('firm/logo')
+  @Roles('ADMIN')
+  removeLogo(): Promise<FirmProfile> {
+    return this.settings.removeLogo();
+  }
+
+  /** Logos aren't confidential (decision 4, 2 Jan); each upload gets a new path, so cache it. */
+  @Public()
+  @Get('logos/:firmId/:file')
+  async logo(@Req() req: Request, @Res() res: Response): Promise<void> {
+    const found = await this.settings.readLogo(req.path);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (!found) {
+      res.status(404).type('text/plain; charset=utf-8').send('Not found.');
+      return;
+    }
+    res.setHeader('Content-Type', found.mime);
+    res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    res.setHeader('Cross-Origin-Resource-Policy', 'same-site');
+    res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+    res.status(200).end(found.body);
+  }
+
+  // ── Onboarding checklist (Admins, decision 3, 2 Jan) ──
+
+  @Get('onboarding')
+  @Roles('ADMIN')
+  onboarding(): Promise<OnboardingResponse> {
+    return this.settings.onboarding();
+  }
+
+  /** Dismissing the checklist sets `onboarding_completed` (SPEC). */
+  @Post('onboarding/dismiss')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  dismiss(): Promise<void> {
+    return this.settings.complete();
   }
 }
