@@ -14,6 +14,12 @@ export type SignupType = z.infer<typeof SignupType>;
 
 export const Plan = z.enum(['SOLO', 'FIRM', 'PRO', 'ENTERPRISE']);
 export type Plan = z.infer<typeof Plan>;
+export const PLAN_LABEL: Record<Plan, string> = {
+  SOLO: 'Solo',
+  FIRM: 'Firm',
+  PRO: 'Pro',
+  ENTERPRISE: 'Enterprise',
+};
 
 export const SubscriptionStatus = z.enum(['TRIAL', 'ACTIVE', 'GRACE', 'EXPIRED', 'CANCELLED']);
 export type SubscriptionStatus = z.infer<typeof SubscriptionStatus>;
