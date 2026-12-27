@@ -49,3 +49,18 @@ export const CaseType = z.enum([
   'OTHER',
 ]);
 export type CaseType = z.infer<typeof CaseType>;
+
+export const PartyRole = z.enum([
+  'CLAIMANT',
+  'DEFENDANT',
+  'APPELLANT',
+  'RESPONDENT',
+  'APPLICANT',
+  'PETITIONER',
+  'PROSECUTION',
+  'ACCUSED',
+  'INTERVENER',
+  'THIRD_PARTY',
+  'OTHER',
+]);
+export type PartyRole = z.infer<typeof PartyRole>;
