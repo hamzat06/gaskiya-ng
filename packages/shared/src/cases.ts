@@ -313,5 +313,9 @@ export const TrashItem = z.object({
 });
 export type TrashItem = z.infer<typeof TrashItem>;
 
-export const TrashResponse = z.object({ clients: z.array(TrashItem), cases: z.array(TrashItem) });
+export const TrashResponse = z.object({
+  clients: z.array(TrashItem),
+  cases: z.array(TrashItem),
+  documents: z.array(TrashItem),
+});
 export type TrashResponse = z.infer<typeof TrashResponse>;

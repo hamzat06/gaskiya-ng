@@ -83,3 +83,9 @@ export const HearingPurpose = z.enum([
   'OTHER',
 ]);
 export type HearingPurpose = z.infer<typeof HearingPurpose>;
+
+export const DocumentType = z.enum(['PROCESS', 'MOTION', 'JUDGMENT', 'CORRESPONDENCE', 'EVIDENCE', 'OTHER']);
+export type DocumentType = z.infer<typeof DocumentType>;
+
+export const TextStatus = z.enum(['PENDING', 'EXTRACTED', 'NO_TEXT', 'FAILED']);
+export type TextStatus = z.infer<typeof TextStatus>;

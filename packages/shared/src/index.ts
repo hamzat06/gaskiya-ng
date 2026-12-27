@@ -9,3 +9,4 @@ export * from './members.js';
 export * from './dates.js';
 export * from './cases.js';
 export * from './hearings.js';
+export * from './documents.js';

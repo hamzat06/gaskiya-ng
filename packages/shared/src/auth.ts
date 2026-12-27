@@ -235,6 +235,7 @@ export const ErrorCode = z.enum([
   'FORBIDDEN',
   'INTERNAL',
   'SEAT_LIMIT',
+  'STORAGE_LIMIT',
   'LAST_ADMIN',
   'ALREADY_MEMBER',
   'ALREADY_INVITED',
