@@ -1,5 +1,6 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { env } from '../config/env.js';
+import { devMailbox } from '../inspector/dev-mailbox.js';
 import { InspectorService } from '../inspector/inspector.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { RenderedEmail } from './email.templates.js';
@@ -51,6 +52,8 @@ export class EmailService {
     if (this.driver === 'log') {
       this.outbox.push({ to, template: email.template, subject: email.subject, text: email.text });
       if (this.outbox.length > 200) this.outbox.shift();
+      // Local development only: the inspector's Mail tab (in memory, never stored).
+      devMailbox.add({ to, template: email.template, subject: email.subject, text: email.text });
       if (env().NODE_ENV === 'development') {
         // Local dev only: this is how you see codes without a real inbox.
         this.logger.log(

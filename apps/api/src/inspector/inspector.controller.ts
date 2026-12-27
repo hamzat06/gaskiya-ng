@@ -17,6 +17,7 @@ import {
 } from '@gaskiya/shared';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../common/auth/decorators.js';
+import { devMailbox, type DevMail } from './dev-mailbox.js';
 import { InspectorAccessGuard } from './inspector-access.guard.js';
 import { INSPECTOR_HTML, INSPECTOR_JS } from './inspector.page.js';
 import { InspectorService } from './inspector.service.js';
@@ -64,6 +65,19 @@ export class InspectorController {
     const entry = await this.inspector.get(id);
     if (!entry) throw new NotFoundException();
     return entry;
+  }
+
+  /** Mail tab: local development only (see dev-mailbox.ts). Elsewhere it is empty and off. */
+  @Get('api/mail')
+  @Header('Cache-Control', 'no-store')
+  mail(): { enabled: boolean; messages: DevMail[] } {
+    return { enabled: devMailbox.enabled, messages: devMailbox.list() };
+  }
+
+  @Delete('api/mail')
+  @HttpCode(204)
+  clearMail(): void {
+    devMailbox.clear();
   }
 
   @Delete('api/entries')

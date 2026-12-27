@@ -182,6 +182,20 @@ describe('Inspector access', () => {
       .expect(400);
   });
 
+  it('Mail tab: off outside local development, and emails never reach the entries table', async () => {
+    const { EmailService } = await import('../../src/notifications/email.service.js');
+    const { devMailbox } = await import('../../src/inspector/dev-mailbox.js');
+    await app.get(EmailService).send({
+      to: 'someone@example.ng',
+      email: { template: 'auth.verify-email', subject: 'Your code', text: '482913 is your Gaskiya code', html: '' },
+    });
+    const res = await request(app.getHttpServer()).get('/inspector/api/mail').set(auth);
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ enabled: false, messages: [] }); // NODE_ENV=test
+    expect(devMailbox.list()).toEqual([]);
+    expect(await everythingStored()).not.toContain('482913');
+  });
+
   it('the firm-scoped client cannot touch inspector entries', async () => {
     await expect(prisma.db.inspectorEntry.findMany()).rejects.toThrow(/system table/);
   });

@@ -11,6 +11,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
   Nothing yet writes NOTIFICATION entries: the email/SMS services (28 Dec onwards) must call
   `InspectorService.record({ type: 'NOTIFICATION', ... })` with channel, template, recipient,
   driver and status, never the message body or codes.
+- Mail tab (added 27 Dec at the user's request): full local emails with codes and invite links, so sign-up and invites work without an inbox. Only with NODE_ENV=development and EMAIL_DRIVER=log; kept in the API's memory (last 100), never in the database; cleared when the API restarts. Off and empty everywhere else.
 - Kept 48 hours (hourly prune job). On in development and staging, off in production and tests
   unless `INSPECTOR_ENABLED=true`.
 - Access: development from this machine with no token; anywhere else needs `INSPECTOR_TOKEN`

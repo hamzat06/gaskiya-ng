@@ -43,6 +43,9 @@ export const INSPECTOR_HTML = `<!doctype html>
   pre { background:#fff; border:1px solid var(--line); border-radius:6px; padding:10px 12px; overflow:auto; font-size:12.5px; margin:0; white-space:pre-wrap; word-break:break-word; }
   .empty { color:var(--muted); padding:24px; }
   .more { padding:12px; text-align:center; }
+  .code { font:600 28px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing:.15em; color:var(--ever); background:#fff; border:1px solid var(--line); border-radius:6px; padding:8px 14px; display:inline-block; }
+  .links a { color:var(--em); word-break:break-all; }
+  .links li { margin:4px 0; }
   .note { font-size:12px; color:var(--muted); padding:8px 20px; background:#fff; border-bottom:1px solid var(--line); }
 </style>
 </head>
@@ -55,7 +58,7 @@ export const INSPECTOR_HTML = `<!doctype html>
   <button id="clear" type="button">Clear all</button>
 </header>
 <nav id="tabs" role="tablist" aria-label="Entry type"></nav>
-<div class="note">Kept for 48 hours. Request and response bodies, query values, cookies, tokens and codes are never recorded.</div>
+<div class="note" id="note">Kept for 48 hours. Request and response bodies, query values, cookies, tokens and codes are never recorded.</div>
 <main>
   <section id="list" aria-label="Entries"></section>
   <section id="detail" aria-label="Entry detail" aria-live="polite"><p class="empty">Pick an entry to see its details.</p></section>
@@ -67,8 +70,10 @@ export const INSPECTOR_HTML = `<!doctype html>
 export const INSPECTOR_JS = `(() => {
   'use strict';
   const TYPES = [['REQUEST','Requests'],['QUERY','Queries'],['JOB','Jobs'],['NOTIFICATION','Notifications'],['EXCEPTION','Exceptions']];
-  const state = { type: 'REQUEST', entries: [], selected: null, counts: {} };
+  const state = { type: 'REQUEST', entries: [], selected: null, counts: {}, mail: { enabled: false, messages: [] } };
   const $ = (id) => document.getElementById(id);
+  const NOTE = $('note').textContent;
+  const MAIL_NOTE = 'Local development only. Full emails, codes included, kept in memory by the API (last 100): never saved, gone when the API restarts.';
   const el = (tag, props = {}, ...kids) => {
     const n = document.createElement(tag);
     for (const [k, v] of Object.entries(props)) {
@@ -96,6 +101,35 @@ export const INSPECTOR_JS = `(() => {
       nav.append(el('button', { role: 'tab', 'aria-selected': String(t === state.type), onclick: () => { state.type = t; state.selected = null; load(); } },
         label, el('span', { class: 'count', text: '(' + (state.counts[t] ?? 0) + ')' })));
     }
+    if (state.mail.enabled) {
+      nav.append(el('button', { role: 'tab', 'aria-selected': String(state.type === 'MAIL'), onclick: () => { state.type = 'MAIL'; state.selected = null; load(); } },
+        'Mail', el('span', { class: 'count', text: '(' + state.mail.messages.length + ')' })));
+    }
+    $('note').textContent = state.type === 'MAIL' ? MAIL_NOTE : NOTE;
+  }
+  function renderMailList() {
+    const box = $('list');
+    const msgs = state.mail.messages;
+    if (!msgs.length) { box.replaceChildren(el('p', { class: 'empty', text: 'No emails yet. Sign up, reset a password or send an invite and it appears here.' })); return; }
+    const tbody = el('tbody');
+    for (const m of msgs) {
+      tbody.append(el('tr', { 'aria-selected': String(state.selected === m.id), tabindex: '0', onclick: () => selectMail(m.id), onkeydown: (ev) => { if (ev.key === 'Enter') selectMail(m.id); } },
+        el('td', { class: 'sum', text: m.subject }), el('td', { class: 'sum', text: m.to }), el('td', { class: 'time', text: fmtTime(m.sentAt) })));
+    }
+    box.replaceChildren(el('table', {}, el('thead', {}, el('tr', {}, el('th', { text: 'Subject' }), el('th', { text: 'To' }), el('th', { text: 'When (Lagos)' }))), tbody));
+  }
+  function selectMail(id) {
+    state.selected = id;
+    renderMailList();
+    const m = state.mail.messages.find((x) => x.id === id);
+    if (!m) return;
+    const kids = [el('h2', { text: m.subject }), el('div', { class: 'meta', text: ['To ' + m.to, m.template, fmtTime(m.sentAt), 'not sent (log driver)'].join(' · ') })];
+    const code = m.text.match(/\\b(\\d{6})\\b/);
+    if (code) kids.push(el('h3', { text: 'Code' }), el('div', { class: 'code', text: code[1] }));
+    const links = [...new Set(m.text.match(/https?:\\/\\/[^\\s<>"]+/g) || [])];
+    if (links.length) kids.push(el('h3', { text: 'Links' }), el('ul', { class: 'links' }, ...links.map((u) => el('li', {}, el('a', { href: u, target: '_blank', rel: 'noopener noreferrer', text: u })))));
+    kids.push(el('h3', { text: 'Email text' }), el('pre', { text: m.text }));
+    $('detail').replaceChildren(...kids);
   }
   function renderList(hasMore) {
     const box = $('list');
@@ -131,6 +165,11 @@ export const INSPECTOR_JS = `(() => {
   }
   async function load() {
     try {
+      state.mail = await api('/mail');
+      if (state.type === 'MAIL') {
+        if (!state.mail.enabled) state.type = 'REQUEST';
+        else { renderTabs(); renderMailList(); return; }
+      }
       const data = await api('/entries?type=' + state.type + '&limit=50');
       state.entries = data.entries; state.counts = data.counts;
       renderTabs(); renderList(data.entries.length === 50);
@@ -144,8 +183,9 @@ export const INSPECTOR_JS = `(() => {
   }
   $('refresh').addEventListener('click', load);
   $('clear').addEventListener('click', async () => {
-    if (!confirm('Delete every inspector entry?')) return;
-    await api('/entries', { method: 'DELETE' });
+    const mail = state.type === 'MAIL';
+    if (!confirm(mail ? 'Delete every email in the Mail tab?' : 'Delete every inspector entry?')) return;
+    await api(mail ? '/mail' : '/entries', { method: 'DELETE' });
     state.selected = null; $('detail').replaceChildren(el('p', { class: 'empty', text: 'Cleared.' })); load();
   });
   setInterval(() => { if ($('live').checked && !document.hidden) load(); }, 3000);
