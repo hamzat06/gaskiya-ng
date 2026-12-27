@@ -82,3 +82,78 @@ export function goToLogin() {
   const next = encodeURIComponent(window.location.href);
   window.location.assign(apexUrl(`/login?next=${next}`));
 }
+
+/**
+ * Uploads a form with one file, reporting progress (0–1). Uses XHR because fetch can't report
+ * upload progress, which matters for a 50 MB file on mobile data. The custom header is what lets
+ * the API accept multipart from us and not from a cross-site form.
+ */
+export async function uploadForm<T>(
+  path: string,
+  form: FormData,
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal,
+): Promise<T> {
+  const send = () =>
+    new Promise<{ status: number; body: unknown }>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open('POST', `${API_URL}${path}`);
+      xhr.withCredentials = true;
+      xhr.setRequestHeader('x-gaskiya-upload', '1');
+      const slug = currentSlug();
+      if (slug) xhr.setRequestHeader('x-firm-slug', slug);
+      xhr.upload.onprogress = (e) => {
+        if (e.lengthComputable) onProgress?.(e.loaded / e.total);
+      };
+      xhr.onload = () => {
+        let body: unknown = null;
+        try {
+          body = JSON.parse(xhr.responseText);
+        } catch {
+          body = null;
+        }
+        resolve({ status: xhr.status, body });
+      };
+      xhr.onerror = () =>
+        reject(
+          new ApiError(
+            0,
+            'INTERNAL',
+            'Could not reach Gaskiya. Check your connection and try again.',
+          ),
+        );
+      xhr.onabort = () => reject(new ApiError(0, 'INTERNAL', 'Upload cancelled.'));
+      signal?.addEventListener('abort', () => xhr.abort());
+      xhr.send(form);
+    });
+
+  let res = await send();
+  if (res.status === 401 && (await refreshOnce())) res = await send();
+  if (res.status >= 200 && res.status < 300) return res.body as T;
+  const parsed = ApiErrorSchema.safeParse(res.body);
+  if (parsed.success) {
+    const e = parsed.data.error;
+    throw new ApiError(res.status, e.code, e.message, e.fields);
+  }
+  throw new ApiError(res.status, 'INTERNAL', 'Something went wrong. Please try again.');
+}
+
+/** Opens a document through a fresh 5-minute link. */
+export async function openDocument(id: string, disposition: 'inline' | 'attachment') {
+  // Open the tab first (popup blockers only allow it straight after a click), then point it at
+  // the signed link once the API has checked access.
+  const tab = disposition === 'inline' ? window.open('', '_blank') : null;
+  try {
+    const { path } = await api<{ path: string }>(
+      `/documents/${id}/link?disposition=${disposition}`,
+    );
+    const url = `${API_URL}${path}`;
+    if (tab) {
+      tab.opener = null;
+      tab.location.href = url;
+    } else window.location.assign(url);
+  } catch (e) {
+    tab?.close();
+    throw e;
+  }
+}

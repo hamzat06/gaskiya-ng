@@ -1,7 +1,7 @@
 'use client';
 import { formatDate, TRASH_DAYS, type TrashItem, type TrashResponse } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, RotateCcw, Trash2, User } from 'lucide-react';
+import { Briefcase, FileText, RotateCcw, Trash2, User } from 'lucide-react';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
@@ -33,15 +33,16 @@ export default function TrashPage() {
       {trash.error ? <Alert>{errorText(trash.error, 'Could not load the trash.')}</Alert> : null}
       {trash.isLoading && isAdmin ? <ListSkeleton rows={3} /> : null}
       {trash.data ? (
-        trash.data.cases.length + trash.data.clients.length === 0 ? (
+        trash.data.cases.length + trash.data.clients.length + trash.data.documents.length === 0 ? (
           <EmptyState
             icon={Trash2}
             title="Trash is empty"
-            hint="Cases and clients moved to trash show up here."
+            hint="Cases, clients and documents moved to trash show up here."
           />
         ) : (
           <div className="space-y-6">
             <Section title="Cases" kind="cases" items={trash.data.cases} />
+            <Section title="Documents" kind="documents" items={trash.data.documents} />
             <Section title="Clients" kind="clients" items={trash.data.clients} />
           </div>
         )
@@ -50,22 +51,22 @@ export default function TrashPage() {
   );
 }
 
-function Section({
-  title,
-  kind,
-  items,
-}: {
-  title: string;
-  kind: 'cases' | 'clients';
-  items: TrashItem[];
-}) {
+type Kind = 'cases' | 'clients' | 'documents';
+
+function Section({ title, kind, items }: { title: string; kind: Kind; items: TrashItem[] }) {
   return (
     <section aria-labelledby={`${kind}-heading`}>
       <Card>
         <CardHeader
           id={`${kind}-heading`}
           title={title}
-          description={kind === 'cases' ? 'Restoring a case also restores its client.' : undefined}
+          description={
+            kind === 'cases'
+              ? 'Restoring a case also restores its client and documents.'
+              : kind === 'documents'
+                ? 'A document comes back to its case.'
+                : undefined
+          }
           action={<Badge tone="neutral">{items.length}</Badge>}
         />
         {items.length ? (
@@ -84,14 +85,16 @@ function Section({
   );
 }
 
-function Row({ item, kind }: { item: TrashItem; kind: 'cases' | 'clients' }) {
+function Row({ item, kind }: { item: TrashItem; kind: Kind }) {
   const qc = useQueryClient();
-  const Icon = kind === 'cases' ? Briefcase : User;
+  const Icon = kind === 'cases' ? Briefcase : kind === 'documents' ? FileText : User;
   const restore = useMutation({
     mutationFn: () => api(`/trash/${kind}/${item.id}/restore`, { method: 'POST' }),
     onSuccess: async () => {
       await Promise.all(
-        ['trash', 'cases', 'clients', 'client'].map((k) => qc.invalidateQueries({ queryKey: [k] })),
+        ['trash', 'cases', 'clients', 'client', 'documents', 'storage'].map((k) =>
+          qc.invalidateQueries({ queryKey: [k] }),
+        ),
       );
       toast.success(`${item.name} restored`);
     },

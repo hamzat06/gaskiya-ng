@@ -12,6 +12,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AssigneePicker } from '@/components/cases/case-form';
+import { CaseDocuments } from '@/components/documents/case-documents';
 import { CaseHearings } from '@/components/hearings/case-hearings';
 import { CaseNotes } from '@/components/notes/case-notes';
 import { errorText, isNotFound } from '@/components/cases/data';
@@ -113,6 +114,7 @@ export default function CasePage() {
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           <CaseHearings caseId={c.id} />
+          <CaseDocuments caseId={c.id} />
           <CaseNotes caseId={c.id} />
         </div>
 

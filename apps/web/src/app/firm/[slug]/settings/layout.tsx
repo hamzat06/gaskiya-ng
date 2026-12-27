@@ -13,7 +13,10 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     { key: 'account', href: '/settings/account', label: 'Your account' },
     { key: 'sessions', href: '/settings/sessions', label: 'Sessions' },
     ...(firm.membership.role === 'ADMIN'
-      ? [{ key: 'members', href: '/settings/members', label: 'Members' }]
+      ? [
+          { key: 'members', href: '/settings/members', label: 'Members' },
+          { key: 'storage', href: '/settings/storage', label: 'Storage' },
+        ]
       : []),
   ];
   return (
