@@ -92,7 +92,7 @@ const scanningOn = () =>
 
 const fixture = (name: string) => readFileSync(resolve(import.meta.dirname, '../fixtures', name));
 const pdf = { name: 'Statement of claim.pdf', data: fixture('claim.pdf') };
-const virus = { name: 'Invoice from client.txt', data: Buffer.from(`Please pay.\n${EICAR}\n`) };
+const virus = { name: 'Invoice from client.txt', data: Buffer.from(EICAR) };
 
 async function team() {
   const f = await h.newFirm();
