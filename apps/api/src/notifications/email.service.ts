@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { env } from '../config/env.js';
 import { devMailbox } from '../inspector/dev-mailbox.js';
 import { InspectorService } from '../inspector/inspector.service.js';
+import { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { RenderedEmail } from './email.templates.js';
 
@@ -39,10 +40,16 @@ export class EmailService {
     private readonly inspector: InspectorService,
   ) {}
 
-  async send({ to, email, firmId = null, dedupeKey }: SendEmail): Promise<void> {
+  /**
+   * Sends one email. With a `dedupeKey`, the key is claimed in NotificationLog before sending, so
+   * job retries and overlapping runs send it once; a key whose send FAILED can be claimed again.
+   * Returns false when the key was already used.
+   */
+  async send({ to, email, firmId = null, dedupeKey }: SendEmail): Promise<boolean> {
+    let claimedId: string | null = null;
     if (dedupeKey) {
-      const seen = await this.prisma.unscoped.notificationLog.findUnique({ where: { dedupeKey } });
-      if (seen) return;
+      claimedId = await this.claim(dedupeKey, { firmId, to, template: email.template });
+      if (!claimedId) return false;
     }
 
     let status: 'LOGGED' | 'SENT' | 'FAILED' = 'LOGGED';
@@ -90,21 +97,24 @@ export class EmailService {
       }
     }
 
-    await this.prisma.unscoped.notificationLog
-      .create({
-        data: {
-          firmId,
-          channel: 'EMAIL',
-          recipient: to,
-          template: email.template,
-          status,
-          driver: this.driver,
-          providerRef,
-          error,
-          dedupeKey,
-        },
-      })
-      .catch((e: Error) => this.logger.warn(`NotificationLog write failed: ${e.message}`));
+    const write = claimedId
+      ? this.prisma.unscoped.notificationLog.update({
+          where: { id: claimedId },
+          data: { status, providerRef, error },
+        })
+      : this.prisma.unscoped.notificationLog.create({
+          data: {
+            firmId,
+            channel: 'EMAIL',
+            recipient: to,
+            template: email.template,
+            status,
+            driver: this.driver,
+            providerRef,
+            error,
+          },
+        });
+    await write.catch((e: Error) => this.logger.warn(`NotificationLog write failed: ${e.message}`));
 
     this.inspector.record({
       type: 'NOTIFICATION',
@@ -121,6 +131,38 @@ export class EmailService {
         error,
       },
     });
+    return true;
+  }
+
+  /** Claims a dedupe key: a new QUEUED row, or a FAILED one taken back. Null if already used. */
+  private async claim(
+    dedupeKey: string,
+    p: { firmId: string | null; to: string; template: string },
+  ): Promise<string | null> {
+    try {
+      const row = await this.prisma.unscoped.notificationLog.create({
+        data: {
+          firmId: p.firmId,
+          channel: 'EMAIL',
+          recipient: p.to,
+          template: p.template,
+          status: 'QUEUED',
+          driver: this.driver,
+          dedupeKey,
+        },
+        select: { id: true },
+      });
+      return row.id;
+    } catch (e) {
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') throw e;
+      const retry = await this.prisma.unscoped.notificationLog.updateMany({
+        where: { dedupeKey, status: 'FAILED' },
+        data: { status: 'QUEUED', error: null },
+      });
+      if (!retry.count) return null;
+      const row = await this.prisma.unscoped.notificationLog.findUnique({ where: { dedupeKey }, select: { id: true } });
+      return row?.id ?? null;
+    }
   }
 
   /** Fire and forget: the caller's response time never depends on the email provider. */
