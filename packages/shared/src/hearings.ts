@@ -126,7 +126,15 @@ export const Hearing = z.object({
   outcomeRecordedAt: z.iso.datetime().nullable(),
   recordedByName: z.string().nullable(),
   createdByName: z.string(),
-  nextHearing: z.object({ id: z.string(), date: z.string(), time: z.string().nullable() }).nullable(),
+  nextHearing: z
+    .object({
+      id: z.string(),
+      date: z.string(),
+      time: z.string().nullable(),
+      purpose: HearingPurpose,
+      purposeDetail: z.string().nullable(),
+    })
+    .nullable(),
   /** Set when this hearing was created by adjourning an earlier one. */
   previousHearingId: z.string().nullable(),
   /** Today or earlier, with no outcome yet. */

@@ -16,7 +16,9 @@ export const hearingSelect = {
   recordedById: true,
   recordedByName: true,
   createdByName: true,
-  nextHearing: { select: { id: true, date: true, time: true, outcomeRecordedAt: true } },
+  nextHearing: {
+    select: { id: true, date: true, time: true, purpose: true, purposeDetail: true, outcomeRecordedAt: true },
+  },
   previousHearing: { select: { id: true } },
 } satisfies Prisma.HearingSelect;
 
@@ -49,7 +51,13 @@ export function toHearing(h: HearingRow, viewer: { userId: string }, now = new D
     recordedByName: h.recordedByName,
     createdByName: h.createdByName,
     nextHearing: h.nextHearing
-      ? { id: h.nextHearing.id, date: dateKey(h.nextHearing.date), time: h.nextHearing.time }
+      ? {
+          id: h.nextHearing.id,
+          date: dateKey(h.nextHearing.date),
+          time: h.nextHearing.time,
+          purpose: h.nextHearing.purpose,
+          purposeDetail: h.nextHearing.purposeDetail,
+        }
       : null,
     previousHearingId: h.previousHearing?.id ?? null,
     canRecordOutcome: !recorded && key <= today,
