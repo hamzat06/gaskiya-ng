@@ -45,3 +45,20 @@ encryption key locked it, so the key can be changed without anyone setting two-s
 
 Never remove or change the old key before step 3 shows `0 unreadable`: anyone still on it would have
 to ask an Admin to reset their two-step login.
+
+### Virus scanning
+
+Every upload is checked by ClamAV before anyone can open it. Staging and production refuse to start
+unless `VIRUS_SCAN_DRIVER=clamav`. Locally it defaults to `off` (files are marked "Not scanned").
+
+- Run clamd as its own service (on Railway: the `clamav/clamav-debian` image, private networking
+  only, port 3310) and set `CLAMAV_HOST` and `CLAMAV_PORT` on the API.
+- Set clamd's `StreamMaxLength` to at least `55M`. Uploads go up to 50 MB, and clamd refuses
+  bigger streams.
+- clamd needs about 1.5 GB of memory to hold its virus database, and a few minutes to start.
+- While clamd is down, uploads still work. Files wait as "Checking for viruses" (they can't be
+  opened), the job retries, and a sweep every 15 minutes re-queues anything waiting over 10 minutes.
+- A file with a virus is deleted from storage at once. Its row stays as "Blocked: virus found", and
+  the uploader and Admins get an email.
+- To try it locally: `docker run -d -p 3310:3310 clamav/clamav-debian:stable`, then set
+  `VIRUS_SCAN_DRIVER=clamav` in `apps/api/.env` and upload the EICAR test file.

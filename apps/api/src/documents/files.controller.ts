@@ -28,7 +28,14 @@ export class FilesController {
     // must belong to it.
     const doc = link
       ? await this.prisma.unscoped.document.findFirst({
-          where: { id: link.d, firmId: link.f, deletedAt: null, case: { deletedAt: null } },
+          where: {
+            id: link.d,
+            firmId: link.f,
+            deletedAt: null,
+            case: { deletedAt: null },
+            // Never a file still being scanned or found infected.
+            scanStatus: { in: ['CLEAN', 'NOT_SCANNED'] },
+          },
           select: { storageKey: true, fileName: true, mimeType: true },
         })
       : null;

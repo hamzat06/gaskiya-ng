@@ -8,6 +8,7 @@ import {
   formatBytes,
   formatDate,
   MAX_UPLOAD_BYTES,
+  SCAN_STATUS_LABEL,
   UPLOAD_ACCEPT,
 } from '@gaskiya/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,6 +21,9 @@ import {
   FileSpreadsheet,
   FileText,
   FolderOpen,
+  Pencil,
+  ShieldAlert,
+  ShieldCheck,
   Trash2,
   Upload,
   X,
@@ -36,9 +40,12 @@ import { ListSkeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { ApiError, api, openDocument, uploadForm } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { EditDocumentDialog } from './edit-document-dialog';
 
 const EXTS = new Set<string>([...ALLOWED_UPLOADS.map((a) => a.ext), 'jpeg']);
 const INLINE = /^(application\/pdf|image\/(jpeg|png)|text\/plain)$/;
+/** Files sent at once: quicker than one by one, without choking a slow court-side connection. */
+const PARALLEL_UPLOADS = 3;
 
 interface Pending {
   key: string;
@@ -64,6 +71,9 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
   const q = useQuery({
     queryKey: ['documents', caseId],
     queryFn: () => api<CaseDocumentsResponse>(`/cases/${caseId}/documents`),
+    // While a file is being checked for viruses, look again every few seconds.
+    refetchInterval: (query) =>
+      query.state.data?.documents.some((d) => d.scanStatus === 'PENDING') ? 5000 : false,
   });
   const [pending, setPending] = useState<Pending[]>([]);
   const [dragging, setDragging] = useState(false);
@@ -100,8 +110,9 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
       return;
     }
     let done = 0;
-    for (const p of ready) {
-      update(p.key, { status: 'uploading', error: undefined, progress: 0 });
+    const queue = [...ready];
+    for (const p of queue) update(p.key, { status: 'uploading', error: undefined, progress: 0 });
+    const send = async (p: Pending) => {
       const form = new FormData();
       form.append('docType', p.docType);
       form.append('file', p.file, p.file.name);
@@ -116,7 +127,12 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
             : 'Upload failed. Please try again.';
         update(p.key, { status: 'error', error: msg });
       }
-    }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(PARALLEL_UPLOADS, queue.length) }, async () => {
+        for (let p = queue.shift(); p; p = queue.shift()) await send(p);
+      }),
+    );
     await qc.invalidateQueries({ queryKey: ['documents', caseId] });
     await qc.invalidateQueries({ queryKey: ['case', caseId] });
     await qc.invalidateQueries({ queryKey: ['storage'] });
@@ -363,6 +379,8 @@ function DocumentRow({ d }: { d: CaseDocument }) {
     }
   };
   const canView = INLINE.test(d.mimeType);
+  // A file waiting for its virus check, or blocked by it, can't be opened (the API refuses too).
+  const closed = d.scanStatus === 'PENDING' || d.scanStatus === 'INFECTED';
   return (
     <li className="flex flex-wrap items-center gap-3 px-5 py-3.5 sm:flex-nowrap sm:px-6">
       <FileGlyph mime={d.mimeType} name={d.fileName} />
@@ -373,9 +391,19 @@ function DocumentRow({ d }: { d: CaseDocument }) {
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-muted-foreground">
           <Badge tone="outline">{DOCUMENT_TYPE_LABEL[d.docType]}</Badge>
           <span>
-            {formatBytes(d.sizeBytes)} · {d.uploadedByName} · {formatDate(d.createdAt)}
+            {d.scanStatus === 'INFECTED' ? '' : `${formatBytes(d.sizeBytes)} · `}
+            {d.uploadedByName} · {formatDate(d.createdAt)}
           </span>
-          {d.textStatus === 'NO_TEXT' ? (
+          {d.scanStatus === 'PENDING' ? (
+            <Badge tone="info" icon={<ShieldCheck aria-hidden />}>
+              {SCAN_STATUS_LABEL.PENDING}…
+            </Badge>
+          ) : d.scanStatus === 'INFECTED' ? (
+            <Badge tone="danger" icon={<ShieldAlert aria-hidden />}>
+              {SCAN_STATUS_LABEL.INFECTED}
+            </Badge>
+          ) : null}
+          {d.textStatus === 'NO_TEXT' && d.scanStatus !== 'INFECTED' ? (
             <span title="This file has no readable text (often a scan), so search won’t find words inside it.">
               No text found
             </span>
@@ -383,7 +411,7 @@ function DocumentRow({ d }: { d: CaseDocument }) {
         </p>
       </div>
       <div className="flex shrink-0 gap-1">
-        {canView ? (
+        {canView && !closed ? (
           <Button
             size="sm"
             variant="ghost"
@@ -394,15 +422,27 @@ function DocumentRow({ d }: { d: CaseDocument }) {
             <Eye aria-hidden /> <span className="hidden sm:inline">Open</span>
           </Button>
         ) : null}
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={!!opening}
-          onClick={() => go('attachment')}
-          aria-label={`Download ${d.fileName}`}
-        >
-          <Download aria-hidden /> <span className="hidden sm:inline">Download</span>
-        </Button>
+        {!closed ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!!opening}
+            onClick={() => go('attachment')}
+            aria-label={`Download ${d.fileName}`}
+          >
+            <Download aria-hidden /> <span className="hidden sm:inline">Download</span>
+          </Button>
+        ) : null}
+        {d.canEdit && d.scanStatus !== 'INFECTED' ? (
+          <EditDocumentDialog
+            doc={d}
+            trigger={
+              <Button size="icon-sm" variant="ghost" aria-label={`Edit ${d.fileName}`}>
+                <Pencil aria-hidden />
+              </Button>
+            }
+          />
+        ) : null}
         {d.canTrash ? (
           <ConfirmDialog
             trigger={

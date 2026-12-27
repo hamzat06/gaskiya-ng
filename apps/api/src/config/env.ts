@@ -43,6 +43,14 @@ const Env = z.object({
   EMAIL_FROM: z.string().default('Gaskiya <no-reply@gaskiya.ng>'),
   /** Replies to any Gaskiya email go here, not to no-reply@. */
   EMAIL_REPLY_TO: z.string().default('Gaskiya Support <support@gaskiya.ng>'),
+  /**
+   * Virus scanning of uploads. `clamav` sends each file to a clamd daemon (CLAMAV_HOST:PORT)
+   * before it can be opened. `off` (local dev, tests) marks uploads NOT_SCANNED. Required on
+   * staging and production.
+   */
+  VIRUS_SCAN_DRIVER: z.enum(['off', 'clamav']).default('off'),
+  CLAMAV_HOST: z.string().default('127.0.0.1'),
+  CLAMAV_PORT: z.coerce.number().int().default(3310),
   /** SMS and WhatsApp stay off (log only) until Termii is approved: see notifications/channels.ts. */
   SMS_DRIVER: z.enum(['log', 'termii']).default('log'),
   WHATSAPP_DRIVER: z.enum(['log', 'termii']).default('log'),
@@ -140,6 +148,12 @@ export function env(): Env {
         'Invalid environment variables: TOTP_ENCRYPTION_KEY_PREVIOUS (same as the current key)',
       );
     }
+  }
+  if (
+    parsed.data.VIRUS_SCAN_DRIVER !== 'clamav' &&
+    (parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging')
+  ) {
+    throw new Error('Invalid environment variables: VIRUS_SCAN_DRIVER (must be clamav)');
   }
   // Termii keys present but no base URL: a half-done setup. Fail at boot, not at the first send.
   const termiiOn = parsed.data.SMS_DRIVER === 'termii' || parsed.data.WHATSAPP_DRIVER === 'termii';

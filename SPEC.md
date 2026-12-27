@@ -196,6 +196,8 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 - [ ] Per-plan storage limits enforced; usage shown in settings.
 
 * [ ] After each upload, a background job extracts the text (PDF and Word) and stores it in `DocumentText`; scanned files with no text are marked “no text found” for now.
+* [ ] (Added 27 Dec) Every upload is virus-scanned (ClamAV) before it can be opened: “Checking for viruses” until then; an infected file is deleted, shown as “Blocked: virus found”, and the uploader and Admins are emailed. Required on staging and production.
+* [ ] (Added 27 Dec) The uploader or an Admin can rename a document (its extension is kept) or change its type. Up to 3 files upload at a time.
 
 ### Dashboard
 

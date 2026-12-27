@@ -561,6 +561,13 @@ model CaseNote {
   @@map("case_notes")
 }
 
+enum ScanStatus {
+  PENDING // waiting for the scanner; can't be opened yet
+  CLEAN
+  INFECTED // stored file deleted; kept so people know what happened
+  NOT_SCANNED // uploaded while scanning was off (local dev, or before 28 Dec)
+}
+
 model Document {
   id             String       @id @default(uuid(7)) @db.Uuid
   firmId         String       @map("firm_id") @db.Uuid
@@ -572,6 +579,8 @@ model Document {
   sizeBytes      BigInt       @map("size_bytes")
   uploadedById   String?      @map("uploaded_by") @db.Uuid
   uploadedByName String       @map("uploaded_by_name")
+  /// Virus scan (ClamAV). Downloads wait for CLEAN; NOT_SCANNED when scanning is off.
+  scanStatus     ScanStatus   @default(NOT_SCANNED) @map("scan_status")
   deletedAt      DateTime?    @map("deleted_at") @db.Timestamptz(3)
   deletedById    String?      @map("deleted_by") @db.Uuid
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)

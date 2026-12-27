@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { DocumentType, TextStatus } from './enums.js';
+import { DocumentType, ScanStatus, TextStatus } from './enums.js';
 
 export const DOCUMENT_TYPE_LABEL: Record<DocumentType, string> = {
   PROCESS: 'Process',
@@ -51,10 +51,36 @@ export const CaseDocument = z.object({
   uploadedByName: z.string(),
   createdAt: z.iso.datetime(),
   textStatus: TextStatus,
+  /** Virus scan. PENDING and INFECTED files can't be opened. */
+  scanStatus: ScanStatus,
   /** Admins move documents to trash. */
   canTrash: z.boolean(),
+  /** The uploader and Admins can rename it or change its type. */
+  canEdit: z.boolean(),
 });
 export type CaseDocument = z.infer<typeof CaseDocument>;
+
+/** Rename a document or change its type. The file's extension always stays. */
+export const UpdateDocumentBody = z
+  .object({
+    fileName: z
+      .string()
+      .trim()
+      .min(1, 'Give the file a name')
+      .max(200, 'Keep the name under 200 characters')
+      .refine((v) => !/[\\/:*?"<>|\u0000-\u001f]/.test(v), 'Leave out / \\ : * ? " < > |')
+      .optional(),
+    docType: DocumentType.optional(),
+  })
+  .refine((v) => v.fileName !== undefined || v.docType !== undefined, 'Change the name or the type');
+export type UpdateDocumentBody = z.input<typeof UpdateDocumentBody>;
+
+export const SCAN_STATUS_LABEL: Record<ScanStatus, string> = {
+  PENDING: 'Checking for viruses',
+  CLEAN: 'Checked',
+  INFECTED: 'Blocked: virus found',
+  NOT_SCANNED: 'Not scanned',
+};
 
 export const CaseDocumentsResponse = z.object({ documents: z.array(CaseDocument) });
 export type CaseDocumentsResponse = z.infer<typeof CaseDocumentsResponse>;

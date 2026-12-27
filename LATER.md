@@ -54,12 +54,12 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 ## From 1 Jan (documents)
 
 - Downloads stream through the API from a 5-minute HMAC-signed link (decision 1). If large files strain the API, switch to a private Bunny pull zone with Bunny token authentication (5-minute expiry), using `BUNNY_SIGNING_KEY`.
-- Renaming a document or changing its type after upload (decision 5). Today: trash it and upload again.
+- Renaming a document or changing its type after upload (decision 5). Built 27 Dec (Phase 1 extras): the uploader or an Admin; the extension is kept.
 - OCR for scanned PDFs and photos. Today they get `NO_TEXT` and won't appear in document search.
 - Text from old Word `.doc` files: accepted and stored, but no text is pulled out (only `.docx`, PDF and plain text are).
-- Virus scanning of uploads (for example ClamAV in a job) before a file can be opened.
+- Virus scanning of uploads. Built 27 Dec (Phase 1 extras): ClamAV via clamd, see README "Virus scanning".
 - Storage use near the limit: warn Admins by email at 80% and 95%. Today they see it only in Settings → Storage and as an error at the limit.
-- Uploading many files at once runs them one after another. Fine for a handful; consider 2–3 at a time if people upload whole bundles.
+- Uploading many files at once: built 27 Dec, 3 at a time.
 
 ## Design notes (27 Dec)
 

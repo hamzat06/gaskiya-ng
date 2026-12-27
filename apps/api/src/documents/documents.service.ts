@@ -11,7 +11,9 @@ import {
   MAX_UPLOAD_BYTES,
   type StorageUsage,
   storageLimit,
+  type UpdateDocumentBody,
 } from '@gaskiya/shared';
+import type { z } from 'zod';
 import type { Queue } from 'bullmq';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { visibleCases } from '../cases/case-access.js';
@@ -23,6 +25,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { checkFile } from './file-check.js';
 import { createFileToken } from './file-links.js';
+import { VirusScanService } from './virus-scan.service.js';
 
 const documentSelect = {
   id: true,
@@ -31,12 +34,16 @@ const documentSelect = {
   fileName: true,
   mimeType: true,
   sizeBytes: true,
+  uploadedById: true,
   uploadedByName: true,
   createdAt: true,
+  scanStatus: true,
   text: { select: { status: true } },
 } satisfies Prisma.DocumentSelect;
 
 type DocumentRow = Prisma.DocumentGetPayload<{ select: typeof documentSelect }>;
+
+type UpdateInput = z.output<typeof UpdateDocumentBody>;
 
 export interface UploadedFile {
   originalname: string;
@@ -66,6 +73,7 @@ export class DocumentsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly scanner: VirusScanService,
     @InjectQueue(QUEUES.documents) private readonly queue: Queue,
   ) {}
 
@@ -126,6 +134,7 @@ export class DocumentsService {
             sizeBytes: BigInt(file.size),
             uploadedById: me.userId,
             uploadedByName: me.userName,
+            scanStatus: this.scanner.enabled ? 'PENDING' : 'NOT_SCANNED',
             text: { create: { status: 'PENDING' } },
           },
           select: documentSelect,
@@ -138,13 +147,11 @@ export class DocumentsService {
       throw e;
     }
 
+    // Scanned first when scanning is on: text is only read from a clean file.
+    const job = this.scanner.enabled ? 'scan-file' : 'extract-text';
     await this.queue
-      .add(
-        'extract-text',
-        { firmId: me.firmId, documentId: row.id },
-        { jobId: `extract-${row.id}` },
-      )
-      .catch((e: Error) => this.logger.error(`could not queue text extraction: ${e.message}`));
+      .add(job, { firmId: me.firmId, documentId: row.id }, { jobId: `${job}-${row.id}` })
+      .catch((e: Error) => this.logger.error(`could not queue ${job}: ${e.message}`));
     return toDocument(row, me);
   }
 
@@ -153,11 +160,47 @@ export class DocumentsService {
     const me = currentMember();
     const doc = await this.prisma.db.document.findFirst({
       where: { id, deletedAt: null, case: visibleCases(me) },
-      select: { id: true },
+      select: { id: true, scanStatus: true },
     });
     if (!doc) throw Errors.notFound();
+    if (doc.scanStatus === 'PENDING') {
+      throw new AppError(
+        'CONFLICT',
+        409,
+        'Still checking this file for viruses. Try again in a minute.',
+      );
+    }
+    if (doc.scanStatus === 'INFECTED') {
+      throw new AppError('CONFLICT', 409, 'This file was blocked: a virus was found in it.');
+    }
     const { token, expiresAt } = createFileToken({ d: doc.id, f: me.firmId, x: disposition });
     return { path: `/files/${token}`, expiresAt: expiresAt.toISOString() };
+  }
+
+  /** Rename or change the type. The uploader and Admins; the extension always stays. */
+  async update(id: string, body: UpdateInput): Promise<CaseDocument> {
+    const me = currentMember();
+    const doc = await this.prisma.db.document.findFirst({
+      where: { id, deletedAt: null, case: visibleCases(me) },
+      select: { fileName: true, uploadedById: true },
+    });
+    if (!doc) throw Errors.notFound();
+    if (!me.isAdmin && doc.uploadedById !== me.userId) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Only the person who uploaded it or an Admin can change this document.',
+      );
+    }
+    const data: Prisma.DocumentUpdateInput = {};
+    if (body.docType) data.docType = body.docType;
+    if (body.fileName !== undefined) data.fileName = renamed(doc.fileName, body.fileName);
+    const row = await this.prisma.db.document.update({
+      where: { id },
+      data,
+      select: documentSelect,
+    });
+    return toDocument(row, me);
   }
 
   /** Admin only (route guard). */
@@ -231,8 +274,19 @@ function toDocument(d: DocumentRow, me: CurrentMember): CaseDocument {
     uploadedByName: d.uploadedByName,
     createdAt: d.createdAt.toISOString(),
     textStatus: d.text?.status ?? 'PENDING',
+    scanStatus: d.scanStatus,
     canTrash: me.isAdmin,
+    canEdit: me.isAdmin || d.uploadedById === me.userId,
   };
+}
+
+/** A new name with the file's own extension kept ("Brief" or "Brief.pdf" → "Brief.pdf"). */
+export function renamed(current: string, wanted: string): string {
+  // Every stored name has an extension (cleanFileName at upload).
+  const ext = current.slice(current.lastIndexOf('.') + 1);
+  let stem = wanted.trim();
+  if (stem.toLowerCase().endsWith(`.${ext.toLowerCase()}`)) stem = stem.slice(0, -(ext.length + 1));
+  return cleanFileName(`${stem}.${ext}`, ext);
 }
 
 /** The name people see: no folders, no control characters, the right extension, a sane length. */

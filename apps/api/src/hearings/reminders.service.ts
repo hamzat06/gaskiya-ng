@@ -2,7 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { formatDateKey, formatTime, HEARING_PURPOSE_LABEL, lagosDateKey } from '@gaskiya/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { runAsFirm } from '../common/context/request-context.js';
-import { env } from '../config/env.js';
+import { firmUrl } from '../common/urls.js';
 import {
   dailyDigestTemplate,
   type HearingLine,
@@ -218,12 +218,4 @@ function line(h: LineRow, slug: string): HearingLine {
     court: h.case.court?.name ?? null,
     link: firmUrl(slug, `/cases/${h.caseId}`),
   };
-}
-
-/** https://{slug}.gaskiya.ng/path (or the local equivalent). */
-function firmUrl(slug: string, path: string): string {
-  const url = new URL(env().WEB_BASE_URL);
-  url.hostname = `${slug}.${url.hostname}`;
-  url.pathname = path;
-  return url.toString();
 }

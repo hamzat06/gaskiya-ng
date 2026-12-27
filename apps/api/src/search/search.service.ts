@@ -88,7 +88,12 @@ export class SearchService {
 
   /** File names first, then words inside files, ranked by Postgres full-text search. */
   private async documents(me: CurrentMember, q: string): Promise<SearchResponse['documents']> {
-    const visible: Prisma.DocumentWhereInput = { deletedAt: null, case: visibleCases(me) };
+    // Blocked (infected) files never show up in search.
+    const visible: Prisma.DocumentWhereInput = {
+      deletedAt: null,
+      scanStatus: { not: 'INFECTED' },
+      case: visibleCases(me),
+    };
     const select = {
       id: true,
       caseId: true,

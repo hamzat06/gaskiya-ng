@@ -232,16 +232,16 @@ const notice = (
   subject: string,
   name: string,
   lines: string[],
-  warning: string,
+  warning = '',
 ): RenderedEmail => {
   const first = name.split(' ')[0] ?? name;
   return {
     template,
     subject,
-    text: `Hello ${first},\n\n${lines.join('\n\n')}\n\n${warning}`,
+    text: `Hello ${first},\n\n${lines.join('\n\n')}${warning ? `\n\n${warning}` : ''}`,
     html: layout(
       subject.replace(/^Your Gaskiya /, '').replace(/^./, (c) => c.toUpperCase()),
-      `<p>Hello ${esc(first)},</p>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p style="color:#4b5550;font-size:13px">${esc(warning)}</p>`,
+      `<p>Hello ${esc(first)},</p>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}${warning ? `<p style="color:#4b5550;font-size:13px">${esc(warning)}</p>` : ''}`,
     ),
   };
 };
@@ -307,4 +307,18 @@ export function twoStepResetTemplate(p: {
     ],
     `If you didn't ask for this, reset your password now (${p.resetUrl}) and contact ${p.firmName}.`,
   );
+}
+
+export function fileBlockedTemplate(p: {
+  name: string;
+  fileName: string;
+  uploadedByName: string;
+  caseTitle: string;
+  caseUrl: string;
+}): RenderedEmail {
+  return notice('documents.blocked', 'A file was blocked on Gaskiya: a virus was found', p.name, [
+    `“${p.fileName}”, uploaded by ${p.uploadedByName} to ${p.caseTitle}, contained a virus. Gaskiya deleted the file, so nobody can open it.`,
+    'If it came from a client or another firm, ask them for a clean copy, and check the computer it was uploaded from.',
+    `The case: ${p.caseUrl}`,
+  ]);
 }

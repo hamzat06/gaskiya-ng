@@ -6,6 +6,7 @@ import {
   HttpCode,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
   UploadedFile,
@@ -19,6 +20,7 @@ import {
   type DocumentLinkResponse,
   MAX_UPLOAD_BYTES,
   type StorageUsage,
+  UpdateDocumentBody,
   UploadDocumentFields,
 } from '@gaskiya/shared';
 import type { z } from 'zod';
@@ -59,6 +61,14 @@ export class DocumentsController {
     @Query(new ZodPipe(DocumentLinkQuery)) query: z.output<typeof DocumentLinkQuery>,
   ): Promise<DocumentLinkResponse> {
     return this.documents.link(id, query.disposition);
+  }
+
+  @Patch('documents/:id')
+  update(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(UpdateDocumentBody)) body: z.output<typeof UpdateDocumentBody>,
+  ): Promise<CaseDocument> {
+    return this.documents.update(id, body);
   }
 
   @Delete('documents/:id')
