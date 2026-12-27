@@ -70,3 +70,16 @@ export const PartyRole = z.enum([
   'OTHER',
 ]);
 export type PartyRole = z.infer<typeof PartyRole>;
+
+export const HearingPurpose = z.enum([
+  'MENTION',
+  'HEARING',
+  'TRIAL',
+  'MOTION',
+  'ADOPTION',
+  'RULING',
+  'JUDGMENT',
+  'REPORT',
+  'OTHER',
+]);
+export type HearingPurpose = z.infer<typeof HearingPurpose>;
