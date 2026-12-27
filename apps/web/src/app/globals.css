@@ -90,3 +90,9 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* Auth screens: a fine diamond lattice with gold points that fades toward the edges. */
+.auth-lattice {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 44 44'%3E%3Cpath d='M22 0 44 22 22 44 0 22Z' fill='none' stroke='%23F7F5EE' stroke-opacity='.08'/%3E%3Ccircle cx='22' cy='22' r='1.6' fill='%23C8A05A' fill-opacity='.35'/%3E%3C/svg%3E");
+  mask-image: radial-gradient(ellipse 80% 70% at 30% 35%, #000 20%, transparent 85%);
+}
