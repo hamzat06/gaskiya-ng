@@ -8,7 +8,6 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CaseRow } from '@/components/cases/case-row';
 import { CaseTable } from '@/components/cases/case-table';
@@ -32,6 +31,7 @@ import { Pager } from '@/components/ui/pager';
 import { Select } from '@/components/ui/select';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
+import { useQueryState } from '@/lib/use-query-state';
 
 const KEYS = ['status', 'courtId', 'assigneeId', 'clientId', 'q', 'sort', 'page'] as const;
 type Key = (typeof KEYS)[number];
@@ -39,19 +39,8 @@ const FILTERS: Key[] = ['status', 'courtId', 'assigneeId', 'clientId'];
 
 /** Filters live in the address, so Back and shared links keep them. */
 export default function CasesPage() {
-  const params = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname().replace(/^\/firm\/[^/]+/, '') || '/';
-  const get = (k: Key) => params.get(k) ?? '';
-  const set = (changes: Partial<Record<Key, string>>) => {
-    const next = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(changes)) {
-      if (v) next.set(k, v);
-      else next.delete(k);
-    }
-    if (!('page' in changes)) next.delete('page');
-    router.replace(`${pathname}?${next.toString()}`, { scroll: false });
-  };
+  const { get: read, set, clear } = useQueryState();
+  const get = (k: Key) => read(k);
 
   const query = new URLSearchParams();
   for (const k of KEYS) if (get(k)) query.set(k, get(k));
@@ -164,7 +153,7 @@ export default function CasesPage() {
             className="text-[0.8125rem]"
             onClick={() => {
               setQ('');
-              router.replace(pathname, { scroll: false });
+              clear();
             }}
           >
             Clear all
