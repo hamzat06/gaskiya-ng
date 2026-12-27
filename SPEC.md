@@ -15,7 +15,7 @@ Gaskiya 2.0 is a from-scratch rebuild of the first Gaskiya build: practice manag
 | Phase | Scope | Target |
 | --- | --- | --- |
 | Phase 1 | Accounts, firms, clients, cases, hearings, email reminders, documents, notes, dashboard, search, conflict check, subscriptions, all foundations | 5 Jan 2027, testers onboard |
-| Phase 2 | Invoicing, SMS and WhatsApp reminders, audit log, Excel import and export, notification settings, two-step login, analytics | about 19 Jan 2027 |
+| Phase 2 | Invoicing, SMS and WhatsApp reminders, audit log, Excel import and export, notification settings, analytics | about 19 Jan 2027 |
 | Phase 3 | Client portal, time tracking, cross-firm “my hearings”, court calendar, dark mode, mobile apps | after first paying firms |
 
 **Rule:** nothing from a later phase starts until the current phase’s acceptance criteria all pass.
@@ -99,6 +99,14 @@ A person has one `User` account and a `Membership` in each firm they belong to, 
 - [ ] Cookies `gsk_access` and `gsk_refresh` are httpOnly, Secure, SameSite=Lax, on `.gaskiya.ng`.
 - [ ] Every request checks that the user has an active membership in the firm of the subdomain.
 - [ ] Password reset by 6-digit email code (valid 1 hour) logs out every session. Users can see and end their sessions in settings.
+
+### Two-step login
+
+Moved from Phase 2 on 27 Dec 2026 so testers can see it from day one.
+
+- [ ] Optional authenticator-app codes (Google Authenticator, Microsoft Authenticator, 1Password and other TOTP apps) for any user, with 10 single-use backup codes.
+- [ ] Offered right after email verification at sign-up, and after accepting an invite as a new user: set it up now or skip. It can be turned on later in settings.
+- [ ] Admins can require it for everyone in their firm, enforced by the API.
 
 ## Plans, trial and subscriptions
 
@@ -211,7 +219,7 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 
 ## Phase 2 features (about 19 Jan 2027)
 
-Phase 2 brings back the rest of the first build and adds import, notification choices and two-step login.
+Phase 2 brings back the rest of the first build and adds import and notification choices.
 
 ### Invoicing the firm’s clients
 
@@ -241,11 +249,6 @@ Phase 2 brings back the rest of the first build and adds import, notification ch
 
 - [ ] Import clients and cases from an Excel template, with a preview, row-by-row errors, and nothing saved until confirmed.
 - [ ] Export clients, cases, hearings and invoices to Excel; Admin can export everything as one file.
-
-### Two-step login
-
-- [ ] Optional authenticator-app codes for any user, with backup codes.
-- [ ] Admins can require it for everyone in their firm.
 
 ### Analytics (Pro plan)
 
@@ -343,10 +346,11 @@ Phase 1 runs 27 Dec to 4 Jan at 4–5 hours a day; testers get access on 5 Jan. 
 | 1 Jan | Documents with private storage, signed links and text extraction; dashboard | Documents and Dashboard ticked; a copied link stops working after 5 minutes |
 | 2 Jan | Search, conflict check, onboarding checklist, settings | Search, conflict check, Onboarding and Settings ticked |
 | 3 Jan | Subscriptions, trial, seat limits, expiry, webhooks | Plans section ticked in Paystack test mode |
+| 4 Jan (a) | Two-step login (moved from Phase 2) | Two-step login ticked |
 | 4 Jan | Backups and restore test, security pass, run every flow end to end on a phone and a laptop | No open Phase 1 boxes |
 | 5 Jan | Invite the 6 testers | All 6 have logged in |
 
-Phase 2 follows the same way from 6 Jan: invoicing, Termii, notification settings, audit log, Excel import and export, two-step login, analytics.
+Phase 2 follows the same way from 6 Jan: invoicing, Termii, notification settings, audit log, Excel import and export, analytics.
 
 **How to work with Claude Code:** give it this spec as `SPEC.md` and the first build’s repo as read-only reference. One day’s row per session: schema and plan first, review, then build, then tick the boxes before moving on.
 
@@ -390,6 +394,6 @@ The rebuild matches the first build when every row below is in place; the right 
 | Analytics (Pro) | Same | 2 |
 | Marketing pages: landing, pricing, privacy, terms, expired | Same; find-firm page removed | 1 |
 
-**New in the rebuild:** conflict check, global search, soft delete, author snapshots, backups, monitoring, two-step login (Phase 2).
+**New in the rebuild:** conflict check, global search, soft delete, author snapshots, backups, monitoring, two-step login.
 
 **Later, not in any phase:** AI features (case summaries, drafting from case data, filling cases from uploaded documents) and CauseList.ng integration.
