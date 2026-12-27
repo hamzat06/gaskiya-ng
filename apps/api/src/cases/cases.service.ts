@@ -1,0 +1,296 @@
+import { Injectable } from '@nestjs/common';
+import {
+  type CaseDetail,
+  type CasesResponse,
+  cleanUp,
+  CasesQuery,
+  CreateCaseBody,
+  PAGE_SIZE,
+  UpdateCaseBody,
+} from '@gaskiya/shared';
+import type { z } from 'zod';
+import { Prisma } from '../../generated/prisma/client.js';
+import { type CurrentMember, currentMember } from '../common/context/current-member.js';
+import { AppError, Errors } from '../common/http/app-error.js';
+import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { startOfLagosToday, visibleCases } from './case-access.js';
+import { visibleJudges } from './courts.service.js';
+import { caseSummarySelect, personRef, personSelect, toCaseSummary } from './case-summary.js';
+
+type CreateInput = z.output<typeof CreateCaseBody>;
+type UpdateInput = z.output<typeof UpdateCaseBody>;
+type ListQuery = z.output<typeof CasesQuery>;
+
+const fieldError = (field: string, message: string) =>
+  new AppError('VALIDATION', 400, 'Some fields need attention.', { [field]: [message] });
+
+const SUIT_TAKEN = 'Another case in this firm already has this suit number.';
+const SUIT_IN_TRASH =
+  'A case in trash has this suit number. An Admin can restore it from Trash instead.';
+
+/**
+ * Cases (SPEC "Cases"). Every read goes through `visibleCases`, so Lawyers and Staff only ever
+ * reach cases they are assigned to; anything else answers 404 as if it did not exist.
+ */
+@Injectable()
+export class CasesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(query: ListQuery): Promise<CasesResponse> {
+    const me = currentMember();
+    const where: Prisma.CaseWhereInput = {
+      AND: [
+        visibleCases(me),
+        query.status ? { status: query.status } : {},
+        query.courtId ? { courtId: query.courtId } : {},
+        query.clientId ? { clientId: query.clientId } : {},
+        query.assigneeId ? { assignments: { some: { membershipId: query.assigneeId } } } : {},
+        query.q ? searchWhere(query.q) : {},
+      ],
+    };
+    const skip = (query.page - 1) * PAGE_SIZE;
+    const now = new Date();
+
+    if (query.sort === 'recent') {
+      const rows = await this.prisma.db.case.findMany({
+        where,
+        orderBy: [{ updatedAt: 'desc' }, { id: 'asc' }],
+        skip,
+        take: PAGE_SIZE + 1,
+        select: caseSummarySelect(now),
+      });
+      return { cases: rows.slice(0, PAGE_SIZE).map(toCaseSummary), page: query.page, hasMore: rows.length > PAGE_SIZE };
+    }
+
+    // Next hearing first: Prisma can't order by a related row's minimum, so rank the (light) id
+    // list here, then load the page. Fine for a firm's caseload; see LATER.md for the column.
+    const order = await this.prisma.db.case.findMany({
+      where,
+      select: {
+        id: true,
+        updatedAt: true,
+        hearings: {
+          where: { startsAt: { gte: startOfLagosToday(now) } },
+          orderBy: { startsAt: 'asc' },
+          take: 1,
+          select: { startsAt: true },
+        },
+      },
+    });
+    order.sort((a, b) => {
+      const ha = a.hearings[0]?.startsAt.getTime() ?? Infinity;
+      const hb = b.hearings[0]?.startsAt.getTime() ?? Infinity;
+      if (ha !== hb) return ha - hb;
+      return b.updatedAt.getTime() - a.updatedAt.getTime() || a.id.localeCompare(b.id);
+    });
+    const ids = order.slice(skip, skip + PAGE_SIZE).map((c) => c.id);
+    const rows = await this.prisma.db.case.findMany({ where: { id: { in: ids } }, select: caseSummarySelect(now) });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      cases: ids.flatMap((id) => (byId.has(id) ? [toCaseSummary(byId.get(id)!)] : [])),
+      page: query.page,
+      hasMore: order.length > skip + PAGE_SIZE,
+    };
+  }
+
+  async get(id: string): Promise<CaseDetail> {
+    const me = currentMember();
+    const c = await this.prisma.db.case.findFirst({
+      where: { id, ...visibleCases(me) },
+      select: {
+        ...caseSummarySelect(),
+        caseTypeDetail: true,
+        createdAt: true,
+        createdById: true,
+        court: { select: { id: true, state: true, courtType: true, division: true, name: true } },
+        judge: { select: { id: true, name: true } },
+        parties: { orderBy: { createdAt: 'asc' }, select: { id: true, name: true, role: true } },
+      },
+    });
+    if (!c) throw Errors.notFound();
+    const creator = c.createdById
+      ? await this.prisma.db.membership.findFirst({ where: { userId: c.createdById }, select: personSelect })
+      : null;
+    const summary = toCaseSummary({ ...c, court: c.court && { id: c.court.id, name: c.court.name } });
+    return {
+      ...summary,
+      caseTypeDetail: c.caseTypeDetail,
+      court: c.court,
+      judge: c.judge,
+      parties: c.parties,
+      createdAt: c.createdAt.toISOString(),
+      createdByName: creator ? personRef(creator).name : null,
+    };
+  }
+
+  async create(body: CreateInput): Promise<CaseDetail> {
+    const me = currentMember();
+    const assignees = new Set(body.assigneeIds);
+    // Decision 2: a Lawyer or Staff member who creates a case is always on it.
+    if (!me.isAdmin) assignees.add(me.membershipId);
+    if (me.role === 'STAFF' && [...assignees].some((id) => id !== me.membershipId)) throw Errors.forbidden();
+
+    const id = await this.write(me, async (tx) => {
+      await this.checkRefs(tx, me, body);
+      await this.checkAssignees(tx, me, [...assignees]);
+      await this.checkSuitNumber(tx, body.suitNumber, null);
+      const row = await tx.case.create({
+        data: { ...caseData(body), firmId: me.firmId, createdById: me.userId },
+        select: { id: true },
+      });
+      await this.writeParties(tx, me, row.id, body.parties);
+      if (assignees.size)
+        await tx.caseAssignment.createMany({
+          data: [...assignees].map((membershipId) => ({
+            firmId: me.firmId,
+            caseId: row.id,
+            membershipId,
+            assignedById: me.userId,
+          })),
+        });
+      return row.id;
+    });
+    return this.get(id);
+  }
+
+  async update(id: string, body: UpdateInput): Promise<CaseDetail> {
+    const me = currentMember();
+    await this.write(me, async (tx) => {
+      await this.findVisible(tx, me, id);
+      await this.checkRefs(tx, me, body);
+      await this.checkSuitNumber(tx, body.suitNumber, id);
+      await tx.case.update({ where: { id }, data: caseData(body) });
+      await tx.caseParty.deleteMany({ where: { caseId: id } });
+      await this.writeParties(tx, me, id, body.parties);
+    });
+    return this.get(id);
+  }
+
+  /** Admins and Lawyers (route guard); Firm plan and up, or the trial. */
+  async setAssignees(id: string, membershipIds: string[]): Promise<void> {
+    const me = currentMember();
+    await this.write(me, async (tx) => {
+      await this.findVisible(tx, me, id);
+      await this.checkAssignees(tx, me, membershipIds);
+      await tx.caseAssignment.deleteMany({ where: { caseId: id, membershipId: { notIn: membershipIds } } });
+      await tx.caseAssignment.createMany({
+        data: membershipIds.map((membershipId) => ({
+          firmId: me.firmId,
+          caseId: id,
+          membershipId,
+          assignedById: me.userId,
+        })),
+        skipDuplicates: true,
+      });
+    });
+  }
+
+  /** Admin only (route guard). */
+  async trash(id: string): Promise<void> {
+    const me = currentMember();
+    const { count } = await this.prisma.db.case.updateMany({
+      where: { id, deletedAt: null },
+      data: { deletedAt: new Date(), deletedById: me.userId },
+    });
+    if (!count) throw Errors.notFound();
+  }
+
+  // ───────────── helpers ─────────────
+
+  /** Case writes take the firm lock: suit-number checks, client trashing and seat changes can't interleave. */
+  private async write<T>(me: CurrentMember, fn: (tx: ScopedTx) => Promise<T>): Promise<T> {
+    try {
+      return await this.prisma.db.$transaction(async (tx) => {
+        await lockFirm(tx, me.firmId);
+        return fn(tx);
+      });
+    } catch (e) {
+      // Belt and braces: the unique index on (firm_id, suit_number_norm) is the last word.
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
+        throw new AppError('CONFLICT', 409, SUIT_TAKEN, { suitNumber: [SUIT_TAKEN] });
+      throw e;
+    }
+  }
+
+  private async findVisible(tx: ScopedTx, me: CurrentMember, id: string) {
+    const c = await tx.case.findFirst({ where: { id, ...visibleCases(me) }, select: { id: true } });
+    if (!c) throw Errors.notFound();
+  }
+
+  private async checkRefs(tx: ScopedTx, me: CurrentMember, body: UpdateInput) {
+    const client = await tx.client.findFirst({ where: { id: body.clientId, deletedAt: null }, select: { id: true } });
+    if (!client) throw fieldError('clientId', 'Pick a client from the list');
+    if (body.courtId) {
+      const court = await tx.court.findUnique({ where: { id: body.courtId }, select: { id: true } });
+      if (!court) throw fieldError('courtId', 'Pick a court from the list');
+    }
+    if (body.judgeId) {
+      // Judges are shared, plus the ones this firm added (decision 5). Never another firm's.
+      const judge = await tx.judge.findFirst({
+        where: {
+          id: body.judgeId,
+          courtId: body.courtId ?? undefined,
+          ...visibleJudges(me.firmId),
+        },
+        select: { id: true },
+      });
+      if (!judge) throw fieldError('judgeId', 'Pick a judge from this court’s list');
+    }
+  }
+
+  private async checkAssignees(tx: ScopedTx, me: CurrentMember, ids: string[]) {
+    if (!ids.length) return;
+    // SPEC plans: assigning lawyers is a Firm-plan feature; the trial has everything.
+    const paidSolo = me.firm.subscriptionStatus !== 'TRIAL' && me.firm.plan === 'SOLO';
+    if (paidSolo && ids.some((id) => id !== me.membershipId))
+      throw new AppError('FORBIDDEN', 403, 'Assigning colleagues to cases needs the Firm plan or higher.');
+    const active = await tx.membership.count({
+      where: { id: { in: ids }, status: 'ACTIVE', user: { status: 'ACTIVE' } },
+    });
+    if (active !== ids.length) throw fieldError('assigneeIds', 'Pick people who are active members of this firm');
+  }
+
+  private async checkSuitNumber(tx: ScopedTx, suitNumber: string | null, exceptId: string | null) {
+    const norm = suitNumber ? cleanUp(suitNumber) : '';
+    if (!norm) return;
+    const taken = await tx.case.findFirst({
+      where: { suitNumberNorm: norm, ...(exceptId ? { id: { not: exceptId } } : {}) },
+      select: { deletedAt: true },
+    });
+    if (taken) {
+      const msg = taken.deletedAt ? SUIT_IN_TRASH : SUIT_TAKEN;
+      throw new AppError('CONFLICT', 409, msg, { suitNumber: [msg] });
+    }
+  }
+
+  private async writeParties(tx: ScopedTx, me: CurrentMember, caseId: string, parties: UpdateInput['parties']) {
+    if (!parties.length) return;
+    await tx.caseParty.createMany({
+      data: parties.map((p) => ({ firmId: me.firmId, caseId, name: p.name, nameNorm: cleanUp(p.name), role: p.role })),
+    });
+  }
+}
+
+function caseData(body: UpdateInput) {
+  const suit = body.suitNumber ? cleanUp(body.suitNumber) : null;
+  return {
+    title: body.title,
+    // A suit number with no letters or digits ("--") counts as none.
+    suitNumber: suit ? body.suitNumber : null,
+    suitNumberNorm: suit || null,
+    caseType: body.caseType,
+    caseTypeDetail: body.caseType === 'OTHER' ? body.caseTypeDetail : null,
+    status: body.status,
+    clientId: body.clientId,
+    courtId: body.courtId,
+    judgeId: body.courtId ? body.judgeId : null,
+  };
+}
+
+function searchWhere(q: string): Prisma.CaseWhereInput {
+  const or: Prisma.CaseWhereInput[] = [{ title: { contains: q, mode: 'insensitive' } }];
+  const norm = cleanUp(q);
+  if (norm) or.push({ suitNumberNorm: { contains: norm } });
+  return { OR: or };
+}

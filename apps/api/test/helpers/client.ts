@@ -37,7 +37,7 @@ export class Client {
   }
 
   async send(
-    method: 'get' | 'post' | 'patch' | 'delete',
+    method: 'get' | 'post' | 'put' | 'patch' | 'delete',
     path: string,
     body?: object,
   ): Promise<Response> {
@@ -57,6 +57,7 @@ export class Client {
 
   get = (path: string) => this.send('get', path);
   post = (path: string, body?: object) => this.send('post', path, body);
+  put = (path: string, body?: object) => this.send('put', path, body);
   patch = (path: string, body?: object) => this.send('patch', path, body);
   delete = (path: string) => this.send('delete', path);
 

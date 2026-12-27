@@ -356,10 +356,13 @@ model Judge {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
   court       Court  @relation(fields: [courtId], references: [id], onDelete: Restrict)
-  addedByFirm Firm?  @relation(fields: [addedByFirmId], references: [id], onDelete: SetNull)
+  addedByFirm Firm?  @relation(fields: [addedByFirmId], references: [id], onDelete: Cascade)
   cases       Case[]
 
-  @@unique([courtId, nameNorm])
+  // A judge a firm adds is seen by that firm only, so two firms may each add the same name.
+  // Shared (seeded) judges have no firm and are kept unique by the seed.
+  @@unique([courtId, addedByFirmId, nameNorm])
+  @@index([courtId, nameNorm])
   @@map("judges")
 }
 

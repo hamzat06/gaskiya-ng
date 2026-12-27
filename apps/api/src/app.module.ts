@@ -3,6 +3,8 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { AuthModule } from './auth/auth.module.js';
+import { CasesModule } from './cases/cases.module.js';
+import { ClientsModule } from './clients/clients.module.js';
 import { AuthGuard } from './common/auth/auth.guard.js';
 import { RolesGuard } from './common/auth/roles.guard.js';
 import { MembershipGuard } from './common/auth/membership.guard.js';
@@ -38,6 +40,8 @@ import { UsersModule } from './users/users.module.js';
     FirmsModule,
     MembershipsModule,
     InvitesModule,
+    ClientsModule,
+    CasesModule,
   ],
   providers: [
     // Global guards run in this order (CLAUDE.md): throttle -> auth -> email verified ->

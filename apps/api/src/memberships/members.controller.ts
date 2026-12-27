@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } fr
 import {
   type AuthResult,
   ChangeRoleBody,
+  type DirectoryResponse,
   type MembersResponse,
   type RemovalPreview,
   RemoveMemberBody,
@@ -21,6 +22,12 @@ export class MembersController {
   @Roles('ADMIN')
   list(): Promise<MembersResponse> {
     return this.members.list();
+  }
+
+  /** Any role: colleagues' names for case assignment pickers and filters. */
+  @Get('directory')
+  directory(): Promise<DirectoryResponse> {
+    return this.members.directory();
   }
 
   /** Any member may leave (unless they are the last Admin). */

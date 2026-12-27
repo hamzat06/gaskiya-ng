@@ -2,6 +2,7 @@ import type { DefaultJobOptions } from 'bullmq';
 
 export const QUEUES = {
   system: 'system',
+  trash: 'trash',
 } as const;
 
 /** Every job retries with backoff and must be idempotent (CLAUDE.md "Jobs"). */

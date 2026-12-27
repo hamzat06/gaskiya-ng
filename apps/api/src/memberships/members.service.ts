@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   type AuthResult,
+  type DirectoryResponse,
   type MemberInfo,
   type MembersResponse,
   personLabel,
@@ -71,6 +72,24 @@ export class MembersService {
       };
     });
     return { members, seats: await this.seats.seats() };
+  }
+
+  /** Active colleagues, for any role: names and roles only (no emails). */
+  async directory(): Promise<DirectoryResponse> {
+    const me = current();
+    const rows = await this.prisma.db.membership.findMany({
+      where: { status: 'ACTIVE', user: { status: 'ACTIVE' } },
+      orderBy: { user: { fullName: 'asc' } },
+      select: { id: true, role: true, user: { select: { fullName: true } } },
+    });
+    return {
+      members: rows.map((m) => ({
+        membershipId: m.id,
+        fullName: m.user.fullName,
+        role: m.role,
+        isYou: m.id === me.membershipId,
+      })),
+    };
   }
 
   async changeRole(membershipId: string, role: Role): Promise<void> {
