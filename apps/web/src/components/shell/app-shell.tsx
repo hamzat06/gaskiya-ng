@@ -1,0 +1,289 @@
+'use client';
+import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
+import { ROLE_LABEL } from '@gaskiya/shared';
+import {
+  ChevronDown,
+  LogOut,
+  Menu,
+  MonitorSmartphone,
+  PanelLeftClose,
+  PanelLeftOpen,
+  UserRound,
+  UsersRound,
+} from 'lucide-react';
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Logo } from '@/components/brand/logo';
+import { Avatar } from '@/components/ui/avatar';
+import { Dialog, DialogTitle, SheetContent } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { api } from '@/lib/api';
+import { apexUrl } from '@/lib/urls';
+import { cn } from '@/lib/utils';
+import { FirmMenu } from './firm-menu';
+import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
+
+const COLLAPSE_KEY = 'gsk-sidebar';
+
+export async function logout() {
+  await api('/auth/logout', { method: 'POST', noRefresh: true }).catch(() => undefined);
+  window.location.assign(apexUrl('/login'));
+}
+
+/** Sidebar + top bar around every firm page. Sidebar: full or an icon rail on laptops, a drawer on phones. */
+export function AppShell({
+  firm,
+  me,
+  children,
+}: {
+  firm: CurrentFirmResponse;
+  me: MeResponse;
+  children: ReactNode;
+}) {
+  const raw = usePathname();
+  // The App Router sees the rewritten path; strip /firm/{slug} to match our links.
+  const pathname = raw.replace(new RegExp(`^/firm/${firm.slug}`), '') || '/';
+  const [drawer, setDrawer] = useState(false);
+  const [collapsed, setCollapsed] = useState(
+    () => typeof window !== 'undefined' && localStorage.getItem(COLLAPSE_KEY) === '1',
+  );
+  useEffect(() => setDrawer(false), [pathname]);
+  const toggle = () =>
+    setCollapsed((c) => {
+      localStorage.setItem(COLLAPSE_KEY, c ? '0' : '1');
+      return !c;
+    });
+  const isAdmin = firm.membership.role === 'ADMIN';
+
+  return (
+    <div className="min-h-dvh bg-background lg:flex">
+      <aside
+        className={cn(
+          'hidden shrink-0 bg-evergreen transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-dvh',
+          collapsed ? 'w-[4.5rem]' : 'w-64',
+        )}
+      >
+        <Sidebar
+          pathname={pathname}
+          firm={firm}
+          me={me}
+          isAdmin={isAdmin}
+          collapsed={collapsed}
+          onToggle={toggle}
+        />
+      </aside>
+
+      <Dialog open={drawer} onOpenChange={setDrawer}>
+        <SheetContent
+          side="left"
+          className="w-72 bg-evergreen lg:hidden"
+          aria-describedby={undefined}
+        >
+          <DialogTitle className="sr-only">Menu</DialogTitle>
+          <Sidebar pathname={pathname} firm={firm} me={me} isAdmin={isAdmin} collapsed={false} />
+        </SheetContent>
+      </Dialog>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+          <button
+            type="button"
+            onClick={() => setDrawer(true)}
+            className="inline-flex size-10 items-center justify-center rounded-full border border-border-strong bg-card text-foreground lg:hidden"
+            aria-label="Open menu"
+          >
+            <Menu className="size-5" aria-hidden />
+          </button>
+          <Link href="/" className="lg:hidden" aria-label="Gaskiya home">
+            <Logo surface="light" size="sm" />
+          </Link>
+          <div className="flex-1" />
+          <AccountMenu me={me} role={ROLE_LABEL[firm.membership.role]} isAdmin={isAdmin} />
+        </header>
+        <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 lg:px-8 lg:pt-8">
+          {children}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function Sidebar({
+  pathname,
+  firm,
+  me,
+  isAdmin,
+  collapsed,
+  onToggle,
+}: {
+  pathname: string;
+  firm: CurrentFirmResponse;
+  me: MeResponse;
+  isAdmin: boolean;
+  collapsed: boolean;
+  onToggle?: () => void;
+}) {
+  const show = (i: NavItem) => !i.adminOnly || isAdmin;
+  return (
+    <div className="flex h-full flex-col">
+      <div
+        className={cn(
+          'flex h-16 shrink-0 items-center border-b border-white/10',
+          collapsed ? 'justify-center' : 'px-5',
+        )}
+      >
+        <Link href="/" aria-label="Gaskiya home">
+          {collapsed ? (
+            <img src="/brand/gaskiya-icon-128.png" alt="" width={30} height={30} />
+          ) : (
+            <Logo surface="dark" size="sm" />
+          )}
+        </Link>
+      </div>
+      <div className={cn('px-3 pt-4', collapsed && 'px-2')}>
+        <FirmMenu firms={me.firms} currentFirmId={firm.id} collapsed={collapsed} />
+      </div>
+      <nav
+        aria-label="Main"
+        className={cn('flex flex-1 flex-col gap-1 overflow-y-auto px-3 pt-5', collapsed && 'px-2')}
+      >
+        {!collapsed ? (
+          <p className="px-3 pb-1 text-[0.625rem] font-semibold tracking-[0.14em] text-white/45 uppercase">
+            Practice
+          </p>
+        ) : null}
+        {MAIN_NAV.filter(show).map((i) => (
+          <NavLink
+            key={i.href}
+            item={i}
+            active={isActive(i.href, pathname)}
+            collapsed={collapsed}
+          />
+        ))}
+        <div className="flex-1" />
+        {FOOTER_NAV.filter(show).map((i) => (
+          <NavLink
+            key={i.href}
+            item={i}
+            active={isActive(i.href, pathname)}
+            collapsed={collapsed}
+          />
+        ))}
+      </nav>
+      <div className={cn('border-t border-white/10 p-3', collapsed && 'px-2')}>
+        {onToggle ? (
+          <button
+            type="button"
+            onClick={onToggle}
+            aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={collapsed ? 'Expand sidebar' : undefined}
+            className={cn(
+              'flex h-10 w-full items-center gap-3 rounded-[10px] px-3 text-[0.8125rem] font-medium text-white/65 hover:bg-white/[0.07] hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne',
+              collapsed && 'justify-center px-0',
+            )}
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="size-[18px]" aria-hidden />
+            ) : (
+              <PanelLeftClose className="size-[18px]" aria-hidden />
+            )}
+            {collapsed ? null : 'Collapse'}
+          </button>
+        ) : (
+          <p className="px-3 text-xs text-white/50">Signed in as {me.user.fullName}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NavLink({
+  item,
+  active,
+  collapsed,
+}: {
+  item: NavItem;
+  active: boolean;
+  collapsed: boolean;
+}) {
+  const Icon = item.icon;
+  return (
+    <Link
+      href={item.href}
+      aria-current={active ? 'page' : undefined}
+      title={collapsed ? item.label : undefined}
+      className={cn(
+        'relative flex h-10 items-center gap-3 rounded-[10px] px-3 text-[0.8125rem] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne',
+        active
+          ? 'bg-white/[0.1] text-white'
+          : 'text-white/70 hover:bg-white/[0.07] hover:text-white',
+        collapsed && 'justify-center px-0',
+      )}
+    >
+      {active ? (
+        <span
+          aria-hidden
+          className={cn(
+            'absolute top-2 bottom-2 w-[3px] rounded-full bg-champagne',
+            collapsed ? '-left-2' : '-left-3',
+          )}
+        />
+      ) : null}
+      <Icon className={cn('size-[18px] shrink-0', active && 'text-champagne')} aria-hidden />
+      <span className={cn(collapsed && 'sr-only')}>{item.label}</span>
+    </Link>
+  );
+}
+
+function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAdmin: boolean }) {
+  const router = useRouter();
+  const first = me.user.fullName.split(' ')[0];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label="Your account"
+        className="flex items-center gap-2 rounded-full border border-border-strong bg-card py-1 pr-3 pl-1 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <Avatar name={me.user.fullName} size="sm" />
+        <span className="hidden max-w-32 truncate sm:inline">{first}</span>
+        <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-64">
+        <DropdownMenuLabel className="flex items-center gap-3">
+          <Avatar name={me.user.fullName} />
+          <span className="min-w-0">
+            <span className="block truncate text-sm font-semibold">{me.user.fullName}</span>
+            <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
+            <span className="mt-1 inline-block rounded-full bg-muted px-2 text-[0.6875rem] font-semibold">
+              {role}
+            </span>
+          </span>
+        </DropdownMenuLabel>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={() => router.push('/settings/account')}>
+          <UserRound aria-hidden /> Your account
+        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => router.push('/settings/sessions')}>
+          <MonitorSmartphone aria-hidden /> Sessions
+        </DropdownMenuItem>
+        {isAdmin ? (
+          <DropdownMenuItem onSelect={() => router.push('/settings/members')}>
+            <UsersRound aria-hidden /> Members
+          </DropdownMenuItem>
+        ) : null}
+        <DropdownMenuSeparator />
+        <DropdownMenuItem destructive onSelect={() => void logout()}>
+          <LogOut aria-hidden /> Log out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

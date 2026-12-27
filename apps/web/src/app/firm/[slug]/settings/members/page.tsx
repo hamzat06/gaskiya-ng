@@ -17,7 +17,12 @@ import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
+import { Mail, Send } from 'lucide-react';
+import { Avatar } from '@/components/ui/avatar';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardHeader } from '@/components/ui/card';
+import { toast } from '@/components/ui/toaster';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -27,6 +32,40 @@ import { formatDateTime } from '@/lib/dates';
 import { applyApiError } from '@/lib/forms';
 
 const ROLES = Role.options;
+const PILL =
+  'mb-0 min-h-9 rounded-full border-b-0 px-4 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-card';
+const LIST = 'divide-y divide-border rounded-xl border border-border bg-card shadow-card';
+
+function SeatMeter({ used, limit }: { used: number; limit: number | null }) {
+  const pct = limit ? Math.min(100, Math.round((used / limit) * 100)) : 0;
+  return (
+    <Card className="flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-4 sm:px-6">
+      <div className="min-w-40 flex-1">
+        <p className="text-sm font-semibold">
+          {limit === null ? `${used} seats used` : `${used} of ${limit} seats used`}
+        </p>
+        <p className="text-[0.8125rem] text-muted-foreground">
+          Members and pending invites both use a seat.
+        </p>
+      </div>
+      {limit !== null ? (
+        <div
+          className="h-2 w-full overflow-hidden rounded-full bg-muted sm:w-48"
+          role="meter"
+          aria-label="Seats used"
+          aria-valuenow={used}
+          aria-valuemin={0}
+          aria-valuemax={limit}
+        >
+          <div
+            className={pct >= 100 ? 'h-full bg-destructive' : 'h-full bg-emerald-strong'}
+            style={{ width: `${pct}%` }}
+          />
+        </div>
+      ) : null}
+    </Card>
+  );
+}
 const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
 
 export default function MembersPage() {
@@ -59,28 +98,22 @@ export default function MembersPage() {
   const full = seats?.limit != null && seats.used >= seats.limit;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header>
-        <h1 className="font-display text-2xl font-semibold text-evergreen">Members</h1>
-        {seats ? (
-          <p className="text-sm text-muted-foreground">
-            {seats.limit === null
-              ? `${seats.used} seats used`
-              : `${seats.used} of ${seats.limit} seats used`}{' '}
-            (members and pending invites)
-          </p>
-        ) : null}
-      </header>
+    <div className="space-y-5">
+      {seats ? <SeatMeter used={seats.used} limit={seats.limit} /> : null}
 
       <Tabs value={tab} onValueChange={setTab}>
-        <TabsList aria-label="Members">
-          <TabsTrigger value="people">
+        <TabsList
+          aria-label="Members"
+          className="inline-flex gap-1 rounded-full border-0 bg-muted p-1"
+        >
+          <TabsTrigger value="people" className={PILL}>
             People <Count n={members.data?.members.length} />
           </TabsTrigger>
-          <TabsTrigger value="pending">
-            Pending<span className="hidden sm:inline"> invites</span> <Count n={invites.data?.invites.length} />
+          <TabsTrigger value="pending" className={PILL}>
+            Pending<span className="hidden sm:inline"> invites</span>{' '}
+            <Count n={invites.data?.invites.length} />
           </TabsTrigger>
-          <TabsTrigger value="invite">
+          <TabsTrigger value="invite" className={PILL}>
             Invite<span className="hidden sm:inline"> someone</span>
           </TabsTrigger>
         </TabsList>
@@ -89,7 +122,7 @@ export default function MembersPage() {
           {members.error ? (
             <Alert>{errorText(members.error, 'Could not load members.')}</Alert>
           ) : null}
-          <ul className="divide-y rounded-lg border bg-white">
+          <ul className={LIST}>
             {members.data?.members.map((m) => (
               <MemberRow key={m.membershipId} member={m} onDone={refresh} />
             ))}
@@ -113,7 +146,7 @@ export default function MembersPage() {
             </p>
           ) : null}
           {invites.data?.invites.length ? (
-            <ul className="divide-y rounded-lg border bg-white">
+            <ul className={LIST}>
               {invites.data.invites.map((i) => (
                 <InviteRow key={i.id} invite={i} onDone={refresh} />
               ))}
@@ -158,6 +191,7 @@ function InviteForm({
     try {
       const invite = await api<InviteInfo>('/invites', { body: values });
       setSent(`Invite sent to ${invite.email}. The link works for 7 days.`);
+      toast.success(`Invite sent to ${invite.email}`);
       reset({ email: '', role: values.role });
       await onDone();
     } catch (err) {
@@ -166,14 +200,13 @@ function InviteForm({
   });
 
   return (
-    <section aria-labelledby="invite-heading" className="rounded-lg border bg-white p-5">
-      <h2 id="invite-heading" className="font-semibold">
-        Invite someone
-      </h2>
-      <p className="mb-4 text-sm text-muted-foreground">
-        They get an email with a link to join. No password is sent.
-      </p>
-      <form onSubmit={onSubmit} noValidate className="space-y-4">
+    <Card>
+      <CardHeader
+        id="invite-heading"
+        title="Invite someone"
+        description="They get an email with a link to join. It works for 7 days. No password is sent."
+      />
+      <form onSubmit={onSubmit} noValidate className="space-y-4 px-5 py-5 sm:px-6">
         {formError ? <Alert>{formError}</Alert> : null}
         {sent ? (
           <Alert tone="success">
@@ -210,10 +243,11 @@ function InviteForm({
           </Field>
         </div>
         <Button type="submit" disabled={isSubmitting || full}>
+          <Send aria-hidden />
           {isSubmitting ? 'Sending…' : 'Send invite'}
         </Button>
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -222,33 +256,45 @@ function InviteRow({ invite, onDone }: { invite: InviteInfo; onDone: () => Promi
   const resend = useMutation({
     mutationFn: () => api<InviteInfo>(`/invites/${invite.id}/resend`, { method: 'POST' }),
     onSuccess: async () => {
-      setMessage({ tone: 'success', text: 'Sent again with a new link.' });
+      setMessage(null);
+      toast.success(`Sent again to ${invite.email} with a new link`);
       await onDone();
     },
     onError: (e) => setMessage({ tone: 'error', text: errorText(e, 'Could not resend.') }),
   });
   const cancel = useMutation({
     mutationFn: () => api(`/invites/${invite.id}`, { method: 'DELETE' }),
-    onSuccess: onDone,
+    onSuccess: async () => {
+      toast.success(`Invite to ${invite.email} cancelled`);
+      await onDone();
+    },
     onError: (e) => setMessage({ tone: 'error', text: errorText(e, 'Could not cancel.') }),
   });
   return (
-    <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0">
-        <p className="truncate font-medium">{invite.email}</p>
-        <p className="text-sm text-muted-foreground">
-          {ROLE_LABEL[invite.role]} · invited by {invite.invitedByName} ·{' '}
-          {invite.expired ? (
-            <span className="font-medium text-destructive">Expired</span>
-          ) : (
-            `expires ${formatDate(invite.expiresAt)}`
-          )}
-        </p>
-        {message ? (
-          <Alert tone={message.tone} className="mt-2">
-            {message.text}
-          </Alert>
-        ) : null}
+    <li className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex min-w-0 items-start gap-3">
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-muted text-muted-foreground">
+          <Mail className="size-4" aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+            <span className="truncate">{invite.email}</span>
+            {invite.expired ? (
+              <Badge tone="danger">Expired</Badge>
+            ) : (
+              <Badge tone="warning">Pending</Badge>
+            )}
+          </p>
+          <p className="text-[0.8125rem] text-muted-foreground">
+            {ROLE_LABEL[invite.role]} · invited by {invite.invitedByName}
+            {invite.expired ? '' : ` · expires ${formatDate(invite.expiresAt)}`}
+          </p>
+          {message ? (
+            <Alert tone={message.tone} className="mt-2">
+              {message.text}
+            </Alert>
+          ) : null}
+        </div>
       </div>
       <div className="flex shrink-0 gap-2">
         <Button
@@ -272,10 +318,17 @@ function InviteRow({ invite, onDone }: { invite: InviteInfo; onDone: () => Promi
   );
 }
 
-function statusWord(m: MemberInfo) {
-  if (m.accountClosed) return 'Account closed';
-  return m.status === 'ACTIVE' ? 'Active' : 'Former member';
+function StatusBadge({ m }: { m: MemberInfo }) {
+  if (m.accountClosed) return <Badge tone="neutral">Account closed</Badge>;
+  return m.status === 'ACTIVE' ? (
+    <Badge tone="success">Active</Badge>
+  ) : (
+    <Badge tone="outline">Former member</Badge>
+  );
 }
+
+const statusSince = (m: MemberInfo) =>
+  (m.accountClosed ? 'Account closed' : 'Former member') + ' since';
 
 function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Promise<unknown> }) {
   const [error, setError] = useState('');
@@ -283,8 +336,11 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
   const role = useMutation({
     mutationFn: (next: Role) =>
       api(`/members/${m.membershipId}/role`, { method: 'PATCH', body: { role: next } }),
-    onSuccess: async () => {
+    onSuccess: async (_d, next) => {
       setError('');
+      toast.success(
+        `${m.fullName} is now ${ROLE_LABEL[next] === 'Admin' ? 'an' : 'a'} ${ROLE_LABEL[next]}`,
+      );
       await onDone();
       // Stepping down yourself: the page needs Admin, so reload into the new role.
       if (m.isYou) window.location.reload();
@@ -295,6 +351,7 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
     mutationFn: () => api(`/members/${m.membershipId}/reactivate`, { method: 'POST' }),
     onSuccess: async () => {
       setError('');
+      toast.success(`${m.fullName} is back in the firm`);
       await onDone();
     },
     onError: (e) => setError(errorText(e, 'Could not reactivate.')),
@@ -302,28 +359,26 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
   const active = m.status === 'ACTIVE';
 
   return (
-    <li className="space-y-3 p-4">
+    <li className="space-y-3 px-5 py-4 sm:px-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <p className="font-medium">
-            {m.displayName}
-            {m.isYou ? (
-              <span className="ml-2 text-sm font-normal text-muted-foreground">(you)</span>
-            ) : null}
-          </p>
-          <p className="truncate text-sm text-muted-foreground">
-            {m.email ?? 'No email (account closed)'}
-          </p>
-          <p className="text-sm">
-            <span className="font-medium">{statusWord(m)}</span>
+        <div className="flex min-w-0 items-start gap-3">
+          <Avatar name={m.fullName} className={active ? undefined : 'opacity-60'} />
+          <div className="min-w-0">
+            <p className="flex flex-wrap items-center gap-2 text-sm font-medium">
+              {m.fullName}
+              {m.isYou ? <span className="font-normal text-muted-foreground">(you)</span> : null}
+              <StatusBadge m={m} />
+            </p>
+            <p className="truncate text-[0.8125rem] text-muted-foreground">
+              {m.email ?? 'No email (account closed)'}
+            </p>
             {!active && m.deactivatedAt ? (
-              <span className="text-muted-foreground">
-                {' '}
-                · since {formatDateTime(m.deactivatedAt)}
+              <p className="text-xs text-muted-foreground">
+                {statusSince(m)} {formatDateTime(m.deactivatedAt)}
                 {m.deactivatedByName ? `, by ${m.deactivatedByName}` : ''}
-              </span>
+              </p>
             ) : null}
-          </p>
+          </div>
         </div>
         <div className="flex shrink-0 flex-wrap items-center gap-2">
           {active ? (
@@ -402,6 +457,7 @@ function RemovePanel({
     mutationFn: (reassignments: { caseId: string; toMembershipId: string }[]) =>
       api(`/members/${member.membershipId}/remove`, { body: { reassignments } }),
     onSuccess: async () => {
+      toast.success(`${member.fullName} removed. Their cases were handed over.`);
       onClose();
       await onDone();
     },
@@ -425,7 +481,7 @@ function RemovePanel({
     );
 
   return (
-    <div className="space-y-4 rounded-md border border-dashed bg-ivory p-4">
+    <div className="space-y-4 rounded-xl border border-dashed border-border-strong bg-background p-4">
       <p className="text-sm">
         Removing {member.fullName} ends their access to this firm only. Their name stays on their
         work as &ldquo;{member.fullName} (former member)&rdquo;. You can reactivate them later.
@@ -460,7 +516,7 @@ function RemovePanel({
           )}
           <ul className="space-y-3">
             {cases.map((c) => (
-              <li key={c.id} className="rounded-md border bg-white p-3">
+              <li key={c.id} className="rounded-lg border border-border bg-card p-3">
                 <p className="font-medium">{c.title}</p>
                 <p className="text-sm text-muted-foreground">
                   {c.suitNumber ?? 'No suit number'}

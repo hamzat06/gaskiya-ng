@@ -1,0 +1,30 @@
+'use client';
+import { usePathname } from 'next/navigation';
+import type { ReactNode } from 'react';
+import { useFirm } from '@/components/firm/firm-context';
+import { PageHeader } from '@/components/ui/page-header';
+import { RouteTabs } from '@/components/ui/route-tabs';
+
+/** One Settings area with a tab per page. Firm profile and Notifications join on 2 Jan. */
+export default function SettingsLayout({ children }: { children: ReactNode }) {
+  const { firm } = useFirm();
+  const active = usePathname().split('/settings/')[1]?.split('/')[0] ?? 'account';
+  const tabs = [
+    { key: 'account', href: '/settings/account', label: 'Your account' },
+    { key: 'sessions', href: '/settings/sessions', label: 'Sessions' },
+    ...(firm.membership.role === 'ADMIN'
+      ? [{ key: 'members', href: '/settings/members', label: 'Members' }]
+      : []),
+  ];
+  return (
+    <div className="mx-auto max-w-4xl">
+      <PageHeader
+        title="Settings"
+        description={`Your account, and ${firm.name} if you're an Admin.`}
+        className="mb-4 lg:mb-5"
+      />
+      <RouteTabs tabs={tabs} active={active} label="Settings" />
+      <div className="pt-6">{children}</div>
+    </div>
+  );
+}
