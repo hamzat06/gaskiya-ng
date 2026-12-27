@@ -7,8 +7,11 @@ const inter = Inter({ subsets: ['latin'], variable: '--font-inter' });
 const outfit = Outfit({ subsets: ['latin'], variable: '--font-outfit' });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(process.env.NEXT_PUBLIC_WEB_URL ?? 'https://gaskiya.ng'),
   title: { default: 'Gaskiya', template: '%s · Gaskiya' },
   description: 'Practice management for Nigerian law firms',
+  openGraph: { siteName: 'Gaskiya', locale: 'en_NG', type: 'website' },
+  twitter: { card: 'summary_large_image' },
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
