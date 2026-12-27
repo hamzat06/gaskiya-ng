@@ -26,7 +26,7 @@ export class JsonOnlyMiddleware implements NestMiddleware {
       req.method === 'POST' &&
       type.startsWith('multipart/form-data') &&
       req.header(UPLOAD_HEADER) === '1' &&
-      UPLOAD_PATHS.some((p) => p.test(req.originalUrl.split("?")[0] ?? ""))
+      UPLOAD_PATHS.some((p) => p.test(req.originalUrl.split('?')[0] ?? ''))
     )
       return next();
     res.status(415).json({

@@ -15,7 +15,9 @@ export class SearchController {
   constructor(private readonly search: SearchService) {}
 
   @Get('search')
-  find(@Query(new ZodPipe(SearchQuery)) query: z.output<typeof SearchQuery>): Promise<SearchResponse> {
+  find(
+    @Query(new ZodPipe(SearchQuery)) query: z.output<typeof SearchQuery>,
+  ): Promise<SearchResponse> {
     return this.search.search(query.q);
   }
 

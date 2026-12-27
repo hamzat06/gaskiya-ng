@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import { ClientBody, type ClientDetail, ClientsQuery, type ClientsResponse } from '@gaskiya/shared';
 import type { z } from 'zod';
 import { Roles } from '../common/auth/decorators.js';
@@ -13,7 +24,9 @@ export class ClientsController {
   constructor(private readonly clients: ClientsService) {}
 
   @Get()
-  list(@Query(new ZodPipe(ClientsQuery)) query: z.output<typeof ClientsQuery>): Promise<ClientsResponse> {
+  list(
+    @Query(new ZodPipe(ClientsQuery)) query: z.output<typeof ClientsQuery>,
+  ): Promise<ClientsResponse> {
     return this.clients.list(query);
   }
 

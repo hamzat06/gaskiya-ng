@@ -55,7 +55,8 @@ export class CourtsService {
       return toInfo(row, firmId);
     } catch (e) {
       // Someone in the firm added the same name at the same moment.
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') return toInfo((await find())!, firmId);
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002')
+        return toInfo((await find())!, firmId);
       throw e;
     }
   }
@@ -70,6 +71,9 @@ export function visibleJudges(firmId: string): Prisma.JudgeWhereInput {
   return { OR: [{ addedByFirmId: null }, { addedByFirmId: firmId }] };
 }
 
-function toInfo(j: { id: string; name: string; addedByFirmId: string | null }, firmId: string): JudgeInfo {
+function toInfo(
+  j: { id: string; name: string; addedByFirmId: string | null },
+  firmId: string,
+): JudgeInfo {
   return { id: j.id, name: j.name, addedByYourFirm: j.addedByFirmId === firmId };
 }

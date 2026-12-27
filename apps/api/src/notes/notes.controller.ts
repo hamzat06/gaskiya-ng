@@ -25,7 +25,10 @@ export class NotesController {
   }
 
   @Put('notes/:id')
-  update(@Param('id', uuid) id: string, @Body(new ZodPipe(NoteBody)) body: z.output<typeof NoteBody>): Promise<CaseNote> {
+  update(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(NoteBody)) body: z.output<typeof NoteBody>,
+  ): Promise<CaseNote> {
     return this.notes.update(id, body);
   }
 }

@@ -65,7 +65,8 @@ export class StorageService {
 
   private bunnyUrl(key: string): string {
     const region = env().BUNNY_STORAGE_REGION;
-    const host = region && region !== 'de' ? `${region}.storage.bunnycdn.com` : 'storage.bunnycdn.com';
+    const host =
+      region && region !== 'de' ? `${region}.storage.bunnycdn.com` : 'storage.bunnycdn.com';
     const path = key.split('/').map(encodeURIComponent).join('/');
     return `https://${host}/${encodeURIComponent(env().BUNNY_STORAGE_ZONE!)}/${path}`;
   }
@@ -76,6 +77,8 @@ export class StorageService {
  * (checked at boot); locally it falls back to a key derived from the access-token secret.
  */
 export function signingKey(): string {
-  return env().BUNNY_SIGNING_KEY ?? createHmac('sha256', env().JWT_ACCESS_SECRET).update('gaskiya:file-links').digest('hex');
+  return (
+    env().BUNNY_SIGNING_KEY ??
+    createHmac('sha256', env().JWT_ACCESS_SECRET).update('gaskiya:file-links').digest('hex')
+  );
 }
-

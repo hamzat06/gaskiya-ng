@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   type CaseHearingsResponse,
   type Hearing,
@@ -20,7 +31,9 @@ export class HearingsController {
   constructor(private readonly hearings: HearingsService) {}
 
   @Get('hearings')
-  list(@Query(new ZodPipe(HearingsQuery)) query: z.output<typeof HearingsQuery>): Promise<HearingsResponse> {
+  list(
+    @Query(new ZodPipe(HearingsQuery)) query: z.output<typeof HearingsQuery>,
+  ): Promise<HearingsResponse> {
     return this.hearings.list(query);
   }
 

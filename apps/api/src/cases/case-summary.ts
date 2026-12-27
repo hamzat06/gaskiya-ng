@@ -9,7 +9,9 @@ export const personSelect = {
   user: { select: { fullName: true, status: true } },
 } satisfies Prisma.MembershipSelect;
 
-export function personRef(m: Prisma.MembershipGetPayload<{ select: typeof personSelect }>): PersonRef {
+export function personRef(
+  m: Prisma.MembershipGetPayload<{ select: typeof personSelect }>,
+): PersonRef {
   return {
     membershipId: m.id,
     name: personLabel(m.user.fullName, {

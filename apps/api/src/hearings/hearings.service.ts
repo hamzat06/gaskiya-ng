@@ -50,7 +50,10 @@ export class HearingsService {
     const now = new Date();
     const today = lagosDateKey(now);
     const caseWhere: Prisma.CaseWhereInput = {
-      AND: [visibleCases(me), query.mine ? { assignments: { some: { membershipId: me.membershipId } } } : {}],
+      AND: [
+        visibleCases(me),
+        query.mine ? { assignments: { some: { membershipId: me.membershipId } } } : {},
+      ],
     };
     const byView: Record<ListQuery['view'], Prisma.HearingWhereInput> = {
       upcoming: {
@@ -64,7 +67,10 @@ export class HearingsService {
     };
     const rows = await this.prisma.db.hearing.findMany({
       where: { case: caseWhere, ...byView[query.view] },
-      orderBy: query.view === 'upcoming' ? [{ startsAt: 'asc' }, { id: 'asc' }] : [{ startsAt: 'desc' }, { id: 'asc' }],
+      orderBy:
+        query.view === 'upcoming'
+          ? [{ startsAt: 'asc' }, { id: 'asc' }]
+          : [{ startsAt: 'desc' }, { id: 'asc' }],
       skip: (query.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE + 1,
       select: {
@@ -76,7 +82,10 @@ export class HearingsService {
             suitNumber: true,
             status: true,
             court: { select: { name: true } },
-            assignments: { orderBy: { createdAt: 'asc' }, select: { membership: { select: personSelect } } },
+            assignments: {
+              orderBy: { createdAt: 'asc' },
+              select: { membership: { select: personSelect } },
+            },
           },
         },
       },
@@ -119,7 +128,13 @@ export class HearingsService {
       await this.findCase(tx, me, caseId);
       await touchCase(tx, caseId);
       return tx.hearing.create({
-        data: { ...schedule(body), firmId: me.firmId, caseId, createdById: me.userId, createdByName: me.userName },
+        data: {
+          ...schedule(body),
+          firmId: me.firmId,
+          caseId,
+          createdById: me.userId,
+          createdByName: me.userName,
+        },
         select: hearingSelect,
       });
     });
@@ -133,7 +148,10 @@ export class HearingsService {
       const h = await this.findHearing(tx, me, id);
       if (h.outcomeRecordedAt)
         throw Errors.conflict('This hearing already has an outcome. Correct the outcome instead.');
-      const { count } = await tx.hearing.updateMany({ where: { id, outcomeRecordedAt: null }, data: schedule(body) });
+      const { count } = await tx.hearing.updateMany({
+        where: { id, outcomeRecordedAt: null },
+        data: schedule(body),
+      });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
       return tx.hearing.findUniqueOrThrow({ where: { id }, select: hearingSelect });
     });
@@ -145,7 +163,8 @@ export class HearingsService {
     const me = currentMember();
     await this.prisma.db.$transaction(async (tx) => {
       const h = await this.findHearing(tx, me, id);
-      if (h.outcomeRecordedAt) throw Errors.conflict('A hearing with an outcome can’t be cancelled.');
+      if (h.outcomeRecordedAt)
+        throw Errors.conflict('A hearing with an outcome can’t be cancelled.');
       const { count } = await tx.hearing.deleteMany({ where: { id, outcomeRecordedAt: null } });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
     });
@@ -175,7 +194,8 @@ export class HearingsService {
 
       await touchCase(tx, h.caseId);
       let nextId: string | null = null;
-      if (body.adjourned && body.next) nextId = await this.createNext(tx, me, h.caseId, id, body.next);
+      if (body.adjourned && body.next)
+        nextId = await this.createNext(tx, me, h.caseId, id, body.next);
 
       await tx.caseNote.create({
         data: {
@@ -204,9 +224,15 @@ export class HearingsService {
       const h = await this.findHearing(tx, me, id);
       if (!h.outcomeRecordedAt) throw Errors.conflict('This hearing has no outcome yet.');
       if (h.recordedById !== me.userId)
-        throw new AppError('FORBIDDEN', 403, 'Only the person who recorded this outcome can correct it.');
+        throw new AppError(
+          'FORBIDDEN',
+          403,
+          'Only the person who recorded this outcome can correct it.',
+        );
       if (now.getTime() - h.outcomeRecordedAt.getTime() >= EDIT_WINDOW_HOURS * 3600_000)
-        throw Errors.conflict('Outcomes can only be corrected for 24 hours after they are recorded.');
+        throw Errors.conflict(
+          'Outcomes can only be corrected for 24 hours after they are recorded.',
+        );
       if (h.nextHearing?.outcomeRecordedAt)
         throw Errors.conflict('The next hearing already has an outcome, so this one can’t change.');
       checkNextDate(h, body);
@@ -246,13 +272,22 @@ export class HearingsService {
 
   // ───────────── helpers ─────────────
 
-  private async outcomeResponse(me: CurrentMember, id: string, nextId: string | null): Promise<OutcomeResponse> {
+  private async outcomeResponse(
+    me: CurrentMember,
+    id: string,
+    nextId: string | null,
+  ): Promise<OutcomeResponse> {
     const [hearing, next] = await Promise.all([
       this.prisma.db.hearing.findUniqueOrThrow({ where: { id }, select: hearingSelect }),
-      nextId ? this.prisma.db.hearing.findUnique({ where: { id: nextId }, select: hearingSelect }) : null,
+      nextId
+        ? this.prisma.db.hearing.findUnique({ where: { id: nextId }, select: hearingSelect })
+        : null,
     ]);
     const now = new Date();
-    return { hearing: toHearing(hearing, me, now), nextHearing: next ? toHearing(next, me, now) : null };
+    return {
+      hearing: toHearing(hearing, me, now),
+      nextHearing: next ? toHearing(next, me, now) : null,
+    };
   }
 
   private async createNext(
@@ -263,7 +298,13 @@ export class HearingsService {
     next: NonNullable<OutcomeInput['next']>,
   ): Promise<string> {
     const row = await tx.hearing.create({
-      data: { ...schedule(next), firmId: me.firmId, caseId, createdById: me.userId, createdByName: me.userName },
+      data: {
+        ...schedule(next),
+        firmId: me.firmId,
+        caseId,
+        createdById: me.userId,
+        createdByName: me.userName,
+      },
       select: { id: true },
     });
     await tx.hearing.update({ where: { id: previousId }, data: { nextHearingId: row.id } });
@@ -271,13 +312,19 @@ export class HearingsService {
   }
 
   private async findCase(tx: ScopedTx, me: CurrentMember, caseId: string) {
-    const c = await tx.case.findFirst({ where: { id: caseId, ...visibleCases(me) }, select: { id: true } });
+    const c = await tx.case.findFirst({
+      where: { id: caseId, ...visibleCases(me) },
+      select: { id: true },
+    });
     if (!c) throw Errors.notFound();
   }
 
   /** A hearing on a case the member can see; 404 otherwise, as if it did not exist. */
   private async findHearing(tx: ScopedTx, me: CurrentMember, id: string): Promise<HearingRow> {
-    const h = await tx.hearing.findFirst({ where: { id, case: visibleCases(me) }, select: hearingSelect });
+    const h = await tx.hearing.findFirst({
+      where: { id, case: visibleCases(me) },
+      select: hearingSelect,
+    });
     if (!h) throw Errors.notFound();
     return h;
   }
@@ -285,7 +332,11 @@ export class HearingsService {
 
 /** "Recently updated cases" on the dashboard follow hearing activity too. */
 async function touchCase(tx: ScopedTx, caseId: string) {
-  await tx.case.update({ where: { id: caseId }, data: { updatedAt: new Date() }, select: { id: true } });
+  await tx.case.update({
+    where: { id: caseId },
+    data: { updatedAt: new Date() },
+    select: { id: true },
+  });
 }
 
 function schedule(body: HearingInput) {
@@ -314,15 +365,21 @@ function checkNextDate(h: HearingRow, body: OutcomeInput) {
 }
 
 function purposeText(p: { purpose: HearingRow['purpose']; purposeDetail: string | null }) {
-  return p.purpose === 'OTHER' && p.purposeDetail ? p.purposeDetail : HEARING_PURPOSE_LABEL[p.purpose];
+  return p.purpose === 'OTHER' && p.purposeDetail
+    ? p.purposeDetail
+    : HEARING_PURPOSE_LABEL[p.purpose];
 }
 
 /** The automatic case note for an outcome. Plain sentences, readable in any list. */
 function outcomeNote(h: HearingRow, body: OutcomeInput): string {
-  const lines = [`Outcome of the ${purposeText(h).toLowerCase()} on ${formatDateKey(dateKey(h.date))}: ${body.outcome}`];
+  const lines = [
+    `Outcome of the ${purposeText(h).toLowerCase()} on ${formatDateKey(dateKey(h.date))}: ${body.outcome}`,
+  ];
   if (body.adjourned && body.next) {
     const when = `${formatDateKey(body.next.date)}${body.next.time ? `, ${formatTime(body.next.time)}` : ''}`;
-    lines.push(`Adjourned to ${when} for ${purposeText(body.next).toLowerCase()}. Reason: ${body.adjournmentReason}`);
+    lines.push(
+      `Adjourned to ${when} for ${purposeText(body.next).toLowerCase()}. Reason: ${body.adjournmentReason}`,
+    );
   }
   return lines.join('\n');
 }

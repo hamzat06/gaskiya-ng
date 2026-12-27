@@ -57,7 +57,13 @@ export class TrashService {
       }),
     ]);
     const names = await this.names([...clients, ...cases, ...documents].map((r) => r.deletedById));
-    const item = (id: string, name: string, detail: string | null, deletedAt: Date, by: string | null): TrashItem => ({
+    const item = (
+      id: string,
+      name: string,
+      detail: string | null,
+      deletedAt: Date,
+      by: string | null,
+    ): TrashItem => ({
       id,
       name,
       detail,
@@ -66,10 +72,18 @@ export class TrashService {
       purgeOn: purgeOn(deletedAt),
     });
     return {
-      clients: clients.map((c) => item(c.id, c.name, CLIENT_TYPE_LABEL[c.type], c.deletedAt!, c.deletedById)),
+      clients: clients.map((c) =>
+        item(c.id, c.name, CLIENT_TYPE_LABEL[c.type], c.deletedAt!, c.deletedById),
+      ),
       cases: cases.map((c) => item(c.id, c.title, c.suitNumber, c.deletedAt!, c.deletedById)),
       documents: documents.map((d) =>
-        item(d.id, d.fileName, `${DOCUMENT_TYPE_LABEL[d.docType]} · ${d.case.title}`, d.deletedAt!, d.deletedById),
+        item(
+          d.id,
+          d.fileName,
+          `${DOCUMENT_TYPE_LABEL[d.docType]} · ${d.case.title}`,
+          d.deletedAt!,
+          d.deletedById,
+        ),
       ),
     };
   }
@@ -87,7 +101,10 @@ export class TrashService {
     const me = currentMember();
     await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, me.firmId);
-      const c = await tx.case.findFirst({ where: { id, deletedAt: { not: null } }, select: { clientId: true } });
+      const c = await tx.case.findFirst({
+        where: { id, deletedAt: { not: null } },
+        select: { clientId: true },
+      });
       if (!c) throw Errors.notFound();
       await tx.client.updateMany({
         where: { id: c.clientId, deletedAt: { not: null } },
@@ -104,7 +121,10 @@ export class TrashService {
     });
     if (!doc) throw Errors.notFound();
     if (doc.case.deletedAt) throw Errors.conflict('Its case is in trash. Restore the case first.');
-    await this.prisma.db.document.update({ where: { id }, data: { deletedAt: null, deletedById: null } });
+    await this.prisma.db.document.update({
+      where: { id },
+      data: { deletedAt: null, deletedById: null },
+    });
   }
 
   /**
@@ -124,8 +144,16 @@ export class TrashService {
           distinct: ['firmId'],
           select: { firmId: true },
         })),
-        ...(await this.prisma.unscoped.case.findMany({ where: expired, distinct: ['firmId'], select: { firmId: true } })),
-        ...(await this.prisma.unscoped.client.findMany({ where: expired, distinct: ['firmId'], select: { firmId: true } })),
+        ...(await this.prisma.unscoped.case.findMany({
+          where: expired,
+          distinct: ['firmId'],
+          select: { firmId: true },
+        })),
+        ...(await this.prisma.unscoped.client.findMany({
+          where: expired,
+          distinct: ['firmId'],
+          select: { firmId: true },
+        })),
       ].map((r) => r.firmId),
     );
     let cases = 0;
@@ -134,16 +162,25 @@ export class TrashService {
     for (const firmId of firmIds) {
       await runAsFirm({ id: firmId }, async () => {
         // Files first: if storage fails, the rows stay and the retry tries again.
-        const docs = await this.prisma.db.document.findMany({ where: expiredDocs, select: { id: true, storageKey: true } });
+        const docs = await this.prisma.db.document.findMany({
+          where: expiredDocs,
+          select: { id: true, storageKey: true },
+        });
         for (const d of docs) await this.storage.delete(d.storageKey);
-        documents += (await this.prisma.db.document.deleteMany({ where: { id: { in: docs.map((d) => d.id) } } })).count;
+        documents += (
+          await this.prisma.db.document.deleteMany({ where: { id: { in: docs.map((d) => d.id) } } })
+        ).count;
         cases += (await this.prisma.db.case.deleteMany({ where: expired })).count;
         // A client keeps waiting while any case (restored or still in trash) points at it.
-        clients += (await this.prisma.db.client.deleteMany({ where: { ...expired, cases: { none: {} } } })).count;
+        clients += (
+          await this.prisma.db.client.deleteMany({ where: { ...expired, cases: { none: {} } } })
+        ).count;
       });
     }
     if (cases || clients || documents)
-      this.logger.log(`trash purge: ${documents} documents, ${cases} cases, ${clients} clients deleted`);
+      this.logger.log(
+        `trash purge: ${documents} documents, ${cases} cases, ${clients} clients deleted`,
+      );
     return { cases, clients, documents };
   }
 

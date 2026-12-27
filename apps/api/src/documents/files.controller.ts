@@ -41,10 +41,16 @@ export class FilesController {
     }
     const body = await this.storage.get(doc.storageKey);
     // Opened files can't run scripts or reach anything, even if a file were crafted to try.
-    res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+    );
     res.setHeader('Content-Type', doc.mimeType);
     res.setHeader('Content-Length', String(body.length));
-    res.setHeader('Content-Disposition', disposition(link.x === 'inline' ? 'inline' : 'attachment', doc.fileName));
+    res.setHeader(
+      'Content-Disposition',
+      disposition(link.x === 'inline' ? 'inline' : 'attachment', doc.fileName),
+    );
     res.status(200).end(body);
   }
 }

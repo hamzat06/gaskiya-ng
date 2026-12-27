@@ -80,10 +80,16 @@ export class DocumentsService {
     return { documents: rows.map((d) => toDocument(d, me)) };
   }
 
-  async upload(caseId: string, docType: DocumentType, file: UploadedFile | undefined): Promise<CaseDocument> {
+  async upload(
+    caseId: string,
+    docType: DocumentType,
+    file: UploadedFile | undefined,
+  ): Promise<CaseDocument> {
     const me = currentMember();
     if (!file || !file.size)
-      throw new AppError('VALIDATION', 400, 'Choose a file to upload.', { file: ['Choose a file to upload.'] });
+      throw new AppError('VALIDATION', 400, 'Choose a file to upload.', {
+        file: ['Choose a file to upload.'],
+      });
     if (file.size > MAX_UPLOAD_BYTES) throw fileTooBig();
     await this.findCase(this.prisma.db, me, caseId);
     const checked = await checkFile(file.buffer, file.originalname);
@@ -133,7 +139,11 @@ export class DocumentsService {
     }
 
     await this.queue
-      .add('extract-text', { firmId: me.firmId, documentId: row.id }, { jobId: `extract-${row.id}` })
+      .add(
+        'extract-text',
+        { firmId: me.firmId, documentId: row.id },
+        { jobId: `extract-${row.id}` },
+      )
       .catch((e: Error) => this.logger.error(`could not queue text extraction: ${e.message}`));
     return toDocument(row, me);
   }
@@ -182,13 +192,24 @@ export class DocumentsService {
       limitBytes: storageLimit(me.firm.plan, me.firm.subscriptionStatus),
       documents: all._count,
       byType: byType
-        .map((t) => ({ docType: t.docType, bytes: Number(t._sum.sizeBytes ?? 0n), count: t._count }))
-        .sort((a, b) => b.bytes - a.bytes || DOCUMENT_TYPE_LABEL[a.docType].localeCompare(DOCUMENT_TYPE_LABEL[b.docType])),
+        .map((t) => ({
+          docType: t.docType,
+          bytes: Number(t._sum.sizeBytes ?? 0n),
+          count: t._count,
+        }))
+        .sort(
+          (a, b) =>
+            b.bytes - a.bytes ||
+            DOCUMENT_TYPE_LABEL[a.docType].localeCompare(DOCUMENT_TYPE_LABEL[b.docType]),
+        ),
     };
   }
 
   private async findCase(tx: ScopedTx, me: CurrentMember, caseId: string) {
-    const c = await tx.case.findFirst({ where: { id: caseId, ...visibleCases(me) }, select: { id: true } });
+    const c = await tx.case.findFirst({
+      where: { id: caseId, ...visibleCases(me) },
+      select: { id: true },
+    });
     if (!c) throw Errors.notFound();
   }
 }
@@ -221,6 +242,7 @@ export function cleanFileName(name: string, ext: string): string {
     .replace(/\p{Cc}/gu, '')
     .trim();
   const stem = (base.replace(/\.[^.]*$/, '') || 'document').slice(0, 150);
-  const want = ext === 'jpg' && /\.jpe?g$/i.test(base) ? base.slice(base.lastIndexOf('.') + 1) : ext;
+  const want =
+    ext === 'jpg' && /\.jpe?g$/i.test(base) ? base.slice(base.lastIndexOf('.') + 1) : ext;
   return `${stem}.${want}`;
 }

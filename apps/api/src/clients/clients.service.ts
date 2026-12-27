@@ -59,7 +59,9 @@ export class ClientsService {
       },
     });
     return {
-      clients: rows.slice(0, PAGE_SIZE).map(({ _count, ...c }) => ({ ...c, caseCount: _count.cases })),
+      clients: rows
+        .slice(0, PAGE_SIZE)
+        .map(({ _count, ...c }) => ({ ...c, caseCount: _count.cases })),
       page: query.page,
       hasMore: rows.length > PAGE_SIZE,
     };
@@ -117,14 +119,20 @@ export class ClientsService {
     await this.prisma.db.$transaction(async (tx) => {
       // Same lock as case writes, so a case can't be added to this client while it is trashed.
       await lockFirm(tx, me.firmId);
-      const client = await tx.client.findFirst({ where: { id, deletedAt: null }, select: { id: true } });
+      const client = await tx.client.findFirst({
+        where: { id, deletedAt: null },
+        select: { id: true },
+      });
       if (!client) throw Errors.notFound();
       const open = await tx.case.count({ where: { clientId: id, deletedAt: null } });
       if (open)
         throw Errors.conflict(
           `This client has ${open} ${open === 1 ? 'case' : 'cases'}. Move ${open === 1 ? 'it' : 'them'} to trash, or to another client, first.`,
         );
-      await tx.client.update({ where: { id }, data: { deletedAt: new Date(), deletedById: me.userId } });
+      await tx.client.update({
+        where: { id },
+        data: { deletedAt: new Date(), deletedById: me.userId },
+      });
     });
   }
 }

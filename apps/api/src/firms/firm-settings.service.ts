@@ -116,7 +116,9 @@ export class FirmSettingsService {
   async onboarding(): Promise<OnboardingResponse> {
     const me = currentMember();
     const [firm, clients, cases, hearings, invites, members, mine] = await Promise.all([
-      this.prisma.db.firm.findFirstOrThrow({ select: { onboardingCompleted: true, signupType: true } }),
+      this.prisma.db.firm.findFirstOrThrow({
+        select: { onboardingCompleted: true, signupType: true },
+      }),
       this.prisma.db.client.count({ take: 1 }),
       this.prisma.db.case.count({ take: 1 }),
       this.prisma.db.hearing.count({ take: 1 }),

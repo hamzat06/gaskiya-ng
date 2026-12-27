@@ -17,5 +17,7 @@ export function visibleCases(me: CurrentMember): Prisma.CaseWhereInput {
 /** Start of today in Lagos (UTC+1, no daylight saving), as a UTC instant. */
 export function startOfLagosToday(now = new Date()): Date {
   const lagos = new Date(now.getTime() + 3600_000);
-  return new Date(Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), lagos.getUTCDate()) - 3600_000);
+  return new Date(
+    Date.UTC(lagos.getUTCFullYear(), lagos.getUTCMonth(), lagos.getUTCDate()) - 3600_000,
+  );
 }

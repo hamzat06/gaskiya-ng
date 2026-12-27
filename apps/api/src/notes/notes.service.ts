@@ -1,5 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import { type CaseNote, type CaseNotesResponse, EDIT_WINDOW_HOURS, NoteBody } from '@gaskiya/shared';
+import {
+  type CaseNote,
+  type CaseNotesResponse,
+  EDIT_WINDOW_HOURS,
+  NoteBody,
+} from '@gaskiya/shared';
 import type { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { visibleCases } from '../cases/case-access.js';
@@ -51,11 +56,21 @@ export class NotesService {
     await this.findCase(me, caseId);
     const [row] = await this.prisma.db.$transaction([
       this.prisma.db.caseNote.create({
-        data: { firmId: me.firmId, caseId, authorId: me.userId, authorName: me.userName, body: body.body },
+        data: {
+          firmId: me.firmId,
+          caseId,
+          authorId: me.userId,
+          authorName: me.userName,
+          body: body.body,
+        },
         select: noteSelect,
       }),
       // "Recently updated cases" on the dashboard.
-      this.prisma.db.case.update({ where: { id: caseId }, data: { updatedAt: new Date() }, select: { id: true } }),
+      this.prisma.db.case.update({
+        where: { id: caseId },
+        data: { updatedAt: new Date() },
+        select: { id: true },
+      }),
     ]);
     return toNote(row, me, Date.now());
   }
@@ -81,7 +96,10 @@ export class NotesService {
   }
 
   private async findCase(me: CurrentMember, caseId: string) {
-    const c = await this.prisma.db.case.findFirst({ where: { id: caseId, ...visibleCases(me) }, select: { id: true } });
+    const c = await this.prisma.db.case.findFirst({
+      where: { id: caseId, ...visibleCases(me) },
+      select: { id: true },
+    });
     if (!c) throw Errors.notFound();
   }
 }

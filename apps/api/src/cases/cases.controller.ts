@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Post,
+  Put,
+  Query,
+} from '@nestjs/common';
 import {
   AddJudgeBody,
   type CaseDetail,
@@ -32,7 +43,9 @@ export class CasesController {
   }
 
   @Post()
-  create(@Body(new ZodPipe(CreateCaseBody)) body: z.output<typeof CreateCaseBody>): Promise<CaseDetail> {
+  create(
+    @Body(new ZodPipe(CreateCaseBody)) body: z.output<typeof CreateCaseBody>,
+  ): Promise<CaseDetail> {
     return this.cases.create(body);
   }
 

@@ -209,7 +209,10 @@ export class SearchService {
                   suitNumber: true,
                   status: true,
                   deletedAt: true,
-                  assignments: { where: { membershipId: me.membershipId }, select: { membershipId: true } },
+                  assignments: {
+                    where: { membershipId: me.membershipId },
+                    select: { membershipId: true },
+                  },
                 },
               },
             },

@@ -13,7 +13,8 @@ export interface FileLink {
   x: 'inline' | 'attachment';
 }
 
-const sign = (payload: string) => createHmac('sha256', signingKey()).update(payload).digest('base64url');
+const sign = (payload: string) =>
+  createHmac('sha256', signingKey()).update(payload).digest('base64url');
 
 /** A token for GET /files/:token. Anyone holding it can download until it expires (5 minutes). */
 export function createFileToken(
@@ -21,7 +22,9 @@ export function createFileToken(
   now = Date.now(),
 ): { token: string; expiresAt: Date } {
   const expiresAt = new Date(now + DOWNLOAD_LINK_MINUTES * 60_000);
-  const payload = Buffer.from(JSON.stringify({ ...link, e: Math.floor(expiresAt.getTime() / 1000) })).toString('base64url');
+  const payload = Buffer.from(
+    JSON.stringify({ ...link, e: Math.floor(expiresAt.getTime() / 1000) }),
+  ).toString('base64url');
   return { token: `${payload}.${sign(payload)}`, expiresAt };
 }
 
@@ -34,7 +37,8 @@ export function readFileToken(token: string, now = Date.now()): FileLink | null 
   if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
   try {
     const link = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as FileLink;
-    if (typeof link.d !== 'string' || typeof link.f !== 'string' || typeof link.e !== 'number') return null;
+    if (typeof link.d !== 'string' || typeof link.f !== 'string' || typeof link.e !== 'number')
+      return null;
     if (link.e * 1000 <= now) return null;
     return link;
   } catch {

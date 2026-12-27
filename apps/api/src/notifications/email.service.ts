@@ -160,7 +160,10 @@ export class EmailService {
         data: { status: 'QUEUED', error: null },
       });
       if (!retry.count) return null;
-      const row = await this.prisma.unscoped.notificationLog.findUnique({ where: { dedupeKey }, select: { id: true } });
+      const row = await this.prisma.unscoped.notificationLog.findUnique({
+        where: { dedupeKey },
+        select: { id: true },
+      });
       return row?.id ?? null;
     }
   }

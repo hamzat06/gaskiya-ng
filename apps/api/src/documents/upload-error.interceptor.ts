@@ -1,4 +1,9 @@
-import { type CallHandler, type ExecutionContext, Injectable, type NestInterceptor } from '@nestjs/common';
+import {
+  type CallHandler,
+  type ExecutionContext,
+  Injectable,
+  type NestInterceptor,
+} from '@nestjs/common';
 import { catchError, type Observable, throwError } from 'rxjs';
 import { AppError } from '../common/http/app-error.js';
 import { fileTooBig } from './documents.service.js';
@@ -18,7 +23,10 @@ export class UploadErrorInterceptor implements NestInterceptor {
         if (status === 413 || /too large/i.test(message)) return throwError(() => this.tooBig());
         if (status === 400 && /unexpected field|too many/i.test(message))
           return throwError(
-            () => new AppError('VALIDATION', 400, 'Upload one file at a time.', { file: ['Upload one file at a time.'] }),
+            () =>
+              new AppError('VALIDATION', 400, 'Upload one file at a time.', {
+                file: ['Upload one file at a time.'],
+              }),
           );
         return throwError(() => e);
       }),
