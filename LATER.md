@@ -71,7 +71,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Changing your sign-in email: needs a code sent to the new address before it switches. Today it's read-only in Settings.
 - Notification choices per person (channels, timing) and the firm-wide client-notification switch: Phase 2. Settings → Notifications shows what's sent today, and "Looks good" ticks the onboarding step.
 - Search across words in scanned files waits for OCR (see 1 Jan). Search also can't find trashed items; Admins use Trash for those.
-- Conflict check: export or print the result as a record for the file ("checked on … by …, no matches"). Firms often keep this.
+- Conflict check: "Print record" for the file (name, who, when in Lagos time, matches or "No matches found"). Built 28 Dec (Phase 1 extras). Not stored on the server; a saved history of checks could come later.
 - Conflict check thresholds (pg_trgm similarity 0.3, word similarity 0.6; "very close" from 0.6) are first guesses. Tune them with testers' real names.
 
 ## Bulk trash (asked 27 Dec)

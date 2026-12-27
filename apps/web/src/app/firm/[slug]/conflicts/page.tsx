@@ -3,6 +3,7 @@ import { ScanSearch } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useId, useState } from 'react';
 import { ConflictGuide } from '@/components/conflicts/conflict-guide';
+import { ConflictRecord } from '@/components/conflicts/conflict-record';
 import { ConflictResults } from '@/components/conflicts/conflict-results';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -73,7 +74,14 @@ export default function ConflictsPage() {
           </p>
         ) : null}
       </form>
-      {checked ? <ConflictResults name={checked} /> : <ConflictGuide />}
+      {checked ? (
+        <>
+          <ConflictResults name={checked} />
+          <ConflictRecord name={checked} />
+        </>
+      ) : (
+        <ConflictGuide />
+      )}
     </div>
   );
 }
