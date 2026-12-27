@@ -379,3 +379,16 @@ export function memberReactivatedTemplate(p: {
     ],
   );
 }
+
+export function twoStepRequiredTemplate(p: {
+  name: string;
+  firmName: string;
+  adminName: string;
+  setupUrl: string;
+}): RenderedEmail {
+  return notice('firm.two-step-required', `${p.firmName} now requires two-step login`, p.name, [
+    `${p.adminName} has made two-step login compulsory for everyone at ${p.firmName}. It keeps client files safe even if a password is guessed or leaked.`,
+    'You will need an authenticator app on your phone, such as Google Authenticator or Microsoft Authenticator. Setting it up takes about two minutes.',
+    `The next time you open Gaskiya, you will be asked to set it up before you carry on. Or do it now: ${p.setupUrl}`,
+  ]);
+}

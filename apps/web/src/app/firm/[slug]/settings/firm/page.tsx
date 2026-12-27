@@ -80,7 +80,14 @@ function RequireTwoStepCard() {
     try {
       await api('/firm/two-step', { method: 'PUT', body: { required } });
       await refresh();
-      toast.success(required ? 'Two-step login is now required' : 'Two-step login is now optional');
+      toast.success(
+        required ? 'Two-step login is now required' : 'Two-step login is now optional',
+        {
+          description: required
+            ? 'Members who haven’t set it up have been emailed how.'
+            : undefined,
+        },
+      );
     } catch (err) {
       setError(errorText(err, 'Could not save. Try again.'));
     } finally {
@@ -94,7 +101,7 @@ function RequireTwoStepCard() {
         description={
           on
             ? `Required. Every member of ${firm.name} must use a code from their phone to log in. Anyone who hasn't set it up is asked to before they can open anything.`
-            : 'Optional. Each person chooses. Requiring it means a stolen password alone can’t open your firm’s files.'
+            : 'Optional. Each person chooses. Requiring it means a stolen password alone can’t open your firm’s files. Members who haven’t set it up get an email explaining how.'
         }
       />
       <CardContent className="space-y-3">

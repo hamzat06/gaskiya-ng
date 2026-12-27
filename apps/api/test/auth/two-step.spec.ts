@@ -372,7 +372,7 @@ describe('Turning it off and new backup codes', () => {
 
 describe('Firms that require two-step login', () => {
   it('only an Admin who has it on can require it; then members must set it up before any firm data', async () => {
-    const { admin, slug, firm } = await h.newFirm();
+    const { admin, slug, firm, adminEmail } = await h.newFirm();
     const { person: lawyer, email: lawyerEmail } = await h.join(
       admin,
       slug,
@@ -388,6 +388,17 @@ describe('Firms that require two-step login', () => {
     expect((await lawyer.put('/firm/two-step', { required: true })).status).toBe(403);
     expect((await admin.put('/firm/two-step', { required: true })).status).toBe(204);
     expect((await admin.get('/firms/current')).body.requireTwoStep).toBe(true);
+
+    // Members without it are asked by email; the Admin (who has it) is not. Saving again sends nothing.
+    await settle();
+    const asked = () =>
+      email.outbox.filter((m) => m.template === 'firm.two-step-required').map((m) => m.to);
+    expect(asked()).toContain(lawyerEmail);
+    expect(asked()).not.toContain(adminEmail);
+    const count = asked().length;
+    expect((await admin.put('/firm/two-step', { required: true })).status).toBe(204);
+    await settle();
+    expect(asked().length).toBe(count);
 
     const blocked = await lawyer.get('/clients');
     expect(blocked.status).toBe(403);

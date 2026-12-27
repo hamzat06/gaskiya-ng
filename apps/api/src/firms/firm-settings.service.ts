@@ -11,6 +11,9 @@ import { fileTypeFromBuffer } from 'file-type';
 import type { z } from 'zod';
 import { currentMember } from '../common/context/current-member.js';
 import { AppError } from '../common/http/app-error.js';
+import { firmUrl } from '../common/urls.js';
+import { EmailService } from '../notifications/email.service.js';
+import { twoStepRequiredTemplate } from '../notifications/email.templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 
@@ -36,6 +39,7 @@ export class FirmSettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
+    private readonly email: EmailService,
   ) {}
 
   async profile(): Promise<FirmProfile> {
@@ -69,10 +73,37 @@ export class FirmSettingsService {
         );
       }
     }
+    const before = await this.prisma.db.firm.findFirstOrThrow({
+      select: { requireTwoStep: true, name: true, slug: true },
+    });
     await this.prisma.db.firm.update({
       where: { id: me.firmId },
       data: { requireTwoStep: required },
     });
+    if (required && !before.requireTwoStep) await this.askToSetUp(before, me.userName);
+  }
+
+  /** Turned on just now: everyone active without two-step yet is asked to set it up. */
+  private async askToSetUp(firm: { name: string; slug: string }, adminName: string) {
+    const people = await this.prisma.db.membership.findMany({
+      where: {
+        status: 'ACTIVE',
+        user: { status: 'ACTIVE', totpEnabledAt: null, emailVerifiedAt: { not: null } },
+      },
+      select: { user: { select: { email: true, fullName: true } } },
+    });
+    for (const p of people) {
+      if (!p.user.email) continue;
+      this.email.sendInBackground({
+        to: p.user.email,
+        email: twoStepRequiredTemplate({
+          name: p.user.fullName,
+          firmName: firm.name,
+          adminName,
+          setupUrl: firmUrl(firm.slug, '/settings/account'),
+        }),
+      });
+    }
   }
 
   /** The web address (slug) never changes here (decision 6, 2 Jan). */
