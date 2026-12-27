@@ -299,16 +299,14 @@ export class BillingService {
     if (checkout.status === 'FAILED') return 'failed';
     const charge = await this.driver.verify(reference);
     if (charge.status === 'pending') return 'pending';
-    if (
-      charge.status === 'failed' ||
-      charge.amountKobo < checkout.amountKobo ||
-      !charge.customerCode
-    ) {
+    // A decline isn't final: Paystack's checkout lets them try another card on the same reference.
+    if (charge.status === 'failed') return 'failed';
+    if (charge.amountKobo < checkout.amountKobo || !charge.customerCode) {
       await this.prisma.db.billingCheckout.updateMany({
         where: { id: checkout.id, status: 'PENDING' },
         data: { status: 'FAILED' },
       });
-      this.payments.record(`checkout ${reference}`, 'FAILED', { reference });
+      this.payments.record(`checkout ${reference}`, 'REFUSED', { reference, reason: 'amount' });
       return 'failed';
     }
 

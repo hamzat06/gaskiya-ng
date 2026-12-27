@@ -79,12 +79,9 @@ export class PaystackDriver implements PaymentsDriver {
       authorization?: PaystackAuthorization;
     }>('GET', `/transaction/verify/${encodeURIComponent(reference)}`);
     return {
-      status:
-        d.status === 'success'
-          ? 'success'
-          : ['failed', 'abandoned', 'reversed'].includes(d.status)
-            ? 'failed'
-            : 'pending',
+      // "abandoned" means started but not paid yet; the person can still pay, or retry another
+      // card after a decline, on the same checkout. Only "success" is final.
+      status: d.status === 'success' ? 'success' : d.status === 'failed' ? 'failed' : 'pending',
       amountKobo: d.amount,
       customerCode: d.customer?.customer_code ?? null,
       email: d.customer?.email ?? null,

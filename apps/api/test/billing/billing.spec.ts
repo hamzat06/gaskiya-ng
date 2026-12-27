@@ -178,7 +178,7 @@ describe('Checkout', () => {
     expect(audit).toBe(1);
   });
 
-  it('a declined checkout changes nothing', async () => {
+  it('a declined checkout changes nothing until another card pays', async () => {
     const { admin, firm } = await h.newFirm();
     const chosen = await admin.post('/billing/choose', { plan: 'FIRM', interval: 'ANNUAL' });
     await admin.post('/billing/test-checkout', {
@@ -189,6 +189,16 @@ describe('Checkout', () => {
       (await admin.post('/billing/verify', { reference: chosen.body.reference })).body.result,
     ).toBe('failed');
     expect((await firmRow(firm.id)).subscriptionStatus).toBe('TRIAL');
+
+    // Trying another card on the same checkout still works.
+    await admin.post('/billing/test-checkout', {
+      reference: chosen.body.reference,
+      outcome: 'success',
+    });
+    expect(
+      (await admin.post('/billing/verify', { reference: chosen.body.reference })).body.result,
+    ).toBe('paid');
+    expect((await firmRow(firm.id)).subscriptionStatus).toBe('ACTIVE');
   });
 
   it('a checkout not yet paid is "pending" and changes nothing', async () => {
