@@ -194,6 +194,7 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 - [ ] Upload to a case with a document type (process, motion, judgment, correspondence, evidence, other). Max 50 MB per file.
 - [ ] Files are private; downloads use signed links (see Platform foundations).
 - [ ] Per-plan storage limits enforced; usage shown in settings.
+- [ ] (Added 27 Dec) Admins are emailed once when storage reaches 80%, and again at 95%; it re-arms after space is freed.
 
 * [ ] After each upload, a background job extracts the text (PDF and Word) and stores it in `DocumentText`; scanned files with no text are marked “no text found” for now.
 * [ ] (Added 27 Dec) Every upload is virus-scanned (ClamAV) before it can be opened: “Checking for viruses” until then; an infected file is deleted, shown as “Blocked: virus found”, and the uploader and Admins are emailed. Required on staging and production.

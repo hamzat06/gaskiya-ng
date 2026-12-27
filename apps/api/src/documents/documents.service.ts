@@ -20,6 +20,9 @@ import { visibleCases } from '../cases/case-access.js';
 import { type CurrentMember, currentMember } from '../common/context/current-member.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { QUEUES } from '../jobs/queues.js';
+import { firmUrl } from '../common/urls.js';
+import { storageWarningTemplate } from '../notifications/email.templates.js';
+import { EmailService } from '../notifications/email.service.js';
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -61,6 +64,15 @@ const badFile = () =>
     file: ['Upload a PDF, Word, Excel or text file, or a photo (JPG, PNG or HEIC).'],
   });
 
+/** Admins are emailed when storage use first reaches each of these (percent of the plan limit). */
+export const STORAGE_WARN_LEVELS = [80, 95] as const;
+interface StorageWarning {
+  level: number;
+  used: number;
+  limit: number;
+  firmName: string;
+}
+
 /**
  * Documents (SPEC "Documents"). Files live in private storage; every read goes through the
  * document's case and `visibleCases`, so Lawyers and Staff only reach documents on cases they're
@@ -74,6 +86,7 @@ export class DocumentsService {
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
     private readonly scanner: VirusScanService,
+    private readonly email: EmailService,
     @InjectQueue(QUEUES.documents) private readonly queue: Queue,
   ) {}
 
@@ -108,6 +121,7 @@ export class DocumentsService {
     await this.storage.put(storageKey, file.buffer, checked.mime);
 
     let row: DocumentRow;
+    let warn: StorageWarning | null = null;
     try {
       row = await this.prisma.db.$transaction(async (tx) => {
         // The lock serialises uploads, so two at once can't both squeeze under the limit.
@@ -122,6 +136,7 @@ export class DocumentsService {
               403,
               `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Ask an Admin to free space in Trash or move to a bigger plan.`,
             );
+          warn = await this.storageWarning(tx, used + file.size, limit);
         }
         const created = await tx.document.create({
           data: {
@@ -147,12 +162,61 @@ export class DocumentsService {
       throw e;
     }
 
+    if (warn) await this.warnAdmins(me, warn, row.id);
+
     // Scanned first when scanning is on: text is only read from a clean file.
     const job = this.scanner.enabled ? 'scan-file' : 'extract-text';
     await this.queue
       .add(job, { firmId: me.firmId, documentId: row.id }, { jobId: `${job}-${row.id}` })
       .catch((e: Error) => this.logger.error(`could not queue ${job}: ${e.message}`));
     return toDocument(row, me);
+  }
+
+  /**
+   * Inside the upload's lock: works out the warning level (0, 80 or 95 %) and stores it. Returns
+   * the level only when it went up, so each threshold emails once until use drops below it again.
+   */
+  private async storageWarning(tx: ScopedTx, used: number, limit: number) {
+    const pct = (used / limit) * 100;
+    const level = STORAGE_WARN_LEVELS.findLast((l) => pct >= l) ?? 0;
+    const firm = await tx.firm.findFirstOrThrow({ select: { storageWarnLevel: true, name: true } });
+    if (level === firm.storageWarnLevel) return null;
+    await tx.firm.updateMany({ data: { storageWarnLevel: level } });
+    return level > firm.storageWarnLevel ? { level, used, limit, firmName: firm.name } : null;
+  }
+
+  /** Every active Admin. Never blocks the upload: a failed email is logged and skipped. */
+  private async warnAdmins(me: CurrentMember, w: StorageWarning, documentId: string) {
+    try {
+      const admins = await this.prisma.db.membership.findMany({
+        where: {
+          status: 'ACTIVE',
+          role: 'ADMIN',
+          user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+        },
+        select: { userId: true, user: { select: { email: true, fullName: true } } },
+      });
+      for (const a of admins) {
+        if (!a.user.email) continue;
+        await this.email.send({
+          to: a.user.email,
+          firmId: me.firmId,
+          // The stored level already makes this once per rise; the key guards against double sends.
+          dedupeKey: `storage-warn:${w.level}:${documentId}:${a.userId}`,
+          email: storageWarningTemplate({
+            name: a.user.fullName,
+            firmName: w.firmName,
+            level: w.level,
+            used: formatBytes(w.used),
+            limit: formatBytes(w.limit),
+            storageUrl: firmUrl(me.firm.slug, '/settings/storage'),
+            billingUrl: firmUrl(me.firm.slug, '/settings/billing'),
+          }),
+        });
+      }
+    } catch (e) {
+      this.logger.error(`storage warning failed: ${(e as Error).message}`);
+    }
   }
 
   /** Membership and case access are checked here; the link itself then works for 5 minutes. */

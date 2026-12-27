@@ -58,7 +58,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - OCR for scanned PDFs and photos. Today they get `NO_TEXT` and won't appear in document search.
 - Text from old Word `.doc` files: accepted and stored, but no text is pulled out (only `.docx`, PDF and plain text are).
 - Virus scanning of uploads. Built 27 Dec (Phase 1 extras): ClamAV via clamd, see README "Virus scanning".
-- Storage use near the limit: warn Admins by email at 80% and 95%. Today they see it only in Settings → Storage and as an error at the limit.
+- Storage use near the limit: Admins are emailed at 80% and 95%. Built 27 Dec (Phase 1 extras).
 - Uploading many files at once: built 27 Dec, 3 at a time.
 
 ## Design notes (27 Dec)

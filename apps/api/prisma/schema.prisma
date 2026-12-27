@@ -256,6 +256,8 @@ model Firm {
   onboardingCompleted Boolean            @default(false) @map("onboarding_completed")
   requireTwoStep      Boolean            @default(false) @map("require_two_step")
   storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
+  /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
+  storageWarnLevel    Int                @default(0) @map("storage_warn_level")
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 

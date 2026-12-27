@@ -79,6 +79,11 @@ export default function StoragePage() {
               Your firm is close to its storage limit. Empty Trash, or move to a bigger plan.
             </Alert>
           ) : null}
+          {u.limitBytes ? (
+            <p className="text-[0.8125rem] text-muted-foreground">
+              Admins get an email when the firm reaches 80% and 95% of its storage.
+            </p>
+          ) : null}
         </CardContent>
       </Card>
 

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { resolve } from 'node:path';
+import { TRIAL_STORAGE_BYTES } from '@gaskiya/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -232,5 +233,63 @@ describe('Virus scanning', () => {
       data: { createdAt: new Date(Date.now() - 20 * 60_000) },
     });
     expect((await processor.sweep()).queued).toBeGreaterThanOrEqual(1);
+  });
+});
+
+describe('Storage warnings to Admins at 80% and 95%', () => {
+  /** Pretends the firm already stores this many bytes (one filler row). */
+  async function fill(firmId: string, caseId: string, bytes: number) {
+    await unscoped.document.deleteMany({ where: { firmId, fileName: 'filler.pdf' } });
+    if (!bytes) return;
+    await unscoped.document.create({
+      data: {
+        firmId,
+        caseId,
+        docType: 'OTHER',
+        storageKey: `${firmId}/${caseId}/filler`,
+        fileName: 'filler.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: BigInt(bytes),
+        uploadedByName: 'x',
+      },
+    });
+  }
+  const warnings = (to: string) =>
+    email.outbox.filter((m) => m.to === to && m.template === 'storage.warning');
+
+  it('emails each Admin once per threshold, and again after use drops and rises', async () => {
+    const { admin, adminEmail, lawyer, kase, firm } = await team();
+    const second = await h.join(admin, firm.slug, 'ADMIN', 'Second Admin');
+    const L = TRIAL_STORAGE_BYTES;
+
+    await fill(firm.id, kase.id, Math.floor(L * 0.79));
+    await upload(lawyer.person, kase.id);
+    expect(warnings(adminEmail)).toHaveLength(0);
+
+    await fill(firm.id, kase.id, Math.floor(L * 0.8));
+    await upload(lawyer.person, kase.id);
+    expect(warnings(adminEmail)).toHaveLength(1);
+    expect(warnings(second.email)).toHaveLength(1);
+    expect(warnings(lawyer.email)).toHaveLength(0); // Admins only
+    expect(warnings(adminEmail)[0]!.subject).toContain('has used 80% of its Gaskiya storage');
+    expect(warnings(adminEmail)[0]!.text).toContain('/settings/storage');
+
+    await upload(lawyer.person, kase.id); // still over 80: nothing new
+    expect(warnings(adminEmail)).toHaveLength(1);
+
+    await fill(firm.id, kase.id, Math.floor(L * 0.96));
+    await upload(lawyer.person, kase.id);
+    expect(warnings(adminEmail)).toHaveLength(2);
+    expect(warnings(adminEmail)[1]!.subject).toContain('almost no storage left');
+
+    // Space freed: the level drops quietly; a new rise warns again.
+    await fill(firm.id, kase.id, 0);
+    await upload(lawyer.person, kase.id);
+    expect(
+      (await unscoped.firm.findUniqueOrThrow({ where: { id: firm.id } })).storageWarnLevel,
+    ).toBe(0);
+    await fill(firm.id, kase.id, Math.floor(L * 0.85));
+    await upload(lawyer.person, kase.id);
+    expect(warnings(adminEmail)).toHaveLength(3);
   });
 });

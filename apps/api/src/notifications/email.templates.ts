@@ -322,3 +322,27 @@ export function fileBlockedTemplate(p: {
     `The case: ${p.caseUrl}`,
   ]);
 }
+
+export function storageWarningTemplate(p: {
+  name: string;
+  firmName: string;
+  level: number;
+  used: string;
+  limit: string;
+  storageUrl: string;
+  billingUrl: string;
+}): RenderedEmail {
+  const nearlyFull = p.level >= 95;
+  return notice(
+    'storage.warning',
+    nearlyFull
+      ? `${p.firmName} has almost no storage left on Gaskiya`
+      : `${p.firmName} has used ${p.level}% of its Gaskiya storage`,
+    p.name,
+    [
+      `${p.firmName} has used ${p.used} of ${p.limit} (${p.level}% or more).${nearlyFull ? ' When it is full, nobody can upload documents until space is freed.' : ''}`,
+      `To free space, empty Trash or remove documents you no longer need: ${p.storageUrl}`,
+      `For more room, move to a bigger plan: ${p.billingUrl}`,
+    ],
+  );
+}
