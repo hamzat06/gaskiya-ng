@@ -6,6 +6,7 @@ import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { ConflictCheckButton } from '@/components/conflicts/conflict-check-button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
@@ -76,6 +77,14 @@ export function ClientForm({
       >
         <Input id="name" autoComplete="off" aria-invalid={!!errors.name} {...register('name')} />
       </Field>
+      {existing ? null : (
+        <div className="-mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <ConflictCheckButton name={watch('name') ?? ''} />
+          <span className="text-[0.8125rem] text-muted-foreground">
+            Is this person or company already in a case?
+          </span>
+        </div>
+      )}
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
           id="phone"

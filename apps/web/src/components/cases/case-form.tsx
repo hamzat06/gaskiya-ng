@@ -20,6 +20,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Controller, useFieldArray, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { ClientPicker, type PickedClient } from '@/components/clients/client-picker';
+import { ConflictCheckButton } from '@/components/conflicts/conflict-check-button';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -230,7 +231,7 @@ export function CaseForm({
         {parties.fields.map((f, i) => (
           <fieldset
             key={f.id}
-            className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end"
+            className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_12rem_auto_auto] sm:items-end"
           >
             <legend className="sr-only">Party {i + 1}</legend>
             <Field id={`party-${i}-name`} label="Name" error={errors.parties?.[i]?.name?.message}>
@@ -249,6 +250,9 @@ export function CaseForm({
                 ))}
               </Select>
             </Field>
+            <div className="sm:pb-1">
+              <ConflictCheckButton name={watch(`parties.${i}.name`) ?? ''} compact />
+            </div>
             <Button type="button" variant="ghost" onClick={() => parties.remove(i)}>
               Remove
             </Button>

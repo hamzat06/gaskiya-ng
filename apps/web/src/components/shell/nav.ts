@@ -3,6 +3,7 @@ import {
   CalendarClock,
   LayoutDashboard,
   type LucideIcon,
+  ScanSearch,
   Settings,
   Trash2,
   Users,
@@ -22,6 +23,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: '/hearings', label: 'Hearings', icon: CalendarClock },
   { href: '/cases', label: 'Cases', icon: Briefcase },
   { href: '/clients', label: 'Clients', icon: Users },
+  { href: '/conflicts', label: 'Conflict check', icon: ScanSearch },
 ];
 
 export const FOOTER_NAV: NavItem[] = [
