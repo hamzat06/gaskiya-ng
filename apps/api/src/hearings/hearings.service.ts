@@ -117,6 +117,7 @@ export class HearingsService {
     const me = currentMember();
     const row = await this.prisma.db.$transaction(async (tx) => {
       await this.findCase(tx, me, caseId);
+      await touchCase(tx, caseId);
       return tx.hearing.create({
         data: { ...schedule(body), firmId: me.firmId, caseId, createdById: me.userId, createdByName: me.userName },
         select: hearingSelect,
@@ -172,6 +173,7 @@ export class HearingsService {
       });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
 
+      await touchCase(tx, h.caseId);
       let nextId: string | null = null;
       if (body.adjourned && body.next) nextId = await this.createNext(tx, me, h.caseId, id, body.next);
 
@@ -279,6 +281,11 @@ export class HearingsService {
     if (!h) throw Errors.notFound();
     return h;
   }
+}
+
+/** "Recently updated cases" on the dashboard follow hearing activity too. */
+async function touchCase(tx: ScopedTx, caseId: string) {
+  await tx.case.update({ where: { id: caseId }, data: { updatedAt: new Date() }, select: { id: true } });
 }
 
 function schedule(body: HearingInput) {

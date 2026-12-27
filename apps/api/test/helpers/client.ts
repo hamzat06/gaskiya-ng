@@ -55,6 +55,23 @@ export class Client {
     return res;
   }
 
+  /** A multipart upload: text fields plus one file under "file" (or none). */
+  async upload(path: string, fields: Record<string, string>, file?: { name: string; data: Buffer }): Promise<Response> {
+    let r = request(this.app.getHttpServer())
+      .post(path)
+      .set('X-Forwarded-For', this.ip)
+      .set('x-gaskiya-upload', '1');
+    if (this.cookies.size)
+      r = r.set('Cookie', [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '));
+    if (this.slug) r = r.set('x-firm-slug', this.slug);
+    for (const [k, v] of Object.entries(fields)) r = r.field(k, v);
+    if (file) r = r.attach('file', file.data, file.name);
+    const res = await r;
+    this.absorb(res);
+    this.last = res;
+    return res;
+  }
+
   get = (path: string) => this.send('get', path);
   post = (path: string, body?: object) => this.send('post', path, body);
   put = (path: string, body?: object) => this.send('put', path, body);

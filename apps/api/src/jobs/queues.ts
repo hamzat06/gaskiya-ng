@@ -4,6 +4,7 @@ export const QUEUES = {
   system: 'system',
   trash: 'trash',
   reminders: 'reminders',
+  documents: 'documents',
 } as const;
 
 /** Every job retries with backoff and must be idempotent (CLAUDE.md "Jobs"). */

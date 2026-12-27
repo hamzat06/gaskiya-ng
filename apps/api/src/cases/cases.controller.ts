@@ -112,4 +112,10 @@ export class TrashController {
   restoreCase(@Param('id', uuid) id: string): Promise<void> {
     return this.trash.restoreCase(id);
   }
+
+  @Post('documents/:id/restore')
+  @HttpCode(204)
+  restoreDocument(@Param('id', uuid) id: string): Promise<void> {
+    return this.trash.restoreDocument(id);
+  }
 }

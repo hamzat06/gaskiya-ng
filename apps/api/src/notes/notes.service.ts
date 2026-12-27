@@ -49,10 +49,14 @@ export class NotesService {
   async create(caseId: string, body: NoteInput): Promise<CaseNote> {
     const me = currentMember();
     await this.findCase(me, caseId);
-    const row = await this.prisma.db.caseNote.create({
-      data: { firmId: me.firmId, caseId, authorId: me.userId, authorName: me.userName, body: body.body },
-      select: noteSelect,
-    });
+    const [row] = await this.prisma.db.$transaction([
+      this.prisma.db.caseNote.create({
+        data: { firmId: me.firmId, caseId, authorId: me.userId, authorName: me.userName, body: body.body },
+        select: noteSelect,
+      }),
+      // "Recently updated cases" on the dashboard.
+      this.prisma.db.case.update({ where: { id: caseId }, data: { updatedAt: new Date() }, select: { id: true } }),
+    ]);
     return toNote(row, me, Date.now());
   }
 
