@@ -1,4 +1,15 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Put,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   type BackupCodesResponse,
   ChangePasswordBody,
@@ -8,13 +19,19 @@ import {
   type MeResponse,
   NewBackupCodesBody,
   type SessionsResponse,
+  type TrustedDevicesResponse,
   type TwoStepSetupResponse,
   type TwoStepStatus,
   UpdateProfileBody,
 } from '@gaskiya/shared';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import { clearSessionCookies } from '../common/auth/cookies.js';
+import {
+  clearSessionCookies,
+  clearTrustCookie,
+  readCookie,
+  TRUST_COOKIE,
+} from '../common/auth/cookies.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { AccountService } from './account.service.js';
 import { RequestContextStore } from '../common/context/request-context.js';
@@ -173,6 +190,45 @@ export class UsersController {
         lastUsedAt: r.lastUsedAt.toISOString(),
       })),
     };
+  }
+
+  // ── Trusted devices (skip the two-step code for 30 days) ──
+
+  @Get('trusted-devices')
+  async trustedDevices(@Req() req: Request): Promise<TrustedDevicesResponse> {
+    const ctx = RequestContextStore.get()!;
+    const rows = await this.twoStep.trustedDevices(ctx.user!.id, readCookie(req, TRUST_COOKIE));
+    return {
+      devices: rows.map((r) => ({
+        id: r.id,
+        current: r.current,
+        device: describeDevice(r.userAgent),
+        createdAt: r.createdAt.toISOString(),
+        expiresAt: r.expiresAt.toISOString(),
+      })),
+    };
+  }
+
+  /** Forget one device. If it is this browser, its cookie goes too. */
+  @Delete('trusted-devices/:id')
+  @HttpCode(204)
+  async forgetDevice(
+    @Param('id') id: string,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<void> {
+    if (!/^[0-9a-f-]{36}$/i.test(id)) throw Errors.notFound();
+    const ctx = RequestContextStore.get()!;
+    const mine = await this.twoStep.trustedDevices(ctx.user!.id, readCookie(req, TRUST_COOKIE));
+    if (!(await this.twoStep.forget(ctx.user!.id, id))) throw Errors.notFound();
+    if (mine.find((d) => d.id === id)?.current) clearTrustCookie(res);
+  }
+
+  @Delete('trusted-devices')
+  @HttpCode(204)
+  async forgetAllDevices(@Res({ passthrough: true }) res: Response): Promise<void> {
+    await this.twoStep.forget(RequestContextStore.get()!.user!.id);
+    clearTrustCookie(res);
   }
 
   @Delete('sessions/:id')

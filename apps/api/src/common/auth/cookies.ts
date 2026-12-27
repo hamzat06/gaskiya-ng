@@ -53,6 +53,10 @@ export function setTrustCookie(res: Response, token: string, maxAgeSeconds: numb
   res.cookie(TRUST_COOKIE, token, { ...base(), maxAge: maxAgeSeconds * 1000 });
 }
 
+export function clearTrustCookie(res: Response) {
+  res.clearCookie(TRUST_COOKIE, base());
+}
+
 export function clearVerifyCookie(res: Response) {
   res.clearCookie(VERIFY_COOKIE, base());
 }

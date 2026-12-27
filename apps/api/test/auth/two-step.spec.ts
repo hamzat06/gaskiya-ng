@@ -281,6 +281,57 @@ describe('Logging in with two-step login', () => {
     );
   });
 
+  it('Settings lists trusted devices; each can be forgotten, or all at once', async () => {
+    const { admin, adminEmail } = await h.newFirm();
+    const { secret } = await enable(admin);
+    const trusted = async () => {
+      nextStep();
+      const { c } = await login(adminEmail);
+      expect(
+        (await c.post('/auth/two-step', { code: code(secret), trustDevice: true })).status,
+      ).toBe(200);
+      return c;
+    };
+    const laptop = await trusted();
+    const phone = await trusted();
+
+    const list = await laptop.get('/me/trusted-devices');
+    expect(list.status).toBe(200);
+    expect(list.body.devices).toHaveLength(2);
+    expect(list.body.devices.filter((d: { current: boolean }) => d.current)).toHaveLength(1);
+    const phoneId = (await phone.get('/me/trusted-devices')).body.devices.find(
+      (d: { current: boolean }) => d.current,
+    ).id;
+
+    // Someone else can't forget my device.
+    const other = await h.newFirm();
+    expect((await other.admin.delete(`/me/trusted-devices/${phoneId}`)).status).toBe(404);
+
+    // Forget the phone from the laptop: the phone is asked for a code again.
+    expect((await laptop.delete(`/me/trusted-devices/${phoneId}`)).status).toBe(204);
+    await phone.post('/auth/logout');
+    expect(
+      (await phone.post('/auth/login', { email: adminEmail, password: PASSWORD })).body.next,
+    ).toBe('two-step');
+    // The laptop still skips it.
+    await laptop.post('/auth/logout');
+    expect(
+      (await laptop.post('/auth/login', { email: adminEmail, password: PASSWORD })).body.next,
+    ).toBe('firm');
+
+    // "Forget this device" on the laptop itself clears its cookie too.
+    const mine = (await laptop.get('/me/trusted-devices')).body.devices[0];
+    expect(mine.current).toBe(true);
+    expect((await laptop.delete(`/me/trusted-devices/${mine.id}`)).status).toBe(204);
+    expect(laptop.cookies.has('gsk_trust')).toBe(false);
+
+    // Forget all.
+    const tablet = await trusted();
+    await trusted();
+    expect((await tablet.delete('/me/trusted-devices')).status).toBe(204);
+    expect((await tablet.get('/me/trusted-devices')).body.devices).toEqual([]);
+  });
+
   it('a password reset forgets trusted devices', async () => {
     const { admin, adminEmail } = await h.newFirm();
     const { secret } = await enable(admin);

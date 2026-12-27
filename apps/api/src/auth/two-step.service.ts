@@ -414,6 +414,25 @@ export class TwoStepService {
     return !!row && row.userId === userId && row.expiresAt > new Date();
   }
 
+  /** Unexpired ones, newest first; `current` is the browser holding `token`. */
+  async trustedDevices(userId: string, token: string | undefined) {
+    const mine = token ? sha256(token) : null;
+    const rows = await this.prisma.unscoped.trustedDevice.findMany({
+      where: { userId, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, tokenHash: true, userAgent: true, createdAt: true, expiresAt: true },
+    });
+    return rows.map(({ tokenHash, ...r }) => ({ ...r, current: tokenHash === mine }));
+  }
+
+  /** One device (by id), or all of them. Returns how many were forgotten. Own devices only. */
+  async forget(userId: string, id?: string): Promise<number> {
+    const { count } = await this.prisma.unscoped.trustedDevice.deleteMany({
+      where: { userId, ...(id ? { id } : {}) },
+    });
+    return count;
+  }
+
   async trust(userId: string, userAgent: string | undefined): Promise<string> {
     const token = newDeviceToken();
     await this.prisma.unscoped.trustedDevice.create({

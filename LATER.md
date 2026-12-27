@@ -113,7 +113,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 - `TOTP_ENCRYPTION_KEY` must be set on staging and production (the API won't start without it there). Changing it later: README "Changing the two-step key" (built 28 Dec).
 - Passkeys or security keys (WebAuthn) as a second option; SMS codes stay off (SIM-swap risk).
-- A list of trusted devices in Settings with "Forget this device". Today a password reset or turning two-step off forgets them all.
+- A list of trusted devices in Settings with "Forget this device" (and "Forget all"). Built 28 Dec (Phase 1 extras), in Settings → Sessions.
 - When a firm starts requiring two-step login, members without it are emailed how to set it up. Built 27 Dec (Phase 1 extras).
 - Marketing: the landing page's confidentiality section and the pricing FAQ can now mention two-step login (it works).
 - Audit entries for turning two-step on/off and Admin resets once the audit log row lands, if it isn't covered already.

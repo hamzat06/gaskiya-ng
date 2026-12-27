@@ -223,6 +223,19 @@ export type SessionInfo = z.infer<typeof SessionInfo>;
 export const SessionsResponse = z.object({ sessions: z.array(SessionInfo) });
 export type SessionsResponse = z.infer<typeof SessionsResponse>;
 
+/** A browser that skips the two-step code for 30 days ("Trust this device"). */
+export const TrustedDeviceInfo = z.object({
+  id: z.string(),
+  /** The browser making this request. */
+  current: z.boolean(),
+  device: z.string(),
+  createdAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+});
+export type TrustedDeviceInfo = z.infer<typeof TrustedDeviceInfo>;
+export const TrustedDevicesResponse = z.object({ devices: z.array(TrustedDeviceInfo) });
+export type TrustedDevicesResponse = z.infer<typeof TrustedDevicesResponse>;
+
 // ───────────── Errors ─────────────
 
 /** Machine-readable error codes the web app reacts to. Messages are for people. */
