@@ -33,7 +33,7 @@ export default function DashboardPage() {
         ) : null}
       </section>
       <section className="rounded-lg border border-dashed bg-white/60 p-5 text-sm text-muted-foreground">
-        Cases, hearings and clients arrive in the next steps of the build.
+        Hearings, reminders and documents arrive in the next steps of the build.
       </section>
     </div>
   );

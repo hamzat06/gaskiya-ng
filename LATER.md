@@ -28,3 +28,12 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Invite sending has a per-invite resend pace (1 a minute) and seat limits, but no per-firm hourly cap. Add one if invite spam shows up.
 - Email a member when they are removed or reactivated ("You no longer have access to X"). Not in the spec; not built.
 - Members list for case assignment pickers (Lawyers need to see colleagues' names on 30 Dec); `GET /members` is Admin-only today.
+
+## From 30 Dec (clients and cases)
+
+- "Sort by next hearing" ranks the firm's matching cases in memory, then loads one page. Fine for a few thousand cases. If a firm grows past that, add a `next_hearing_at` column on `cases`, kept up to date by hearing writes (31 Dec onwards).
+- The trash purge deletes case rows (hearings, notes and document rows cascade). On 1 Jan it must also delete each document's file from private storage before the row goes (TODO in `trash.service.ts`).
+- `Invoice.case` references `cases.id` alone, not `(firm_id, id)` like the other firm-owned relations. Fix the relation before invoicing is built (Phase 2).
+- The web app doesn't let a Lawyer take themselves off a case (the API allows it). Decide with testers whether that should be possible.
+- Editing a case replaces its party rows (new ids). Fine until something links to a party id.
+- Firm-added judges: an Admin page to tidy or merge them, if testers add many duplicates by spelling.

@@ -17,7 +17,10 @@ import { cn } from '@/lib/utils';
 // written as the browser sees them ("/", "/settings/sessions"), not with the /firm prefix.
 const NAV: { href: string; label: string; adminOnly?: boolean }[] = [
   { href: '/', label: 'Dashboard' },
+  { href: '/cases', label: 'Cases' },
+  { href: '/clients', label: 'Clients' },
   { href: '/settings/members', label: 'Members', adminOnly: true },
+  { href: '/trash', label: 'Trash', adminOnly: true },
   { href: '/settings/account', label: 'Your account' },
   { href: '/settings/sessions', label: 'Sessions' },
 ];

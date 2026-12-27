@@ -8,7 +8,8 @@ export function applyApiError<T extends FieldValues>(err: unknown, setError: Use
       for (const [field, messages] of Object.entries(err.fields)) {
         setError(field as Path<T>, { message: messages[0] });
       }
-      if (err.code === 'VALIDATION') return '';
+      // The field already says it (validation, or a clash such as a taken suit number).
+      if (err.code === 'VALIDATION' || err.code === 'CONFLICT') return '';
     }
     return err.message;
   }
