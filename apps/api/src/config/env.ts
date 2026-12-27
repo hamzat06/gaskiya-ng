@@ -26,6 +26,19 @@ const Env = z.object({
   EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Gaskiya <no-reply@gaskiya.ng>'),
+  /** local: files in STORAGE_LOCAL_DIR on this machine (dev and tests). bunny: the private zone. */
+  STORAGE_DRIVER: z.enum(['local', 'bunny']).default('local'),
+  STORAGE_LOCAL_DIR: z.string().default('.storage'),
+  BUNNY_STORAGE_ZONE: z.string().optional(),
+  BUNNY_STORAGE_KEY: z.string().optional(),
+  /** Empty for the main region (Falkenstein); otherwise e.g. "uk", "ny", "jh". */
+  BUNNY_STORAGE_REGION: z.string().optional(),
+  /** Signs 5-minute download links. Required outside development and tests. */
+  BUNNY_SIGNING_KEY: z
+    .string()
+    .min(32)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
   SENTRY_DSN: z
     .url()
     .optional()
@@ -52,6 +65,20 @@ export function env(): Env {
     // Names only, never values.
     const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment variables: ${names}`);
+  }
+  if (
+    parsed.data.STORAGE_DRIVER === 'bunny' &&
+    (!parsed.data.BUNNY_STORAGE_ZONE || !parsed.data.BUNNY_STORAGE_KEY)
+  ) {
+    throw new Error(
+      'Invalid environment variables: BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY (needed when STORAGE_DRIVER=bunny)',
+    );
+  }
+  if (
+    !parsed.data.BUNNY_SIGNING_KEY &&
+    (parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging')
+  ) {
+    throw new Error('Invalid environment variables: BUNNY_SIGNING_KEY');
   }
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
     throw new Error(
