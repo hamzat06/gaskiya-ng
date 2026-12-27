@@ -78,3 +78,8 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 ## Bulk trash (asked 27 Dec)
 
 - Admins select several cases (Cases table) or clients (Clients list) and move them to Trash at once; Trash gets bulk Restore. Confirm names the count and lists them; clients with live cases are skipped and named; the toast's Undo restores them all; at most 50 per action. Never bulk permanent delete: the 30-day purge stays the only way. Build with Phase 2 Excel import, where bulk mistakes (a duplicate import) happen.
+
+## Help and first-run guidance (asked 27 Dec)
+
+- No product tour in Phase 1: the onboarding checklist teaches by doing, and empty states say what goes there and offer the button. Explainer cards only where a rule isn't visible on screen (conflict check: trash included, what each match label means).
+- After testers start (5 Jan), note where they get stuck. If a pattern shows, add a small "What's this?" hint on that screen, or a short first-visit tip that can be dismissed for good. Not a step-by-step tour.
