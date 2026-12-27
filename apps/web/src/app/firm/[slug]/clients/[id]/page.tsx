@@ -67,7 +67,12 @@ export default function ClientPage() {
     <div className="mx-auto max-w-5xl">
       <PageHeader
         back={{ href: '/clients', label: 'Clients' }}
-        title={c.name}
+        title={
+          <span className="flex items-center gap-3">
+            <ClientAvatar name={c.name} type={c.type} size="lg" />
+            <span className="min-w-0">{c.name}</span>
+          </span>
+        }
         meta={<Badge tone="neutral">{CLIENT_TYPE_LABEL[c.type]}</Badge>}
         actions={
           <>
@@ -97,16 +102,8 @@ export default function ClientPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card className="self-start">
+          <CardHeader title="Contact" />
           <CardContent className="space-y-5">
-            <div className="flex items-center gap-3">
-              <ClientAvatar name={c.name} type={c.type} size="lg" />
-              <div className="min-w-0">
-                <p className="truncate font-semibold">{c.name}</p>
-                <p className="text-[0.8125rem] text-muted-foreground">
-                  {CLIENT_TYPE_LABEL[c.type]}
-                </p>
-              </div>
-            </div>
             <dl className="space-y-3 text-sm">
               <Detail
                 icon={Phone}
