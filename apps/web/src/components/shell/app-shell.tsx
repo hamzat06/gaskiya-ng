@@ -1,4 +1,5 @@
 'use client';
+import { SubscriptionBanner } from '@/components/billing/subscription-banner';
 import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
 import { ROLE_LABEL } from '@gaskiya/shared';
 import {
@@ -100,7 +101,7 @@ export function AppShell({
           <button
             type="button"
             onClick={() => setDrawer(true)}
-            className="inline-flex size-10 items-center justify-center rounded-full border border-border-strong bg-card text-foreground lg:hidden"
+            className="inline-flex size-10 items-center justify-center rounded-lg border border-border-strong bg-card text-foreground lg:hidden"
             aria-label="Open menu"
           >
             <Menu className="size-5" aria-hidden />
@@ -113,6 +114,7 @@ export function AppShell({
           </div>
           <AccountMenu me={me} role={ROLE_LABEL[firm.membership.role]} isAdmin={isAdmin} />
         </header>
+        <SubscriptionBanner firm={firm} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 lg:px-8 lg:pt-8">
           {children}
         </main>
@@ -255,7 +257,7 @@ function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAd
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Your account"
-        className="flex items-center gap-2 rounded-full border border-border-strong bg-card py-1 pr-3 pl-1 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-10 items-center gap-2 rounded-lg border border-border-strong bg-card py-1 pr-3 pl-1 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Avatar name={me.user.fullName} size="sm" />
         <span className="hidden max-w-32 truncate sm:inline">{first}</span>

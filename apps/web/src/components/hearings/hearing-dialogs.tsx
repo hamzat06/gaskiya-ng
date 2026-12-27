@@ -344,7 +344,7 @@ export function OutcomeDialog({
                   <button
                     key={q.label}
                     type="button"
-                    className="min-h-9 rounded-full border border-border-strong bg-card px-3 text-[0.8125rem] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                    className="min-h-9 rounded-lg border border-border-strong bg-card px-3 text-[0.8125rem] font-medium hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                     onClick={() => {
                       setValue('outcome', q.text, { shouldValidate: false });
                       setValue('adjourned', q.adjourned);

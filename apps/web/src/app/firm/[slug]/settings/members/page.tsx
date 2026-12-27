@@ -9,9 +9,11 @@ import {
   type MembersResponse,
   type RemovalPreview,
   Role,
+  planHasTeam,
   ROLE_LABEL,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
@@ -32,8 +34,8 @@ import { formatDateTime } from '@/lib/dates';
 import { applyApiError } from '@/lib/forms';
 
 const ROLES = Role.options;
-const PILL =
-  'mb-0 min-h-9 rounded-full border-b-0 px-4 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-card';
+const SEGMENT =
+  'mb-0 min-h-9 rounded-md border-b-0 px-4 data-[state=active]:bg-card data-[state=active]:text-foreground data-[state=active]:shadow-card';
 const LIST = 'divide-y divide-border rounded-xl border border-border bg-card shadow-card';
 
 function SeatMeter({ used, limit }: { used: number; limit: number | null }) {
@@ -104,16 +106,16 @@ export default function MembersPage() {
       <Tabs value={tab} onValueChange={setTab}>
         <TabsList
           aria-label="Members"
-          className="inline-flex gap-1 rounded-full border-0 bg-muted p-1"
+          className="inline-flex gap-1 rounded-lg border-0 bg-muted p-1"
         >
-          <TabsTrigger value="people" className={PILL}>
+          <TabsTrigger value="people" className={SEGMENT}>
             People <Count n={members.data?.members.length} />
           </TabsTrigger>
-          <TabsTrigger value="pending" className={PILL}>
+          <TabsTrigger value="pending" className={SEGMENT}>
             Pending<span className="hidden sm:inline"> invites</span>{' '}
             <Count n={invites.data?.invites.length} />
           </TabsTrigger>
-          <TabsTrigger value="invite" className={PILL}>
+          <TabsTrigger value="invite" className={SEGMENT}>
             Invite<span className="hidden sm:inline"> someone</span>
           </TabsTrigger>
         </TabsList>
@@ -155,7 +157,20 @@ export default function MembersPage() {
         </TabsContent>
 
         <TabsContent value="invite">
-          <InviteForm full={full} onDone={refresh} onShowPending={() => setTab('pending')} />
+          {planHasTeam(firm.plan) ? (
+            <InviteForm full={full} onDone={refresh} onShowPending={() => setTab('pending')} />
+          ) : (
+            <Card className="px-5 py-5 text-sm sm:px-6">
+              <p className="font-semibold">Inviting your team needs the Firm plan</p>
+              <p className="mt-1 text-muted-foreground">
+                The Solo plan is for one person. Move to Firm or Pro to invite lawyers and staff and
+                assign them to cases.
+              </p>
+              <Button asChild className="mt-4">
+                <Link href="/settings/billing">See plans</Link>
+              </Button>
+            </Card>
+          )}
         </TabsContent>
       </Tabs>
     </div>

@@ -103,7 +103,7 @@ function Hearings() {
           <div
             role="group"
             aria-label="Whose hearings"
-            className="inline-flex rounded-full border border-border-strong bg-card p-0.5"
+            className="inline-flex rounded-lg border border-border-strong bg-card p-0.5"
           >
             {[
               { on: false, label: 'Everyone' },
@@ -115,7 +115,7 @@ function Hearings() {
                 aria-pressed={mine === o.on}
                 onClick={() => set({ mine: o.on ? '1' : null, page: null })}
                 className={cn(
-                  'min-h-9 rounded-full px-3.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                  'min-h-9 rounded-md px-3.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                   mine === o.on
                     ? 'bg-evergreen text-ivory'
                     : 'text-muted-foreground hover:text-foreground',
