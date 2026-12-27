@@ -28,12 +28,17 @@ import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
 import { StorageModule } from './storage/storage.module.js';
 import { UsersModule } from './users/users.module.js';
+import { throttleLimit, throttleTracker } from './common/http/throttle.js';
 
 @Module({
   imports: [
     SentryModule.forRoot(),
-    // Everything else: 60 requests a minute per IP. Auth routes lower it to 10 (@AuthRateLimit).
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 60 }]),
+    // 300 a minute per signed-in person; 60 per address otherwise; 10 on auth routes
+    // (@AuthRateLimit). See common/http/throttle.ts.
+    ThrottlerModule.forRoot({
+      throttlers: [{ name: 'default', ttl: 60_000, limit: throttleLimit }],
+      getTracker: throttleTracker,
+    }),
     PrismaModule,
     RedisModule,
     JobsModule,
