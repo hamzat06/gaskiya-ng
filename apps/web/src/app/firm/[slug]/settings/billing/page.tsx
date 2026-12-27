@@ -68,13 +68,10 @@ function Billing() {
     queryFn: () => api<BillingSummary>('/billing'),
     enabled: isAdmin,
   });
-  const refresh = () =>
-    Promise.all([
-      qc.invalidateQueries({ queryKey: ['billing'] }),
-      qc.invalidateQueries({ queryKey: ['firm', 'current'] }),
-      qc.invalidateQueries({ queryKey: ['members'] }),
-      qc.invalidateQueries({ queryKey: ['invites'] }),
-    ]);
+  // A plan change moves storage and seat limits, plan-only features and the firm's status, so
+  // every cached screen is out of date. Mark all of it stale: what's on screen refetches now,
+  // the rest (Storage, Members, case assignment…) when it's next opened.
+  const refresh = () => qc.invalidateQueries();
   const returned = useReturnFromCheckout(refresh);
   const b = billing.data;
   const [interval, setInterval] = useState<BillingInterval | null>(null);
