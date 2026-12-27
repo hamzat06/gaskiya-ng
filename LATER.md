@@ -88,7 +88,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 ## From 3 Jan (subscriptions)
 
 - Real Paystack webhooks need a public address (deploy, or a tunnel while local). Until then the browser's return confirms new payments, and the daily job asks Paystack about renewals it hasn't heard of. Register `https://api.gaskiya.ng/billing/webhook` in the Paystack dashboard at deploy.
-- Paystack's checkout sits behind a Cloudflare bot check, so browser tests use the fake driver. Pay once by hand with Paystack's test card before going live.
+- Paystack's checkout sits behind a Cloudflare bot check, so browser tests use the fake driver. Paid once by hand with Paystack's test card on 27 Dec (test mode: Paystack issued the subscription and customer codes). Repeat once with live keys at launch.
 - No credit for downgrades or a mid-period interval change: both start at the next billing date, so nothing is refunded. Upgrades charge the difference for the rest of the period.
 - Receipts: Paystack emails them. A list of past payments in Settings → Billing could come later.
 - While read-only, Add/Edit buttons still show; the API refuses with a clear message and the banner explains. Hide or disable them when expired.
@@ -112,7 +112,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 ## From two-step login (27 Dec)
 
-- `TOTP_ENCRYPTION_KEY` must be set on staging and production (the API won't start without it there). There is no key rotation yet: changing the key makes every stored authenticator key unreadable. Add a "v2" key and re-encrypt on read before ever rotating it.
+- `TOTP_ENCRYPTION_KEY` must be set on staging and production (the API won't start without it there). Changing it later: README "Changing the two-step key" (built 28 Dec).
 - Passkeys or security keys (WebAuthn) as a second option; SMS codes stay off (SIM-swap risk).
 - A list of trusted devices in Settings with "Forget this device". Today a password reset or turning two-step off forgets them all.
 - An Admin can see who has two-step on in Members, but there's no reminder email to those who haven't set it up when the firm starts requiring it; they see the setup screen on their next visit.

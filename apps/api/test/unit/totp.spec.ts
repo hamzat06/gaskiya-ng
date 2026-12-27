@@ -1,3 +1,4 @@
+import { createCipheriv, createHash, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   base32Decode,
@@ -8,8 +9,11 @@ import {
   matchStep,
   newBackupCode,
   newSecret,
+  readSecret,
   stepAt,
+  UnreadableSecretError,
 } from '../../src/auth/totp.js';
+import { env } from '../../src/config/env.js';
 
 // RFC 6238 appendix B, SHA-1 key "12345678901234567890" (last 6 of the 8-digit values).
 const RFC_KEY = base32Encode(Buffer.from('12345678901234567890'));
@@ -62,9 +66,32 @@ describe('Keys at rest', () => {
     expect(a).not.toBe(b);
     expect(a).not.toContain(s);
     expect(decryptSecret(a)).toBe(s);
-    const [v, iv, tag, data] = a.split(':');
-    const flipped = `${v}:${iv}:${tag}:${data!.slice(0, -2)}${data!.endsWith('A') ? 'B' : 'A'}${data!.slice(-1)}`;
+    expect(a).toMatch(/^v2:[0-9a-f]{8}:/);
+    const parts = a.split(':');
+    const data = parts[4]!;
+    parts[4] = `${data.slice(0, -2)}${data.at(-2) === 'A' ? 'B' : 'A'}${data.slice(-1)}`;
+    const flipped = parts.join(':');
     expect(() => decryptSecret(flipped)).toThrow();
+  });
+
+  it('reads keys saved before key ids ("v1") and marks them to be locked again', () => {
+    const s = newSecret();
+    // The v1 format, as saved before 28 Dec, with the dev/test key.
+    const key = createHash('sha256').update(`gaskiya:totp:${env().JWT_REFRESH_SECRET}`).digest();
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', key, iv);
+    const data = Buffer.concat([cipher.update(s, 'utf8'), cipher.final()]);
+    const v1 = ['v1', iv, cipher.getAuthTag(), data]
+      .map((p) => (typeof p === 'string' ? p : p.toString('base64url')))
+      .join(':');
+    expect(readSecret(v1)).toEqual({ secret: s, stale: true });
+    expect(readSecret(encryptSecret(s))).toEqual({ secret: s, stale: false });
+  });
+
+  it('a key id that matches no configured key is reported as unreadable', () => {
+    const parts = encryptSecret(newSecret()).split(':');
+    parts[1] = '00000000';
+    expect(() => readSecret(parts.join(':'))).toThrow(UnreadableSecretError);
   });
 });
 

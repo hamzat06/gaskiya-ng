@@ -30,3 +30,18 @@ Tests only run against a database whose name ends in `_test`.
 
 On hold: everything runs locally for now. Railway config is ready in `apps/api/railway.toml` and
 `apps/web/railway.toml` for when it's time.
+
+### Changing the two-step key
+
+`TOTP_ENCRYPTION_KEY` locks every saved authenticator-app key. Each saved key records which
+encryption key locked it, so the key can be changed without anyone setting two-step login up again:
+
+1. Make a new key: `openssl rand -base64 32`.
+2. On the API, set `TOTP_ENCRYPTION_KEY_PREVIOUS` to the **current** value and `TOTP_ENCRYPTION_KEY`
+   to the new one, then restart. Logins keep working; each login moves that person to the new key.
+3. Run `node dist/src/cli/totp-rekey.js` on the server (locally: `pnpm --filter api totp:rekey`).
+   It moves everyone else and prints counts only. Run it again until it says `0 unreadable`.
+4. Remove `TOTP_ENCRYPTION_KEY_PREVIOUS` and restart.
+
+Never remove or change the old key before step 3 shows `0 unreadable`: anyone still on it would have
+to ask an Admin to reset their two-step login.

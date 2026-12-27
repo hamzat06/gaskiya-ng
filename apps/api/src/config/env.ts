@@ -20,9 +20,15 @@ const Env = z.object({
   /**
    * Encrypts authenticator keys at rest: 32 random bytes, base64 (`openssl rand -base64 32`).
    * Required on staging and production; local dev and tests derive one from JWT_REFRESH_SECRET.
-   * Changing it makes every saved authenticator key unreadable, so set it once.
+   * To change it, move the old value to TOTP_ENCRYPTION_KEY_PREVIOUS first (README "Changing the
+   * two-step key").
    */
   TOTP_ENCRYPTION_KEY: z
+    .string()
+    .optional()
+    .refine((v) => !v || Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
+  /** The key being replaced, only while a key change is under way. Same format. */
+  TOTP_ENCRYPTION_KEY_PREVIOUS: z
     .string()
     .optional()
     .refine((v) => !v || Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
@@ -113,6 +119,18 @@ export function env(): Env {
     (parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging')
   ) {
     throw new Error('Invalid environment variables: TOTP_ENCRYPTION_KEY');
+  }
+  if (parsed.data.TOTP_ENCRYPTION_KEY_PREVIOUS) {
+    if (!parsed.data.TOTP_ENCRYPTION_KEY) {
+      throw new Error(
+        'Invalid environment variables: TOTP_ENCRYPTION_KEY (needed with TOTP_ENCRYPTION_KEY_PREVIOUS)',
+      );
+    }
+    if (parsed.data.TOTP_ENCRYPTION_KEY_PREVIOUS === parsed.data.TOTP_ENCRYPTION_KEY) {
+      throw new Error(
+        'Invalid environment variables: TOTP_ENCRYPTION_KEY_PREVIOUS (same as the current key)',
+      );
+    }
   }
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
     throw new Error(

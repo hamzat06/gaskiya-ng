@@ -96,32 +96,92 @@ export function otpauthUrl(secret: string, accountEmail: string): string {
 
 // ───────────── Keys at rest ─────────────
 
-function key(): Buffer {
-  const { TOTP_ENCRYPTION_KEY, JWT_REFRESH_SECRET } = env();
-  if (TOTP_ENCRYPTION_KEY) return Buffer.from(TOTP_ENCRYPTION_KEY, 'base64');
-  // Local dev and tests only (env() refuses to start staging/production without the key).
-  return createHash('sha256').update(`gaskiya:totp:${JWT_REFRESH_SECRET}`).digest();
+interface LockKey {
+  /** First 8 hex characters of the key's SHA-256: says which key locked a value, reveals nothing. */
+  id: string;
+  key: Buffer;
 }
 
-/** AES-256-GCM: "v1:iv:tag:data", each base64url. */
+const lockKey = (key: Buffer): LockKey => ({
+  id: createHash('sha256').update(key).digest('hex').slice(0, 8),
+  key,
+});
+
+/**
+ * The current key, then the previous one while a key change is under way (README "Changing the
+ * two-step key"). Local dev and tests derive a key from JWT_REFRESH_SECRET; env() refuses to start
+ * staging or production without TOTP_ENCRYPTION_KEY.
+ */
+function keyring(): { current: LockKey; previous: LockKey | null } {
+  const { TOTP_ENCRYPTION_KEY, TOTP_ENCRYPTION_KEY_PREVIOUS, JWT_REFRESH_SECRET } = env();
+  const current = TOTP_ENCRYPTION_KEY
+    ? Buffer.from(TOTP_ENCRYPTION_KEY, 'base64')
+    : createHash('sha256').update(`gaskiya:totp:${JWT_REFRESH_SECRET}`).digest();
+  return {
+    current: lockKey(current),
+    previous: TOTP_ENCRYPTION_KEY_PREVIOUS
+      ? lockKey(Buffer.from(TOTP_ENCRYPTION_KEY_PREVIOUS, 'base64'))
+      : null,
+  };
+}
+
+const b64 = (b: Buffer) => b.toString('base64url');
+
+/** AES-256-GCM: "v2:keyId:iv:tag:data" (keyId plain, the rest base64url). */
 export function encryptSecret(secret: string): string {
+  const { current } = keyring();
   const iv = randomBytes(12);
-  const cipher = createCipheriv('aes-256-gcm', key(), iv);
+  const cipher = createCipheriv('aes-256-gcm', current.key, iv);
   const data = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
-  return ['v1', iv, cipher.getAuthTag(), data]
-    .map((p) => (typeof p === 'string' ? p : p.toString('base64url')))
-    .join(':');
+  return ['v2', current.id, b64(iv), b64(cipher.getAuthTag()), b64(data)].join(':');
 }
 
-export function decryptSecret(stored: string): string {
-  const [v, iv, tag, data] = stored.split(':');
-  if (v !== 'v1' || !iv || !tag || !data) throw new Error('Unknown authenticator key format');
-  const decipher = createDecipheriv('aes-256-gcm', key(), Buffer.from(iv, 'base64url'));
+function open(key: Buffer, iv: string, tag: string, data: string): string {
+  const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
   decipher.setAuthTag(Buffer.from(tag, 'base64url'));
   return Buffer.concat([
     decipher.update(Buffer.from(data, 'base64url')),
     decipher.final(),
   ]).toString('utf8');
+}
+
+export class UnreadableSecretError extends Error {
+  constructor() {
+    super('Authenticator key was locked with a key that is not configured');
+  }
+}
+
+/**
+ * Reads a stored authenticator key with whichever configured key locked it. `stale` is true when
+ * that wasn't the current key, so the caller should store it again with `encryptSecret`.
+ * "v1" values (before key ids) are tried with the current key, then the previous one.
+ */
+export function readSecret(stored: string): { secret: string; stale: boolean } {
+  const { current, previous } = keyring();
+  const parts = stored.split(':');
+  if (parts[0] === 'v2' && parts.length === 5) {
+    const [, id, iv, tag, data] = parts as [string, string, string, string, string];
+    const key = [current, previous].find((k) => k?.id === id);
+    if (!key) throw new UnreadableSecretError();
+    return { secret: open(key.key, iv, tag, data), stale: key !== current };
+  }
+  if (parts[0] === 'v1' && parts.length === 4) {
+    const [, iv, tag, data] = parts as [string, string, string, string];
+    for (const key of [current, previous]) {
+      if (!key) continue;
+      try {
+        return { secret: open(key.key, iv, tag, data), stale: true };
+      } catch {
+        // GCM rejects the wrong key; try the next one.
+      }
+    }
+    throw new UnreadableSecretError();
+  }
+  throw new Error('Unknown authenticator key format');
+}
+
+export function decryptSecret(stored: string): string {
+  return readSecret(stored).secret;
 }
 
 // ───────────── Backup codes and device tokens ─────────────

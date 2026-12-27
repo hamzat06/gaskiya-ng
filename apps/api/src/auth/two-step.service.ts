@@ -25,6 +25,7 @@ import { PasswordsService } from './passwords.service.js';
 import {
   decryptSecret,
   encryptSecret,
+  readSecret,
   matchStep,
   newBackupCode,
   newDeviceToken,
@@ -359,7 +360,8 @@ export class TwoStepService {
 
     let ok = false;
     if ('code' in proof) {
-      const step = matchStep(decryptSecret(user.totpSecret), proof.code, user.totpLastStep);
+      const { secret, stale } = readSecret(user.totpSecret);
+      const step = matchStep(secret, proof.code, user.totpLastStep);
       if (step !== null) {
         // Only one request can move the step forward, so the same code can't log in twice.
         const { count } = await this.prisma.unscoped.user.updateMany({
@@ -367,7 +369,8 @@ export class TwoStepService {
             id: ticket.userId,
             OR: [{ totpLastStep: null }, { totpLastStep: { lt: step } }],
           },
-          data: { totpLastStep: step },
+          // Locked with the previous key during a key change: lock it again with the current one.
+          data: { totpLastStep: step, ...(stale ? { totpSecret: encryptSecret(secret) } : {}) },
         });
         ok = count === 1;
       }

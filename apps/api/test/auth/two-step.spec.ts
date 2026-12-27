@@ -2,12 +2,24 @@ import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
+import { rekeyAuthenticatorKeys } from '../../src/auth/totp-rekey.js';
 import { codeForStep, stepAt } from '../../src/auth/totp.js';
+import { env } from '../../src/config/env.js';
+import { randomBytes } from 'node:crypto';
 import { configureApp } from '../../src/configure-app.js';
 import { EmailService } from '../../src/notifications/email.service.js';
 import { Client, parseSetCookie } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, PASSWORD } from '../helpers/firms.js';
+
+/** Lets a test change TOTP_ENCRYPTION_KEY(_PREVIOUS) as if the server restarted with new values. */
+const keys = vi.hoisted(
+  () => ({}) as { TOTP_ENCRYPTION_KEY?: string; TOTP_ENCRYPTION_KEY_PREVIOUS?: string },
+);
+vi.mock('../../src/config/env.js', async (load) => {
+  const real = await load<typeof import('../../src/config/env.js')>();
+  return { ...real, env: () => ({ ...real.env(), ...keys }) };
+});
 
 let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
@@ -29,6 +41,8 @@ afterAll(async () => {
 
 afterEach(() => {
   vi.useRealTimers();
+  delete keys.TOTP_ENCRYPTION_KEY;
+  delete keys.TOTP_ENCRYPTION_KEY_PREVIOUS;
 });
 
 const settle = () => new Promise((r) => setTimeout(r, 80));
@@ -69,7 +83,9 @@ describe('Setting up two-step login', () => {
     expect((await otherDevice.get('/me')).status).toBe(200);
 
     const { secret } = (await admin.post('/me/two-step/setup')).body;
-    const wrong = await admin.post('/me/two-step/enable', { code: '000000' === code(secret) ? '111111' : '000000' });
+    const wrong = await admin.post('/me/two-step/enable', {
+      code: '000000' === code(secret) ? '111111' : '000000',
+    });
     expect(wrong.status).toBe(400);
     expect(wrong.body.error.code).toBe('CODE_INVALID');
     expect((await admin.get('/me/two-step')).body.enabled).toBe(false);
@@ -91,7 +107,7 @@ describe('Setting up two-step login', () => {
 
     // The key is stored encrypted, never as the base32 the app shows; backup codes only as hashes.
     const user = await unscoped.user.findUniqueOrThrow({ where: { email: adminEmail } });
-    expect(user.totpSecret).toMatch(/^v1:/);
+    expect(user.totpSecret).toMatch(/^v2:[0-9a-f]{8}:/);
     expect(user.totpSecret).not.toContain(secret);
     const stored = await unscoped.backupCode.findMany({ where: { userId: user.id } });
     expect(stored.map((s) => s.codeHash)).not.toContain(on.body.backupCodes[0].replace('-', ''));
@@ -104,10 +120,16 @@ describe('Setting up two-step login', () => {
     const { secret } = (await admin.post('/me/two-step/setup')).body;
     const bad = code(secret) === '123456' ? '654321' : '123456';
     for (let i = 0; i < 4; i++) {
-      expect((await admin.post('/me/two-step/enable', { code: bad })).body.error.code).toBe('CODE_INVALID');
+      expect((await admin.post('/me/two-step/enable', { code: bad })).body.error.code).toBe(
+        'CODE_INVALID',
+      );
     }
-    expect((await admin.post('/me/two-step/enable', { code: bad })).body.error.code).toBe('CODE_LOCKED');
-    expect((await admin.post('/me/two-step/enable', { code: code(secret) })).body.error.code).toBe('CODE_LOCKED');
+    expect((await admin.post('/me/two-step/enable', { code: bad })).body.error.code).toBe(
+      'CODE_LOCKED',
+    );
+    expect((await admin.post('/me/two-step/enable', { code: code(secret) })).body.error.code).toBe(
+      'CODE_LOCKED',
+    );
     const again = (await admin.post('/me/two-step/setup')).body.secret;
     expect((await admin.post('/me/two-step/enable', { code: code(again) })).status).toBe(200);
   });
@@ -129,9 +151,14 @@ describe('Logging in with two-step login', () => {
     expect(Number(ticket.attributes['max-age'])).toBe(300);
     expect((await c.get('/me')).status).toBe(401);
 
-    const wrong = await c.post('/auth/two-step', { code: code(secret) === '000000' ? '111111' : '000000' });
+    const wrong = await c.post('/auth/two-step', {
+      code: code(secret) === '000000' ? '111111' : '000000',
+    });
     expect(wrong.status).toBe(400);
-    expect(wrong.body.error).toMatchObject({ code: 'CODE_INVALID', message: "That code didn't work. Check your app and try again." });
+    expect(wrong.body.error).toMatchObject({
+      code: 'CODE_INVALID',
+      message: "That code didn't work. Check your app and try again.",
+    });
 
     const ok = await c.post('/auth/two-step', { code: code(secret) });
     expect(ok.status).toBe(200);
@@ -180,7 +207,10 @@ describe('Logging in with two-step login', () => {
     }
     const { c } = await login(adminEmail);
     const right = await c.post('/auth/two-step', { code: code(secret) });
-    expect(right.body.error).toMatchObject({ code: 'CODE_LOCKED', message: expect.stringContaining('15 minutes') });
+    expect(right.body.error).toMatchObject({
+      code: 'CODE_LOCKED',
+      message: expect.stringContaining('15 minutes'),
+    });
   });
 
   it('without the code-screen cookie there is nothing to complete', async () => {
@@ -203,8 +233,12 @@ describe('Logging in with two-step login', () => {
     expect((await c.get('/me/two-step')).body.backupCodesLeft).toBe(9);
 
     const again = (await login(adminEmail)).c;
-    expect((await again.post('/auth/two-step', { backupCode: one })).body.error.code).toBe('CODE_INVALID');
-    expect((await again.post('/auth/two-step', { backupCode: backupCodes[1]!.replace('-', '') })).status).toBe(200);
+    expect((await again.post('/auth/two-step', { backupCode: one })).body.error.code).toBe(
+      'CODE_INVALID',
+    );
+    expect(
+      (await again.post('/auth/two-step', { backupCode: backupCodes[1]!.replace('-', '') })).status,
+    ).toBe(200);
   });
 
   it('"don\'t ask again on this device" skips the code for 30 days, for that account only', async () => {
@@ -212,8 +246,13 @@ describe('Logging in with two-step login', () => {
     const { secret } = await enable(admin);
     nextStep();
     const { c } = await login(adminEmail);
-    expect((await c.post('/auth/two-step', { code: code(secret), trustDevice: true })).status).toBe(200);
-    const trust = c.setCookieHeaders().map(parseSetCookie).find((x) => x.name === 'gsk_trust')!;
+    expect((await c.post('/auth/two-step', { code: code(secret), trustDevice: true })).status).toBe(
+      200,
+    );
+    const trust = c
+      .setCookieHeaders()
+      .map(parseSetCookie)
+      .find((x) => x.name === 'gsk_trust')!;
     expect(trust.attributes.httponly).toBe(true);
     expect(Number(trust.attributes['max-age'])).toBe(30 * 24 * 3600);
 
@@ -227,12 +266,19 @@ describe('Logging in with two-step login', () => {
     const otherKey = await enable(other.admin);
     expect(otherKey.secret).toBeTruthy();
     await c.post('/auth/logout');
-    expect((await c.post('/auth/login', { email: other.adminEmail, password: PASSWORD })).body.next).toBe('two-step');
+    expect(
+      (await c.post('/auth/login', { email: other.adminEmail, password: PASSWORD })).body.next,
+    ).toBe('two-step');
 
     // Expired trust asks again.
     await c.post('/auth/logout');
-    await unscoped.trustedDevice.updateMany({ where: { user: { email: adminEmail } }, data: { expiresAt: new Date(Date.now() - 1000) } });
-    expect((await c.post('/auth/login', { email: adminEmail, password: PASSWORD })).body.next).toBe('two-step');
+    await unscoped.trustedDevice.updateMany({
+      where: { user: { email: adminEmail } },
+      data: { expiresAt: new Date(Date.now() - 1000) },
+    });
+    expect((await c.post('/auth/login', { email: adminEmail, password: PASSWORD })).body.next).toBe(
+      'two-step',
+    );
   });
 
   it('a password reset forgets trusted devices', async () => {
@@ -244,8 +290,18 @@ describe('Logging in with two-step login', () => {
     await c.post('/auth/password/forgot', { email: adminEmail });
     await settle();
     const resetCode = sent(adminEmail, 'auth.reset-password')!.text.match(/\b(\d{6})\b/)![1];
-    expect((await c.post('/auth/password/reset', { email: adminEmail, code: resetCode, password: PASSWORD })).status).toBe(204);
-    expect((await c.post('/auth/login', { email: adminEmail, password: PASSWORD })).body.next).toBe('two-step');
+    expect(
+      (
+        await c.post('/auth/password/reset', {
+          email: adminEmail,
+          code: resetCode,
+          password: PASSWORD,
+        })
+      ).status,
+    ).toBe(204);
+    expect((await c.post('/auth/login', { email: adminEmail, password: PASSWORD })).body.next).toBe(
+      'two-step',
+    );
   });
 
   it('signing up again with an existing account and its right password still asks for the code', async () => {
@@ -272,13 +328,24 @@ describe('Turning it off and new backup codes', () => {
     const { admin, adminEmail } = await h.newFirm();
     const { secret } = await enable(admin);
     nextStep();
-    const wrongPw = await admin.post('/me/two-step/disable', { password: 'not the password', code: code(secret) });
+    const wrongPw = await admin.post('/me/two-step/disable', {
+      password: 'not the password',
+      code: code(secret),
+    });
     expect(wrongPw.status).toBe(400);
     expect(wrongPw.body.error.fields.password).toBeTruthy();
-    const wrongCode = await admin.post('/me/two-step/disable', { password: PASSWORD, code: code(secret) === '000000' ? '111111' : '000000' });
+    const wrongCode = await admin.post('/me/two-step/disable', {
+      password: PASSWORD,
+      code: code(secret) === '000000' ? '111111' : '000000',
+    });
     expect(wrongCode.body.error.code).toBe('CODE_INVALID');
-    expect((await admin.post('/me/two-step/disable', { password: PASSWORD, code: code(secret) })).status).toBe(204);
-    expect((await admin.get('/me/two-step')).body).toMatchObject({ enabled: false, backupCodesLeft: 0 });
+    expect(
+      (await admin.post('/me/two-step/disable', { password: PASSWORD, code: code(secret) })).status,
+    ).toBe(204);
+    expect((await admin.get('/me/two-step')).body).toMatchObject({
+      enabled: false,
+      backupCodesLeft: 0,
+    });
     await settle();
     expect(sent(adminEmail, 'auth.two-step-off')).toBeTruthy();
     expect((await login(adminEmail)).res.body.next).toBe('firm');
@@ -287,20 +354,31 @@ describe('Turning it off and new backup codes', () => {
   it('new backup codes need the password and replace the old ones', async () => {
     const { admin, adminEmail } = await h.newFirm();
     const { backupCodes: old } = await enable(admin);
-    expect((await admin.post('/me/two-step/backup-codes', { password: 'nope nope nope' })).status).toBe(400);
+    expect(
+      (await admin.post('/me/two-step/backup-codes', { password: 'nope nope nope' })).status,
+    ).toBe(400);
     const fresh = await admin.post('/me/two-step/backup-codes', { password: PASSWORD });
     expect(fresh.status).toBe(200);
     expect(fresh.body.backupCodes).toHaveLength(10);
     const { c } = await login(adminEmail);
-    expect((await c.post('/auth/two-step', { backupCode: old[0] })).body.error.code).toBe('CODE_INVALID');
-    expect((await c.post('/auth/two-step', { backupCode: fresh.body.backupCodes[0] })).status).toBe(200);
+    expect((await c.post('/auth/two-step', { backupCode: old[0] })).body.error.code).toBe(
+      'CODE_INVALID',
+    );
+    expect((await c.post('/auth/two-step', { backupCode: fresh.body.backupCodes[0] })).status).toBe(
+      200,
+    );
   });
 });
 
 describe('Firms that require two-step login', () => {
   it('only an Admin who has it on can require it; then members must set it up before any firm data', async () => {
     const { admin, slug, firm } = await h.newFirm();
-    const { person: lawyer, email: lawyerEmail } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
+    const { person: lawyer, email: lawyerEmail } = await h.join(
+      admin,
+      slug,
+      'LAWYER',
+      'Bola Lawyer',
+    );
 
     const notYet = await admin.put('/firm/two-step', { required: true });
     expect(notYet.status).toBe(409);
@@ -325,7 +403,10 @@ describe('Firms that require two-step login', () => {
     expect((await lawyer.get('/clients')).status).toBe(200);
 
     nextStep();
-    const off = await lawyer.post('/me/two-step/disable', { password: PASSWORD, code: code(secret) });
+    const off = await lawyer.post('/me/two-step/disable', {
+      password: PASSWORD,
+      code: code(secret),
+    });
     expect(off.status).toBe(403);
     expect(off.body.error.message).toContain(firm.name);
     expect(lawyerEmail).toBeTruthy();
@@ -345,9 +426,17 @@ describe('Firms that require two-step login', () => {
 describe('An Admin resets a member who lost their phone (decision A)', () => {
   it('resets it, emails the member naming the Admin and firm, and the next login needs only the password', async () => {
     const { admin, slug, firm } = await h.newFirm();
-    const { person, email: lawyerEmail, membershipId } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
+    const {
+      person,
+      email: lawyerEmail,
+      membershipId,
+    } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
     await enable(person);
-    expect((await admin.get('/members')).body.members.find((m: { membershipId: string }) => m.membershipId === membershipId).twoStepEnabled).toBe(true);
+    expect(
+      (await admin.get('/members')).body.members.find(
+        (m: { membershipId: string }) => m.membershipId === membershipId,
+      ).twoStepEnabled,
+    ).toBe(true);
 
     expect((await person.post(`/members/${membershipId}/reset-two-step`)).status).toBe(403);
     expect((await admin.post(`/members/${membershipId}/reset-two-step`)).status).toBe(204);
@@ -390,3 +479,72 @@ describe('Closing an account', () => {
 });
 
 void offsetMs;
+
+describe('Changing the encryption key (README "Changing the two-step key")', () => {
+  const newKey = () => randomBytes(32).toString('base64');
+  const stored = async (email: string) =>
+    (await unscoped.user.findFirstOrThrow({ where: { email }, select: { totpSecret: true } }))
+      .totpSecret!;
+  const keyId = (v: string) => v.split(':')[1];
+
+  it('with the old key as previous, logins keep working and move each key to the new one', async () => {
+    const oldKey = newKey();
+    keys.TOTP_ENCRYPTION_KEY = oldKey;
+    const { admin, adminEmail } = await h.newFirm();
+    const { secret } = await enable(admin);
+    const before = await stored(adminEmail);
+
+    keys.TOTP_ENCRYPTION_KEY = newKey();
+    keys.TOTP_ENCRYPTION_KEY_PREVIOUS = oldKey;
+    nextStep();
+    const { c } = await login(adminEmail);
+    expect((await c.post('/auth/two-step', { code: code(secret) })).status).toBe(200);
+    const after = await stored(adminEmail);
+    expect(keyId(after)).not.toBe(keyId(before));
+
+    // The old key can go now: this account no longer needs it.
+    delete keys.TOTP_ENCRYPTION_KEY_PREVIOUS;
+    nextStep();
+    const again = await login(adminEmail);
+    expect((await again.c.post('/auth/two-step', { code: code(secret) })).status).toBe(200);
+  });
+
+  it('the rekey command moves everyone at once, and runs again with nothing to do', async () => {
+    const oldKey = newKey();
+    keys.TOTP_ENCRYPTION_KEY = oldKey;
+    const { admin, adminEmail } = await h.newFirm();
+    const { secret } = await enable(admin);
+
+    keys.TOTP_ENCRYPTION_KEY = newKey();
+    keys.TOTP_ENCRYPTION_KEY_PREVIOUS = oldKey;
+    // Keys saved by other tests under other keys can't be read here; only ours matters.
+    const first = await rekeyAuthenticatorKeys(unscoped);
+    expect(first.moved).toBeGreaterThanOrEqual(1);
+    const second = await rekeyAuthenticatorKeys(unscoped);
+    expect(second.moved).toBe(0);
+    expect(second.unreadable).toBe(first.unreadable);
+
+    delete keys.TOTP_ENCRYPTION_KEY_PREVIOUS;
+    nextStep();
+    const { c } = await login(adminEmail);
+    expect((await c.post('/auth/two-step', { code: code(secret) })).status).toBe(200);
+  });
+
+  it('without the old key, its accounts are counted as unreadable (keep the old key until 0)', async () => {
+    const oldKey = newKey();
+    keys.TOTP_ENCRYPTION_KEY = oldKey;
+    const { admin, adminEmail } = await h.newFirm();
+    await enable(admin);
+    const lockedWith = keyId(await stored(adminEmail));
+
+    keys.TOTP_ENCRYPTION_KEY = newKey();
+    const r = await rekeyAuthenticatorKeys(unscoped);
+    expect(r.unreadable).toBeGreaterThanOrEqual(1);
+    expect(keyId(await stored(adminEmail))).toBe(lockedWith); // left untouched
+
+    keys.TOTP_ENCRYPTION_KEY_PREVIOUS = oldKey;
+    const fixed = await rekeyAuthenticatorKeys(unscoped);
+    expect(fixed.unreadable).toBe(r.unreadable - 1);
+    expect(env().TOTP_ENCRYPTION_KEY).toBe(keys.TOTP_ENCRYPTION_KEY);
+  });
+});
