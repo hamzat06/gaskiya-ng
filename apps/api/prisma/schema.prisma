@@ -246,15 +246,17 @@ model Firm {
 }
 
 model Membership {
-  id              String           @id @default(uuid(7)) @db.Uuid
-  userId          String           @map("user_id") @db.Uuid
-  firmId          String           @map("firm_id") @db.Uuid
-  role            Role
-  status          MembershipStatus @default(ACTIVE)
-  deactivatedAt   DateTime?        @map("deactivated_at") @db.Timestamptz(3)
-  deactivatedById String?          @map("deactivated_by") @db.Uuid
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                      String           @id @default(uuid(7)) @db.Uuid
+  userId                  String           @map("user_id") @db.Uuid
+  firmId                  String           @map("firm_id") @db.Uuid
+  role                    Role
+  status                  MembershipStatus @default(ACTIVE)
+  deactivatedAt           DateTime?        @map("deactivated_at") @db.Timestamptz(3)
+  deactivatedById         String?          @map("deactivated_by") @db.Uuid
+  /// Onboarding step "choose notification settings" (decision 1, 2 Jan).
+  notificationsReviewedAt DateTime?        @map("notifications_reviewed_at") @db.Timestamptz(3)
+  createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   user                   User                    @relation(fields: [userId], references: [id], onDelete: Restrict)
   firm                   Firm                    @relation(fields: [firmId], references: [id], onDelete: Restrict)
@@ -392,6 +394,7 @@ model Client {
   @@index([firmId, nameNorm])
   @@index([firmId, phone])
   @@index([firmId, deletedAt])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_name_trgm_idx") // conflict check, search
   @@map("clients")
 }
 
@@ -429,6 +432,7 @@ model Case {
   @@index([firmId, status])
   @@index([firmId, clientId])
   @@index([firmId, deletedAt])
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "cases_title_trgm_idx")
   @@map("cases")
 }
 
@@ -447,6 +451,7 @@ model CaseParty {
 
   @@index([firmId, nameNorm])
   @@index([caseId])
+  @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "case_parties_name_trgm_idx")
   @@map("case_parties")
 }
 
@@ -542,6 +547,7 @@ model Document {
   @@unique([firmId, id])
   @@index([firmId, caseId])
   @@index([firmId, deletedAt])
+  @@index([fileName(ops: raw("gin_trgm_ops"))], type: Gin, map: "documents_file_name_trgm_idx")
   @@map("documents")
 }
 
