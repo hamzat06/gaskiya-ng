@@ -126,7 +126,7 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
   const docs = q.data?.documents ?? [];
 
   return (
-    <section aria-labelledby="documents-heading">
+    <section id="documents" aria-labelledby="documents-heading" className="scroll-mt-20">
       <Card className="overflow-hidden">
         <CardHeader
           id="documents-heading"

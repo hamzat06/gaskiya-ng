@@ -28,6 +28,7 @@ import {
 import { api } from '@/lib/api';
 import { apexUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
+import { SearchPalette } from '@/components/search/search-palette';
 import { FirmMenu } from './firm-menu';
 import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
 
@@ -107,7 +108,9 @@ export function AppShell({
           <Link href="/" className="lg:hidden" aria-label="Gaskiya home">
             <Logo surface="light" size="sm" />
           </Link>
-          <div className="flex-1" />
+          <div className="flex flex-1 justify-end sm:justify-start">
+            <SearchPalette />
+          </div>
           <AccountMenu me={me} role={ROLE_LABEL[firm.membership.role]} isAdmin={isAdmin} />
         </header>
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 lg:px-8 lg:pt-8">
