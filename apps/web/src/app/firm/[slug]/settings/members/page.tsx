@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/dates';
 import { applyApiError } from '@/lib/forms';
@@ -42,6 +43,7 @@ export default function MembersPage() {
     queryFn: () => api<InvitesResponse>('/invites'),
     enabled: isAdmin,
   });
+  const [tab, setTab] = useState('people');
   const refresh = () =>
     Promise.all([
       qc.invalidateQueries({ queryKey: ['members'] }),
@@ -53,10 +55,11 @@ export default function MembersPage() {
   }
 
   const seats = members.data?.seats;
+
   const full = seats?.limit != null && seats.used >= seats.limit;
 
   return (
-    <div className="mx-auto max-w-3xl space-y-8">
+    <div className="mx-auto max-w-3xl space-y-6">
       <header>
         <h1 className="font-display text-2xl font-semibold text-evergreen">Members</h1>
         {seats ? (
@@ -69,45 +72,79 @@ export default function MembersPage() {
         ) : null}
       </header>
 
-      <InviteForm full={full} onDone={refresh} />
+      <Tabs value={tab} onValueChange={setTab}>
+        <TabsList aria-label="Members">
+          <TabsTrigger value="people">
+            People <Count n={members.data?.members.length} />
+          </TabsTrigger>
+          <TabsTrigger value="pending">
+            Pending<span className="hidden sm:inline"> invites</span> <Count n={invites.data?.invites.length} />
+          </TabsTrigger>
+          <TabsTrigger value="invite">
+            Invite<span className="hidden sm:inline"> someone</span>
+          </TabsTrigger>
+        </TabsList>
 
-      <section aria-labelledby="pending-heading" className="space-y-3">
-        <h2 id="pending-heading" className="font-semibold">
-          Pending invites
-        </h2>
-        {invites.error ? (
-          <Alert>{errorText(invites.error, 'Could not load invites.')}</Alert>
-        ) : null}
-        {invites.data && invites.data.invites.length === 0 ? (
-          <p className="text-sm text-muted-foreground">No pending invites.</p>
-        ) : null}
-        <ul className="divide-y rounded-lg border bg-white">
-          {invites.data?.invites.map((i) => (
-            <InviteRow key={i.id} invite={i} onDone={refresh} />
-          ))}
-        </ul>
-      </section>
+        <TabsContent value="people" className="space-y-3">
+          {members.error ? (
+            <Alert>{errorText(members.error, 'Could not load members.')}</Alert>
+          ) : null}
+          <ul className="divide-y rounded-lg border bg-white">
+            {members.data?.members.map((m) => (
+              <MemberRow key={m.membershipId} member={m} onDone={refresh} />
+            ))}
+          </ul>
+        </TabsContent>
 
-      <section aria-labelledby="members-heading" className="space-y-3">
-        <h2 id="members-heading" className="font-semibold">
-          People
-        </h2>
-        {members.error ? (
-          <Alert>{errorText(members.error, 'Could not load members.')}</Alert>
-        ) : null}
-        <ul className="divide-y rounded-lg border bg-white">
-          {members.data?.members.map((m) => (
-            <MemberRow key={m.membershipId} member={m} onDone={refresh} />
-          ))}
-        </ul>
-      </section>
+        <TabsContent value="pending" className="space-y-3">
+          {invites.error ? (
+            <Alert>{errorText(invites.error, 'Could not load invites.')}</Alert>
+          ) : null}
+          {invites.data && invites.data.invites.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No pending invites.{' '}
+              <button
+                type="button"
+                className="font-medium text-emerald-strong hover:underline"
+                onClick={() => setTab('invite')}
+              >
+                Invite someone
+              </button>
+            </p>
+          ) : null}
+          {invites.data?.invites.length ? (
+            <ul className="divide-y rounded-lg border bg-white">
+              {invites.data.invites.map((i) => (
+                <InviteRow key={i.id} invite={i} onDone={refresh} />
+              ))}
+            </ul>
+          ) : null}
+        </TabsContent>
+
+        <TabsContent value="invite">
+          <InviteForm full={full} onDone={refresh} onShowPending={() => setTab('pending')} />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }
 
 type InviteValues = z.input<typeof CreateInviteBody>;
 
-function InviteForm({ full, onDone }: { full: boolean; onDone: () => Promise<unknown> }) {
+function Count({ n }: { n: number | undefined }) {
+  if (n === undefined) return null;
+  return <span className="rounded-full bg-muted px-2 text-xs text-foreground">{n}</span>;
+}
+
+function InviteForm({
+  full,
+  onDone,
+  onShowPending,
+}: {
+  full: boolean;
+  onDone: () => Promise<unknown>;
+  onShowPending: () => void;
+}) {
   const [formError, setFormError] = useState('');
   const [sent, setSent] = useState('');
   const { register, handleSubmit, setError, reset, formState } = useForm<InviteValues>({
@@ -138,7 +175,14 @@ function InviteForm({ full, onDone }: { full: boolean; onDone: () => Promise<unk
       </p>
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
-        {sent ? <Alert tone="success">{sent}</Alert> : null}
+        {sent ? (
+          <Alert tone="success">
+            {sent}{' '}
+            <button type="button" className="font-medium underline" onClick={onShowPending}>
+              See pending invites
+            </button>
+          </Alert>
+        ) : null}
         {full ? (
           <Alert tone="info">
             All seats are in use. Remove someone or cancel an invite to invite another person.
