@@ -487,10 +487,11 @@ model Hearing {
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  firm            Firm     @relation(fields: [firmId], references: [id], onDelete: Restrict)
-  case            Case     @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
-  nextHearing     Hearing? @relation("HearingAdjournedTo", fields: [nextHearingId], references: [id], onDelete: SetNull)
-  previousHearing Hearing? @relation("HearingAdjournedTo")
+  firm            Firm      @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case            Case      @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  nextHearing     Hearing?  @relation("HearingAdjournedTo", fields: [nextHearingId], references: [id], onDelete: SetNull)
+  previousHearing Hearing?  @relation("HearingAdjournedTo")
+  outcomeNote     CaseNote?
 
   @@index([firmId, startsAt])
   @@index([caseId, startsAt])
@@ -505,12 +506,14 @@ model CaseNote {
   authorName String    @map("author_name")
   body       String
   isSystem   Boolean   @default(false) @map("is_system")
+  hearingId  String?   @unique @map("hearing_id") @db.Uuid // the automatic note for a hearing's outcome
   editedAt   DateTime? @map("edited_at") @db.Timestamptz(3)
   createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
-  case Case @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  firm    Firm     @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case    Case     @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  hearing Hearing? @relation(fields: [hearingId], references: [id], onDelete: SetNull)
 
   @@index([caseId, createdAt(sort: Desc)])
   @@map("case_notes")

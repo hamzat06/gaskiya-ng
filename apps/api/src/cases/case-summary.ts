@@ -35,7 +35,7 @@ export function caseSummarySelect(now = new Date()) {
       select: { membership: { select: personSelect } },
     },
     hearings: {
-      where: { startsAt: { gte: startOfLagosToday(now) } },
+      where: { startsAt: { gte: startOfLagosToday(now) }, outcomeRecordedAt: null },
       orderBy: { startsAt: 'asc' },
       take: 1,
       select: { startsAt: true },

@@ -19,13 +19,13 @@ function layout(title: string, body: string): string {
   return `<!doctype html><html><body style="margin:0;background:#f7f5ee;font-family:Inter,Arial,sans-serif;color:#1a1f1d">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:8px;overflow:hidden">
-<tr><td style="background:#0b2f29;color:#ffffff;padding:16px 24px;font-size:18px;font-weight:600">Gaskiya<span style="color:#c8a05a">.</span></td></tr>
+<tr><td style="background:#012821;color:#ffffff;padding:16px 24px;font-size:18px;font-weight:600">Gaskiya<span style="color:#c8a05a">.</span></td></tr>
 <tr><td style="padding:24px"><h1 style="font-size:18px;margin:0 0 12px">${esc(title)}</h1>${body}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
 const codeBlock = (code: string) =>
-  `<p style="font-size:28px;letter-spacing:6px;font-weight:700;margin:16px 0;color:#0b2f29">${esc(code)}</p>`;
+  `<p style="font-size:28px;letter-spacing:6px;font-weight:700;margin:16px 0;color:#012821">${esc(code)}</p>`;
 
 export function verifyEmailTemplate(name: string, code: string): RenderedEmail {
   const first = name.split(' ')[0] ?? name;
@@ -112,6 +112,63 @@ export function casesUnassignedTemplate(p: {
     html: layout(
       'Cases need someone assigned',
       `<p>${esc(p.personName)} is no longer in ${esc(p.firmName)}. These open cases now have nobody assigned:</p><ul>${lines.map((l) => `<li>${esc(l)}</li>`).join('')}</ul><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Open Gaskiya</a></p>`,
+    ),
+  };
+}
+
+export interface HearingLine {
+  /** "9:30 am", or "Time not set". */
+  time: string;
+  purpose: string;
+  caseTitle: string;
+  suitNumber: string | null;
+  court: string | null;
+  link: string;
+}
+
+const hearingText = (h: HearingLine) =>
+  [`${h.time} · ${h.purpose}: ${h.caseTitle}`, h.suitNumber, h.court].filter(Boolean).join('\n  ');
+
+const hearingHtml = (h: HearingLine) =>
+  `<tr><td style="padding:10px 0;border-top:1px solid #e7e4da;vertical-align:top;width:84px;font-weight:600;color:#047857">${esc(h.time)}</td><td style="padding:10px 0;border-top:1px solid #e7e4da"><a href="${esc(h.link)}" style="color:#1a1f1d;font-weight:600;text-decoration:none">${esc(h.caseTitle)}</a><div style="color:#4b5550;font-size:13px">${esc([h.purpose, h.suitNumber, h.court].filter(Boolean).join(' · '))}</div></td></tr>`;
+
+/** To each person assigned to a case, about 24 hours before a hearing. */
+export function hearingReminderTemplate(p: {
+  name: string;
+  firmName: string;
+  /** "tomorrow, Tue 14 Jan 2027" or "today, Tue 14 Jan 2027". */
+  dayLabel: string;
+  hearing: HearingLine;
+}): RenderedEmail {
+  const h = p.hearing;
+  return {
+    template: 'hearings.reminder',
+    subject: `Hearing ${p.dayLabel.split(',')[0]}: ${h.caseTitle} (${h.purpose}, ${h.time})`,
+    text: `Hello ${p.name},\n\nA hearing on one of your ${p.firmName} cases is ${p.dayLabel}:\n\n${hearingText(h)}\n\nOpen the case: ${h.link}\n\nAll times are Lagos time.`,
+    html: layout(
+      `Hearing ${p.dayLabel}`,
+      `<p>Hello ${esc(p.name)}, a hearing on one of your ${esc(p.firmName)} cases is ${esc(p.dayLabel)}:</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${hearingHtml(h)}</table><p style="margin-top:16px"><a href="${esc(h.link)}" style="display:inline-block;background:#047857;color:#ffffff;padding:12px 20px;border-radius:6px;font-weight:600;text-decoration:none">Open the case</a></p><p style="color:#4b5550;font-size:13px">All times are Lagos time.</p>`,
+    ),
+  };
+}
+
+/** 7:00 am Lagos: the day's hearings. Admins get the whole firm's, others their own cases'. */
+export function dailyDigestTemplate(p: {
+  name: string;
+  firmName: string;
+  dateLabel: string;
+  hearings: HearingLine[];
+  link: string;
+}): RenderedEmail {
+  const n = p.hearings.length;
+  const count = `${n} hearing${n === 1 ? '' : 's'}`;
+  return {
+    template: 'hearings.daily-digest',
+    subject: `Today in court: ${count} · ${p.dateLabel}`,
+    text: `Good morning ${p.name},\n\n${p.firmName} has ${count} today (${p.dateLabel}):\n\n${p.hearings.map((h) => `- ${hearingText(h)}`).join('\n\n')}\n\nSee them all: ${p.link}\n\nAll times are Lagos time.`,
+    html: layout(
+      `Today in court: ${count}`,
+      `<p>Good morning ${esc(p.name)}. Here is ${esc(p.dateLabel)} for ${esc(p.firmName)}:</p><table role="presentation" width="100%" cellpadding="0" cellspacing="0">${p.hearings.map(hearingHtml).join('')}</table><p style="margin-top:16px"><a href="${esc(p.link)}" style="color:#047857;font-weight:600">See all hearings</a></p><p style="color:#4b5550;font-size:13px">All times are Lagos time.</p>`,
     ),
   };
 }

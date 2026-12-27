@@ -71,7 +71,7 @@ export class CasesService {
         id: true,
         updatedAt: true,
         hearings: {
-          where: { startsAt: { gte: startOfLagosToday(now) } },
+          where: { startsAt: { gte: startOfLagosToday(now) }, outcomeRecordedAt: null },
           orderBy: { startsAt: 'asc' },
           take: 1,
           select: { startsAt: true },

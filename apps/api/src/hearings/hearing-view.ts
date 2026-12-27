@@ -1,0 +1,60 @@
+import { EDIT_WINDOW_HOURS, type Hearing, lagosDateKey } from '@gaskiya/shared';
+import type { Prisma } from '../../generated/prisma/client.js';
+
+/** Fields every hearing response needs. */
+export const hearingSelect = {
+  id: true,
+  caseId: true,
+  date: true,
+  time: true,
+  startsAt: true,
+  purpose: true,
+  purposeDetail: true,
+  outcome: true,
+  adjournmentReason: true,
+  outcomeRecordedAt: true,
+  recordedById: true,
+  recordedByName: true,
+  createdByName: true,
+  nextHearing: { select: { id: true, date: true, time: true, outcomeRecordedAt: true } },
+  previousHearing: { select: { id: true } },
+} satisfies Prisma.HearingSelect;
+
+export type HearingRow = Prisma.HearingGetPayload<{ select: typeof hearingSelect }>;
+
+/** A `@db.Date` value (UTC midnight) as "2027-01-14". */
+export const dateKey = (d: Date) => d.toISOString().slice(0, 10);
+
+/** "2027-01-14" as the value Prisma stores in a `@db.Date` column. */
+export const dateValue = (key: string) => new Date(`${key}T00:00:00Z`);
+
+export function toHearing(h: HearingRow, viewer: { userId: string }, now = new Date()): Hearing {
+  const key = dateKey(h.date);
+  const today = lagosDateKey(now);
+  const recorded = h.outcomeRecordedAt;
+  const withinWindow = !!recorded && now.getTime() - recorded.getTime() < EDIT_WINDOW_HOURS * 3600_000;
+  return {
+    id: h.id,
+    caseId: h.caseId,
+    date: key,
+    time: h.time,
+    startsAt: h.startsAt.toISOString(),
+    purpose: h.purpose,
+    purposeDetail: h.purposeDetail,
+    state: recorded ? 'DONE' : key < today ? 'MISSING' : 'UPCOMING',
+    outcome: h.outcome,
+    adjourned: h.adjournmentReason !== null,
+    adjournmentReason: h.adjournmentReason,
+    outcomeRecordedAt: recorded?.toISOString() ?? null,
+    recordedByName: h.recordedByName,
+    createdByName: h.createdByName,
+    nextHearing: h.nextHearing
+      ? { id: h.nextHearing.id, date: dateKey(h.nextHearing.date), time: h.nextHearing.time }
+      : null,
+    previousHearingId: h.previousHearing?.id ?? null,
+    canRecordOutcome: !recorded && key <= today,
+    canCorrectOutcome:
+      withinWindow && h.recordedById === viewer.userId && !h.nextHearing?.outcomeRecordedAt,
+    canEdit: !recorded,
+  };
+}

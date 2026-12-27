@@ -14,11 +14,13 @@ import { ApiExceptionFilter } from './common/http/api-exception.filter.js';
 import { JsonOnlyMiddleware } from './common/http/json-only.middleware.js';
 import { FirmsModule } from './firms/firms.module.js';
 import { HealthModule } from './health/health.module.js';
+import { HearingsModule } from './hearings/hearings.module.js';
 import { InspectorRequestMiddleware } from './inspector/inspector-request.middleware.js';
 import { InspectorModule } from './inspector/inspector.module.js';
 import { InvitesModule } from './invites/invites.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { MembershipsModule } from './memberships/memberships.module.js';
+import { NotesModule } from './notes/notes.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -42,6 +44,8 @@ import { UsersModule } from './users/users.module.js';
     InvitesModule,
     ClientsModule,
     CasesModule,
+    HearingsModule,
+    NotesModule,
   ],
   providers: [
     // Global guards run in this order (CLAUDE.md): throttle -> auth -> email verified ->

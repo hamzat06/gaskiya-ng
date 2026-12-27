@@ -1,0 +1,321 @@
+import { Injectable } from '@nestjs/common';
+import {
+  addDays,
+  type CaseHearingsResponse,
+  EDIT_WINDOW_HOURS,
+  formatDateKey,
+  formatTime,
+  type Hearing,
+  HEARING_PURPOSE_LABEL,
+  HearingBody,
+  HearingsQuery,
+  type HearingsResponse,
+  lagosDateKey,
+  lagosInstant,
+  OutcomeBody,
+  type OutcomeResponse,
+  PAGE_SIZE,
+} from '@gaskiya/shared';
+import type { z } from 'zod';
+import type { Prisma } from '../../generated/prisma/client.js';
+import { visibleCases } from '../cases/case-access.js';
+import { personRef, personSelect } from '../cases/case-summary.js';
+import { type CurrentMember, currentMember } from '../common/context/current-member.js';
+import { AppError, Errors } from '../common/http/app-error.js';
+import type { ScopedTx } from '../prisma/prisma.factory.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { dateKey, dateValue, type HearingRow, hearingSelect, toHearing } from './hearing-view.js';
+
+type HearingInput = z.output<typeof HearingBody>;
+type OutcomeInput = z.output<typeof OutcomeBody>;
+type ListQuery = z.output<typeof HearingsQuery>;
+
+const fieldError = (field: string, message: string) =>
+  new AppError('VALIDATION', 400, 'Some fields need attention.', { [field]: [message] });
+
+const ALREADY_RECORDED = 'An outcome has already been recorded for this hearing.';
+
+/**
+ * Hearings and outcomes (SPEC "Hearings and reminders"). Every query goes through the hearing's
+ * case and `visibleCases`, so Lawyers and Staff only reach hearings on cases they're assigned to.
+ */
+@Injectable()
+export class HearingsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // ───────────── Reading ─────────────
+
+  async list(query: ListQuery): Promise<HearingsResponse> {
+    const me = currentMember();
+    const now = new Date();
+    const today = lagosDateKey(now);
+    const caseWhere: Prisma.CaseWhereInput = {
+      AND: [visibleCases(me), query.mine ? { assignments: { some: { membershipId: me.membershipId } } } : {}],
+    };
+    const byView: Record<ListQuery['view'], Prisma.HearingWhereInput> = {
+      upcoming: {
+        date: {
+          gte: dateValue(today),
+          ...(query.days ? { lte: dateValue(addDays(today, query.days - 1)) } : {}),
+        },
+      },
+      past: { date: { lt: dateValue(today) } },
+      missing: { date: { lt: dateValue(today) }, outcomeRecordedAt: null },
+    };
+    const rows = await this.prisma.db.hearing.findMany({
+      where: { case: caseWhere, ...byView[query.view] },
+      orderBy: query.view === 'upcoming' ? [{ startsAt: 'asc' }, { id: 'asc' }] : [{ startsAt: 'desc' }, { id: 'asc' }],
+      skip: (query.page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE + 1,
+      select: {
+        ...hearingSelect,
+        case: {
+          select: {
+            id: true,
+            title: true,
+            suitNumber: true,
+            status: true,
+            court: { select: { name: true } },
+            assignments: { orderBy: { createdAt: 'asc' }, select: { membership: { select: personSelect } } },
+          },
+        },
+      },
+    });
+    return {
+      hearings: rows.slice(0, PAGE_SIZE).map((h) => ({
+        ...toHearing(h, me, now),
+        case: {
+          id: h.case.id,
+          title: h.case.title,
+          suitNumber: h.case.suitNumber,
+          status: h.case.status,
+          court: h.case.court?.name ?? null,
+          assignees: h.case.assignments.map((a) => personRef(a.membership)),
+        },
+      })),
+      page: query.page,
+      hasMore: rows.length > PAGE_SIZE,
+    };
+  }
+
+  /** Every hearing on one case, newest first. */
+  async forCase(caseId: string): Promise<CaseHearingsResponse> {
+    const me = currentMember();
+    await this.findCase(this.prisma.db, me, caseId);
+    const rows = await this.prisma.db.hearing.findMany({
+      where: { caseId },
+      orderBy: [{ startsAt: 'desc' }, { id: 'asc' }],
+      select: hearingSelect,
+    });
+    const now = new Date();
+    return { hearings: rows.map((h) => toHearing(h, me, now)) };
+  }
+
+  // ───────────── Scheduling ─────────────
+
+  async create(caseId: string, body: HearingInput): Promise<Hearing> {
+    const me = currentMember();
+    const row = await this.prisma.db.$transaction(async (tx) => {
+      await this.findCase(tx, me, caseId);
+      return tx.hearing.create({
+        data: { ...schedule(body), firmId: me.firmId, caseId, createdById: me.userId, createdByName: me.userName },
+        select: hearingSelect,
+      });
+    });
+    return toHearing(row, me);
+  }
+
+  /** Reschedule or change the purpose, until an outcome is recorded. */
+  async update(id: string, body: HearingInput): Promise<Hearing> {
+    const me = currentMember();
+    const row = await this.prisma.db.$transaction(async (tx) => {
+      const h = await this.findHearing(tx, me, id);
+      if (h.outcomeRecordedAt)
+        throw Errors.conflict('This hearing already has an outcome. Correct the outcome instead.');
+      const { count } = await tx.hearing.updateMany({ where: { id, outcomeRecordedAt: null }, data: schedule(body) });
+      if (!count) throw Errors.conflict(ALREADY_RECORDED);
+      return tx.hearing.findUniqueOrThrow({ where: { id }, select: hearingSelect });
+    });
+    return toHearing(row, me);
+  }
+
+  /** Cancel a hearing that was set by mistake or won't hold. Not once it has an outcome. */
+  async cancel(id: string): Promise<void> {
+    const me = currentMember();
+    await this.prisma.db.$transaction(async (tx) => {
+      const h = await this.findHearing(tx, me, id);
+      if (h.outcomeRecordedAt) throw Errors.conflict('A hearing with an outcome can’t be cancelled.');
+      const { count } = await tx.hearing.deleteMany({ where: { id, outcomeRecordedAt: null } });
+      if (!count) throw Errors.conflict(ALREADY_RECORDED);
+    });
+  }
+
+  // ───────────── Outcomes ─────────────
+
+  /**
+   * Records what happened. An adjournment creates the next hearing and links it. Either way an
+   * automatic note goes on the case. One transaction, so nothing is half-written.
+   */
+  async recordOutcome(id: string, body: OutcomeInput): Promise<OutcomeResponse> {
+    const me = currentMember();
+    const now = new Date();
+    const ids = await this.prisma.db.$transaction(async (tx) => {
+      const h = await this.findHearing(tx, me, id);
+      if (h.outcomeRecordedAt) throw Errors.conflict(ALREADY_RECORDED);
+      if (dateKey(h.date) > lagosDateKey(now))
+        throw Errors.conflict('You can record the outcome on the day of the hearing or after it.');
+      checkNextDate(h, body);
+
+      const { count } = await tx.hearing.updateMany({
+        where: { id, outcomeRecordedAt: null },
+        data: outcomeData(me, body, now),
+      });
+      if (!count) throw Errors.conflict(ALREADY_RECORDED);
+
+      let nextId: string | null = null;
+      if (body.adjourned && body.next) nextId = await this.createNext(tx, me, h.caseId, id, body.next);
+
+      await tx.caseNote.create({
+        data: {
+          firmId: me.firmId,
+          caseId: h.caseId,
+          authorId: null,
+          authorName: me.userName,
+          isSystem: true,
+          hearingId: id,
+          body: outcomeNote(h, body),
+        },
+      });
+      return { nextId };
+    });
+    return this.outcomeResponse(me, id, ids.nextId);
+  }
+
+  /**
+   * Decision 3: the person who recorded an outcome may correct it for 24 hours, as long as the
+   * next hearing it created has no outcome of its own. The next hearing and the note follow.
+   */
+  async correctOutcome(id: string, body: OutcomeInput): Promise<OutcomeResponse> {
+    const me = currentMember();
+    const now = new Date();
+    const nextId = await this.prisma.db.$transaction(async (tx) => {
+      const h = await this.findHearing(tx, me, id);
+      if (!h.outcomeRecordedAt) throw Errors.conflict('This hearing has no outcome yet.');
+      if (h.recordedById !== me.userId)
+        throw new AppError('FORBIDDEN', 403, 'Only the person who recorded this outcome can correct it.');
+      if (now.getTime() - h.outcomeRecordedAt.getTime() >= EDIT_WINDOW_HOURS * 3600_000)
+        throw Errors.conflict('Outcomes can only be corrected for 24 hours after they are recorded.');
+      if (h.nextHearing?.outcomeRecordedAt)
+        throw Errors.conflict('The next hearing already has an outcome, so this one can’t change.');
+      checkNextDate(h, body);
+
+      const { outcomeRecordedAt: _keep, ...fields } = outcomeData(me, body, now);
+      await tx.hearing.update({ where: { id }, data: fields });
+
+      let next = h.nextHearing?.id ?? null;
+      if (body.adjourned && body.next) {
+        if (next) await tx.hearing.update({ where: { id: next }, data: schedule(body.next) });
+        else next = await this.createNext(tx, me, h.caseId, id, body.next);
+      } else if (next) {
+        await tx.hearing.delete({ where: { id: next } });
+        next = null;
+      }
+
+      const noteBody = outcomeNote(h, body);
+      const { count } = await tx.caseNote.updateMany({
+        where: { hearingId: id },
+        data: { body: noteBody, editedAt: now },
+      });
+      if (!count)
+        await tx.caseNote.create({
+          data: {
+            firmId: me.firmId,
+            caseId: h.caseId,
+            authorName: me.userName,
+            isSystem: true,
+            hearingId: id,
+            body: noteBody,
+          },
+        });
+      return next;
+    });
+    return this.outcomeResponse(me, id, nextId);
+  }
+
+  // ───────────── helpers ─────────────
+
+  private async outcomeResponse(me: CurrentMember, id: string, nextId: string | null): Promise<OutcomeResponse> {
+    const [hearing, next] = await Promise.all([
+      this.prisma.db.hearing.findUniqueOrThrow({ where: { id }, select: hearingSelect }),
+      nextId ? this.prisma.db.hearing.findUnique({ where: { id: nextId }, select: hearingSelect }) : null,
+    ]);
+    const now = new Date();
+    return { hearing: toHearing(hearing, me, now), nextHearing: next ? toHearing(next, me, now) : null };
+  }
+
+  private async createNext(
+    tx: ScopedTx,
+    me: CurrentMember,
+    caseId: string,
+    previousId: string,
+    next: NonNullable<OutcomeInput['next']>,
+  ): Promise<string> {
+    const row = await tx.hearing.create({
+      data: { ...schedule(next), firmId: me.firmId, caseId, createdById: me.userId, createdByName: me.userName },
+      select: { id: true },
+    });
+    await tx.hearing.update({ where: { id: previousId }, data: { nextHearingId: row.id } });
+    return row.id;
+  }
+
+  private async findCase(tx: ScopedTx, me: CurrentMember, caseId: string) {
+    const c = await tx.case.findFirst({ where: { id: caseId, ...visibleCases(me) }, select: { id: true } });
+    if (!c) throw Errors.notFound();
+  }
+
+  /** A hearing on a case the member can see; 404 otherwise, as if it did not exist. */
+  private async findHearing(tx: ScopedTx, me: CurrentMember, id: string): Promise<HearingRow> {
+    const h = await tx.hearing.findFirst({ where: { id, case: visibleCases(me) }, select: hearingSelect });
+    if (!h) throw Errors.notFound();
+    return h;
+  }
+}
+
+function schedule(body: HearingInput) {
+  return {
+    date: dateValue(body.date),
+    time: body.time,
+    startsAt: lagosInstant(body.date, body.time),
+    purpose: body.purpose,
+    purposeDetail: body.purpose === 'OTHER' ? body.purposeDetail : null,
+  };
+}
+
+function outcomeData(me: CurrentMember, body: OutcomeInput, now: Date) {
+  return {
+    outcome: body.outcome,
+    adjournmentReason: body.adjourned ? body.adjournmentReason : null,
+    outcomeRecordedAt: now,
+    recordedById: me.userId,
+    recordedByName: me.userName,
+  };
+}
+
+function checkNextDate(h: HearingRow, body: OutcomeInput) {
+  if (body.adjourned && body.next && body.next.date <= dateKey(h.date))
+    throw fieldError('next.date', 'The next date must be after this hearing');
+}
+
+function purposeText(p: { purpose: HearingRow['purpose']; purposeDetail: string | null }) {
+  return p.purpose === 'OTHER' && p.purposeDetail ? p.purposeDetail : HEARING_PURPOSE_LABEL[p.purpose];
+}
+
+/** The automatic case note for an outcome. Plain sentences, readable in any list. */
+function outcomeNote(h: HearingRow, body: OutcomeInput): string {
+  const lines = [`Outcome of the ${purposeText(h).toLowerCase()} on ${formatDateKey(dateKey(h.date))}: ${body.outcome}`];
+  if (body.adjourned && body.next) {
+    const when = `${formatDateKey(body.next.date)}${body.next.time ? `, ${formatTime(body.next.time)}` : ''}`;
+    lines.push(`Adjourned to ${when} for ${purposeText(body.next).toLowerCase()}. Reason: ${body.adjournmentReason}`);
+  }
+  return lines.join('\n');
+}

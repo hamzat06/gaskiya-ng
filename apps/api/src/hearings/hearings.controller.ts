@@ -1,0 +1,70 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Post, Put, Query } from '@nestjs/common';
+import {
+  type CaseHearingsResponse,
+  type Hearing,
+  HearingBody,
+  HearingsQuery,
+  type HearingsResponse,
+  OutcomeBody,
+  type OutcomeResponse,
+} from '@gaskiya/shared';
+import type { z } from 'zod';
+import { ZodPipe } from '../common/http/zod.pipe.js';
+import { HearingsService } from './hearings.service.js';
+
+const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
+
+/** SPEC roles: every role records hearings and outcomes on cases they can see. */
+@Controller()
+export class HearingsController {
+  constructor(private readonly hearings: HearingsService) {}
+
+  @Get('hearings')
+  list(@Query(new ZodPipe(HearingsQuery)) query: z.output<typeof HearingsQuery>): Promise<HearingsResponse> {
+    return this.hearings.list(query);
+  }
+
+  @Get('cases/:id/hearings')
+  forCase(@Param('id', uuid) caseId: string): Promise<CaseHearingsResponse> {
+    return this.hearings.forCase(caseId);
+  }
+
+  @Post('cases/:id/hearings')
+  create(
+    @Param('id', uuid) caseId: string,
+    @Body(new ZodPipe(HearingBody)) body: z.output<typeof HearingBody>,
+  ): Promise<Hearing> {
+    return this.hearings.create(caseId, body);
+  }
+
+  @Put('hearings/:id')
+  update(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(HearingBody)) body: z.output<typeof HearingBody>,
+  ): Promise<Hearing> {
+    return this.hearings.update(id, body);
+  }
+
+  @Delete('hearings/:id')
+  @HttpCode(204)
+  cancel(@Param('id', uuid) id: string): Promise<void> {
+    return this.hearings.cancel(id);
+  }
+
+  @Post('hearings/:id/outcome')
+  @HttpCode(200)
+  record(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(OutcomeBody)) body: z.output<typeof OutcomeBody>,
+  ): Promise<OutcomeResponse> {
+    return this.hearings.recordOutcome(id, body);
+  }
+
+  @Put('hearings/:id/outcome')
+  correct(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(OutcomeBody)) body: z.output<typeof OutcomeBody>,
+  ): Promise<OutcomeResponse> {
+    return this.hearings.correctOutcome(id, body);
+  }
+}
