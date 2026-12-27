@@ -3,11 +3,14 @@ import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
 import { AuthModule } from './auth/auth.module.js';
+import { BillingModule } from './billing/billing.module.js';
 import { CasesModule } from './cases/cases.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { AuthGuard } from './common/auth/auth.guard.js';
 import { RolesGuard } from './common/auth/roles.guard.js';
 import { MembershipGuard } from './common/auth/membership.guard.js';
+import { PlanGuard } from './common/auth/plan.guard.js';
+import { SubscriptionGuard } from './common/auth/subscription.guard.js';
 import { VerifiedGuard } from './common/auth/verified.guard.js';
 import { RequestContextMiddleware } from './common/context/request-context.middleware.js';
 import { ApiExceptionFilter } from './common/http/api-exception.filter.js';
@@ -57,15 +60,17 @@ import { throttleLimit, throttleTracker } from './common/http/throttle.js';
     NotesModule,
     DocumentsModule,
     SearchModule,
+    BillingModule,
   ],
   providers: [
     // Global guards run in this order (CLAUDE.md): throttle -> auth -> email verified ->
-    // membership. Subscription, plan and role guards join on the rows that need them.
+    // membership -> subscription -> plan -> role.
     { provide: APP_GUARD, useClass: ThrottlerGuard },
     { provide: APP_GUARD, useClass: AuthGuard },
     { provide: APP_GUARD, useClass: VerifiedGuard },
     { provide: APP_GUARD, useClass: MembershipGuard },
-    // Subscription and plan guards (3 Jan) go here, before the role guard.
+    { provide: APP_GUARD, useClass: SubscriptionGuard },
+    { provide: APP_GUARD, useClass: PlanGuard },
     { provide: APP_GUARD, useClass: RolesGuard },
     { provide: APP_FILTER, useClass: ApiExceptionFilter },
   ],

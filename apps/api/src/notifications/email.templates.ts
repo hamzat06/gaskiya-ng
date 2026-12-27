@@ -186,3 +186,39 @@ export function passwordChangedTemplate(name: string, resetUrl: string): Rendere
     ),
   };
 }
+
+/** To a firm's Admins when a renewal payment fails (SPEC: 7 days' grace, then read-only). */
+export function paymentFailedTemplate(p: {
+  firmName: string;
+  /** "Tue 14 Jan 2027" */
+  graceUntil: string;
+  link: string;
+}): RenderedEmail {
+  return {
+    template: 'billing.payment-failed',
+    subject: `Payment for ${p.firmName}'s Gaskiya plan didn't go through`,
+    text: `Hello,\n\nWe couldn't take the renewal payment for ${p.firmName}'s Gaskiya plan. Everything keeps working until ${p.graceUntil}. After that, Gaskiya becomes read-only until a payment goes through.\n\nPay now in Settings → Billing: ${p.link}`,
+    html: layout(
+      "Your renewal payment didn't go through",
+      `<p>We couldn't take the renewal payment for ${esc(p.firmName)}'s Gaskiya plan. Everything keeps working until <strong>${esc(p.graceUntil)}</strong>. After that, Gaskiya becomes read-only until a payment goes through.</p><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Pay now</a></p>`,
+    ),
+  };
+}
+
+/** To a firm's Admins when the trial ends without a plan, or a paid plan ends. */
+export function subscriptionEndedTemplate(p: {
+  firmName: string;
+  trial: boolean;
+  link: string;
+}): RenderedEmail {
+  const what = p.trial ? 'free trial' : 'Gaskiya plan';
+  return {
+    template: 'billing.ended',
+    subject: `${p.firmName}'s ${what} has ended`,
+    text: `Hello,\n\n${p.firmName}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.\n\nChoose a plan to carry on: ${p.link}`,
+    html: layout(
+      `Your ${what} has ended`,
+      `<p>${esc(p.firmName)}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.</p><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Choose a plan</a></p>`,
+    ),
+  };
+}

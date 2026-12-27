@@ -33,14 +33,39 @@ export class MembershipGuard implements CanActivate {
       select: {
         id: true,
         role: true,
-        firm: { select: { id: true, slug: true, subscriptionStatus: true, plan: true } },
+        firm: {
+          select: {
+            id: true,
+            slug: true,
+            subscriptionStatus: true,
+            plan: true,
+            trialEndsAt: true,
+            subscription: {
+              select: {
+                currentPeriodEnd: true,
+                graceUntil: true,
+                pendingPlan: true,
+                pendingInterval: true,
+              },
+            },
+          },
+        },
       },
     });
     // Same answer whether the firm doesn't exist or the user isn't in it.
     if (!membership) throw Errors.noFirmAccess();
 
     ctx.membership = { id: membership.id, role: membership.role };
-    ctx.firm = membership.firm;
+    const { subscription: sub, trialEndsAt, ...firm } = membership.firm;
+    ctx.firm = {
+      ...firm,
+      billing: {
+        trialEndsAt,
+        currentPeriodEnd: sub?.currentPeriodEnd ?? null,
+        graceUntil: sub?.graceUntil ?? null,
+        pendingDue: !!(sub?.pendingPlan || sub?.pendingInterval),
+      },
+    };
     return true;
   }
 }

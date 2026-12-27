@@ -6,6 +6,7 @@ import {
   CasesQuery,
   CreateCaseBody,
   PAGE_SIZE,
+  planHasTeam,
   UpdateCaseBody,
 } from '@gaskiya/shared';
 import type { z } from 'zod';
@@ -60,7 +61,11 @@ export class CasesService {
         take: PAGE_SIZE + 1,
         select: caseSummarySelect(now),
       });
-      return { cases: rows.slice(0, PAGE_SIZE).map(toCaseSummary), page: query.page, hasMore: rows.length > PAGE_SIZE };
+      return {
+        cases: rows.slice(0, PAGE_SIZE).map(toCaseSummary),
+        page: query.page,
+        hasMore: rows.length > PAGE_SIZE,
+      };
     }
 
     // Next hearing first: Prisma can't order by a related row's minimum, so rank the (light) id
@@ -85,7 +90,10 @@ export class CasesService {
       return b.updatedAt.getTime() - a.updatedAt.getTime() || a.id.localeCompare(b.id);
     });
     const ids = order.slice(skip, skip + PAGE_SIZE).map((c) => c.id);
-    const rows = await this.prisma.db.case.findMany({ where: { id: { in: ids } }, select: caseSummarySelect(now) });
+    const rows = await this.prisma.db.case.findMany({
+      where: { id: { in: ids } },
+      select: caseSummarySelect(now),
+    });
     const byId = new Map(rows.map((r) => [r.id, r]));
     return {
       cases: ids.flatMap((id) => (byId.has(id) ? [toCaseSummary(byId.get(id)!)] : [])),
@@ -110,9 +118,15 @@ export class CasesService {
     });
     if (!c) throw Errors.notFound();
     const creator = c.createdById
-      ? await this.prisma.db.membership.findFirst({ where: { userId: c.createdById }, select: personSelect })
+      ? await this.prisma.db.membership.findFirst({
+          where: { userId: c.createdById },
+          select: personSelect,
+        })
       : null;
-    const summary = toCaseSummary({ ...c, court: c.court && { id: c.court.id, name: c.court.name } });
+    const summary = toCaseSummary({
+      ...c,
+      court: c.court && { id: c.court.id, name: c.court.name },
+    });
     return {
       ...summary,
       caseTypeDetail: c.caseTypeDetail,
@@ -129,7 +143,8 @@ export class CasesService {
     const assignees = new Set(body.assigneeIds);
     // Decision 2: a Lawyer or Staff member who creates a case is always on it.
     if (!me.isAdmin) assignees.add(me.membershipId);
-    if (me.role === 'STAFF' && [...assignees].some((id) => id !== me.membershipId)) throw Errors.forbidden();
+    if (me.role === 'STAFF' && [...assignees].some((id) => id !== me.membershipId))
+      throw Errors.forbidden();
 
     const id = await this.write(me, async (tx) => {
       await this.checkRefs(tx, me, body);
@@ -173,7 +188,9 @@ export class CasesService {
     await this.write(me, async (tx) => {
       await this.findVisible(tx, me, id);
       await this.checkAssignees(tx, me, membershipIds);
-      await tx.caseAssignment.deleteMany({ where: { caseId: id, membershipId: { notIn: membershipIds } } });
+      await tx.caseAssignment.deleteMany({
+        where: { caseId: id, membershipId: { notIn: membershipIds } },
+      });
       await tx.caseAssignment.createMany({
         data: membershipIds.map((membershipId) => ({
           firmId: me.firmId,
@@ -219,10 +236,16 @@ export class CasesService {
   }
 
   private async checkRefs(tx: ScopedTx, me: CurrentMember, body: UpdateInput) {
-    const client = await tx.client.findFirst({ where: { id: body.clientId, deletedAt: null }, select: { id: true } });
+    const client = await tx.client.findFirst({
+      where: { id: body.clientId, deletedAt: null },
+      select: { id: true },
+    });
     if (!client) throw fieldError('clientId', 'Pick a client from the list');
     if (body.courtId) {
-      const court = await tx.court.findUnique({ where: { id: body.courtId }, select: { id: true } });
+      const court = await tx.court.findUnique({
+        where: { id: body.courtId },
+        select: { id: true },
+      });
       if (!court) throw fieldError('courtId', 'Pick a court from the list');
     }
     if (body.judgeId) {
@@ -242,13 +265,17 @@ export class CasesService {
   private async checkAssignees(tx: ScopedTx, me: CurrentMember, ids: string[]) {
     if (!ids.length) return;
     // SPEC plans: assigning lawyers is a Firm-plan feature; the trial has everything.
-    const paidSolo = me.firm.subscriptionStatus !== 'TRIAL' && me.firm.plan === 'SOLO';
-    if (paidSolo && ids.some((id) => id !== me.membershipId))
-      throw new AppError('FORBIDDEN', 403, 'Assigning colleagues to cases needs the Firm plan or higher.');
+    if (!planHasTeam(me.firm.plan) && ids.some((id) => id !== me.membershipId))
+      throw new AppError(
+        'PLAN_REQUIRED',
+        403,
+        'Assigning colleagues to cases needs the Firm plan or higher.',
+      );
     const active = await tx.membership.count({
       where: { id: { in: ids }, status: 'ACTIVE', user: { status: 'ACTIVE' } },
     });
-    if (active !== ids.length) throw fieldError('assigneeIds', 'Pick people who are active members of this firm');
+    if (active !== ids.length)
+      throw fieldError('assigneeIds', 'Pick people who are active members of this firm');
   }
 
   private async checkSuitNumber(tx: ScopedTx, suitNumber: string | null, exceptId: string | null) {
@@ -264,10 +291,21 @@ export class CasesService {
     }
   }
 
-  private async writeParties(tx: ScopedTx, me: CurrentMember, caseId: string, parties: UpdateInput['parties']) {
+  private async writeParties(
+    tx: ScopedTx,
+    me: CurrentMember,
+    caseId: string,
+    parties: UpdateInput['parties'],
+  ) {
     if (!parties.length) return;
     await tx.caseParty.createMany({
-      data: parties.map((p) => ({ firmId: me.firmId, caseId, name: p.name, nameNorm: cleanUp(p.name), role: p.role })),
+      data: parties.map((p) => ({
+        firmId: me.firmId,
+        caseId,
+        name: p.name,
+        nameNorm: cleanUp(p.name),
+        role: p.role,
+      })),
     });
   }
 }

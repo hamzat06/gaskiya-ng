@@ -22,3 +22,17 @@ export const ROLES = 'gaskiya:roles';
 
 /** Only these roles in the subdomain's firm (SPEC "Roles and access"). Checked by RolesGuard. */
 export const Roles = (...roles: Role[]) => SetMetadata(ROLES, roles);
+
+export const ALLOW_WHEN_EXPIRED = 'gaskiya:allow-when-expired';
+
+/**
+ * Still writable when the firm's subscription has ended (SPEC: EXPIRED is read-only). Only for
+ * what's needed to pay or leave: billing.
+ */
+export const AllowWhenExpired = () => SetMetadata(ALLOW_WHEN_EXPIRED, true);
+
+export const REQUIRES_FEATURE = 'gaskiya:requires-feature';
+export type PlanFeature = 'TEAM';
+
+/** Only firms whose plan includes this feature (SPEC "Plans": Firm adds team invites). */
+export const RequiresFeature = (feature: PlanFeature) => SetMetadata(REQUIRES_FEATURE, feature);

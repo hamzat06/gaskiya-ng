@@ -17,6 +17,14 @@ export interface ContextFirm {
   slug: string;
   subscriptionStatus: SubscriptionStatus;
   plan: Plan | null;
+  /** Dates the subscription guard checks against (set by the membership guard). */
+  billing?: {
+    trialEndsAt: Date;
+    currentPeriodEnd: Date | null;
+    graceUntil: Date | null;
+    /** A scheduled plan change waits for currentPeriodEnd. */
+    pendingDue: boolean;
+  };
 }
 
 /**

@@ -6,7 +6,7 @@ import { env } from './config/env.js';
 import { configureApp } from './configure-app.js';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create(AppModule, { rawBody: true }); // Paystack webhook signatures
   configureApp(app);
   await app.listen(env().PORT, '::');
 }

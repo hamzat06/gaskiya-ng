@@ -1,14 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import {
-  formatDateKey,
-  formatTime,
-  HEARING_PURPOSE_LABEL,
-  lagosDateKey,
-} from '@gaskiya/shared';
+import { formatDateKey, formatTime, HEARING_PURPOSE_LABEL, lagosDateKey } from '@gaskiya/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { runAsFirm } from '../common/context/request-context.js';
 import { env } from '../config/env.js';
-import { dailyDigestTemplate, type HearingLine, hearingReminderTemplate } from '../notifications/email.templates.js';
+import {
+  dailyDigestTemplate,
+  type HearingLine,
+  hearingReminderTemplate,
+} from '../notifications/email.templates.js';
 import { EmailService } from '../notifications/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { dateKey, dateValue } from './hearing-view.js';
@@ -16,7 +15,8 @@ import { dateKey, dateValue } from './hearing-view.js';
 const DAY_MS = 86_400_000;
 
 /** Firms whose access has ended get no reminders. */
-const liveFirm = { subscriptionStatus: { notIn: ['EXPIRED', 'CANCELLED'] } } satisfies Prisma.FirmWhereInput;
+// CANCELLED firms keep full access until their paid period ends, reminders included.
+const liveFirm = { subscriptionStatus: { not: 'EXPIRED' } } satisfies Prisma.FirmWhereInput;
 
 /** Someone who can receive firm email: active in the firm, account open, email confirmed. */
 const reachable = {
@@ -43,7 +43,10 @@ const lineSelect = {
       title: true,
       suitNumber: true,
       court: { select: { name: true } },
-      assignments: { where: { membership: reachable }, select: { membership: { select: recipientSelect } } },
+      assignments: {
+        where: { membership: reachable },
+        select: { membership: { select: recipientSelect } },
+      },
     },
   },
 } satisfies Prisma.HearingSelect;
@@ -79,7 +82,9 @@ export class RemindersService {
     let sent = 0;
     for (const firmId of firmIds) {
       await runAsFirm({ id: firmId }, async () => {
-        const firm = await this.prisma.db.firm.findFirstOrThrow({ select: { name: true, slug: true } });
+        const firm = await this.prisma.db.firm.findFirstOrThrow({
+          select: { name: true, slug: true },
+        });
         const hearings = await this.prisma.db.hearing.findMany({ where: due, select: lineSelect });
         for (const h of hearings) {
           const key = dateKey(h.date);
@@ -117,13 +122,18 @@ export class RemindersService {
     let sent = 0;
     for (const firmId of firmIds) {
       await runAsFirm({ id: firmId }, async () => {
-        const firm = await this.prisma.db.firm.findFirstOrThrow({ select: { name: true, slug: true } });
+        const firm = await this.prisma.db.firm.findFirstOrThrow({
+          select: { name: true, slug: true },
+        });
         const hearings = await this.prisma.db.hearing.findMany({
           where,
           orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
           select: lineSelect,
         });
-        const members = await this.prisma.db.membership.findMany({ where: reachable, select: recipientSelect });
+        const members = await this.prisma.db.membership.findMany({
+          where: reachable,
+          select: recipientSelect,
+        });
         for (const m of members) {
           const mine =
             m.role === 'ADMIN'
@@ -164,7 +174,8 @@ export class RemindersService {
 function line(h: LineRow, slug: string): HearingLine {
   return {
     time: h.time ? formatTime(h.time) : 'Time not set',
-    purpose: h.purpose === 'OTHER' && h.purposeDetail ? h.purposeDetail : HEARING_PURPOSE_LABEL[h.purpose],
+    purpose:
+      h.purpose === 'OTHER' && h.purposeDetail ? h.purposeDetail : HEARING_PURPOSE_LABEL[h.purpose],
     caseTitle: h.case.title,
     suitNumber: h.case.suitNumber,
     court: h.case.court?.name ?? null,
@@ -179,4 +190,3 @@ function firmUrl(slug: string, path: string): string {
   url.pathname = path;
   return url.toString();
 }
-

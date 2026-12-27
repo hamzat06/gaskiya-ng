@@ -39,7 +39,9 @@ export class FirmsController {
   @Get('firms/current')
   async current(): Promise<CurrentFirmResponse> {
     const ctx = RequestContextStore.get()!;
-    const firm = await this.prisma.db.firm.findFirstOrThrow({});
+    const firm = await this.prisma.db.firm.findFirstOrThrow({
+      include: { subscription: { select: { currentPeriodEnd: true, graceUntil: true } } },
+    });
     return {
       id: firm.id,
       name: firm.name,
@@ -50,6 +52,8 @@ export class FirmsController {
       plan: firm.plan,
       subscriptionStatus: firm.subscriptionStatus,
       trialEndsAt: firm.trialEndsAt.toISOString(),
+      currentPeriodEnd: firm.subscription?.currentPeriodEnd?.toISOString() ?? null,
+      graceUntil: firm.subscription?.graceUntil?.toISOString() ?? null,
       onboardingCompleted: firm.onboardingCompleted,
       membership: ctx.membership!,
     };
@@ -65,7 +69,9 @@ export class FirmsController {
 
   @Put('firm')
   @Roles('ADMIN')
-  update(@Body(new ZodPipe(UpdateFirmBody)) body: z.output<typeof UpdateFirmBody>): Promise<FirmProfile> {
+  update(
+    @Body(new ZodPipe(UpdateFirmBody)) body: z.output<typeof UpdateFirmBody>,
+  ): Promise<FirmProfile> {
     return this.settings.update(body);
   }
 

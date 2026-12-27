@@ -29,6 +29,7 @@ import {
   AuthRateLimit,
   NoFirm,
   Public,
+  RequiresFeature,
   Roles,
 } from '../common/auth/decorators.js';
 import { RequestContextStore } from '../common/context/request-context.js';
@@ -54,6 +55,7 @@ export class InvitesController {
 
   @Post()
   @Roles('ADMIN')
+  @RequiresFeature('TEAM')
   create(
     @Body(new ZodPipe(CreateInviteBody)) body: z.output<typeof CreateInviteBody>,
   ): Promise<InviteInfo> {
