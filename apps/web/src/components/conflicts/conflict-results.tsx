@@ -17,7 +17,7 @@ import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 
-const TONE: Record<Closeness, BadgeTone> = {
+export const CLOSENESS_TONE: Record<Closeness, BadgeTone> = {
   EXACT: 'danger',
   VERY_CLOSE: 'warning',
   POSSIBLE: 'neutral',
@@ -85,7 +85,7 @@ export function ConflictResults({ name, compact = false }: { name: string; compa
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-semibold wrap-break-word">{m.name}</span>
-                <Badge tone={TONE[m.closeness]}>{CLOSENESS_LABEL[m.closeness]}</Badge>
+                <Badge tone={CLOSENESS_TONE[m.closeness]}>{CLOSENESS_LABEL[m.closeness]}</Badge>
               </div>
               <Detail m={m} />
             </div>
