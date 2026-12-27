@@ -1,3 +1,4 @@
+import { SUPPORT_EMAIL } from '@gaskiya/shared';
 /**
  * Transactional email content. Plain words, one action each. HTML is kept simple for every
  * mail client; the text version is always sent too.
@@ -21,6 +22,7 @@ function layout(title: string, body: string): string {
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:8px;overflow:hidden">
 <tr><td style="background:#012821;color:#ffffff;padding:16px 24px;font-size:18px;font-weight:600">Gaskiya<span style="color:#c8a05a">.</span></td></tr>
 <tr><td style="padding:24px"><h1 style="font-size:18px;margin:0 0 12px">${esc(title)}</h1>${body}</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid #e7e4da;color:#4b5550;font-size:13px">Questions? Reply to this email or write to <a href="mailto:${SUPPORT_EMAIL}" style="color:#047857">${SUPPORT_EMAIL}</a>.</td></tr>
 </table></td></tr></table></body></html>`;
 }
 

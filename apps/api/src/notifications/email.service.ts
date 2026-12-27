@@ -80,6 +80,7 @@ export class EmailService {
           },
           body: JSON.stringify({
             from: env().EMAIL_FROM,
+            reply_to: env().EMAIL_REPLY_TO,
             to: [to],
             subject: email.subject,
             text: email.text,

@@ -93,3 +93,7 @@ export type DocumentType = z.infer<typeof DocumentType>;
 
 export const TextStatus = z.enum(['PENDING', 'EXTRACTED', 'NO_TEXT', 'FAILED']);
 export type TextStatus = z.infer<typeof TextStatus>;
+
+/** Public addresses (decided 27 Dec 2026): hello@ for sales and general, support@ for customers. */
+export const CONTACT_EMAIL = 'hello@gaskiya.ng';
+export const SUPPORT_EMAIL = 'support@gaskiya.ng';

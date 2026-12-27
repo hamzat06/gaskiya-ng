@@ -2,6 +2,7 @@
 import {
   type BillingInterval,
   type BillingSummary,
+  CONTACT_EMAIL,
   type ChoosePlanResponse,
   formatDate,
   formatNaira,
@@ -111,9 +112,16 @@ function Billing() {
                 <p className="font-semibold">Enterprise</p>
                 <p className="text-sm text-muted-foreground">
                   More than 30 people, unlimited storage, onboarding and a support agreement. Priced
-                  for your firm: contact us to set it up.
+                  for your firm.
                 </p>
               </div>
+              <Button asChild variant="outline">
+                <a
+                  href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Gaskiya Enterprise')}`}
+                >
+                  Contact {CONTACT_EMAIL}
+                </a>
+              </Button>
             </Card>
           </section>
         </>

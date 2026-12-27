@@ -26,6 +26,8 @@ const Env = z.object({
   EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default('Gaskiya <no-reply@gaskiya.ng>'),
+  /** Replies to any Gaskiya email go here, not to no-reply@. */
+  EMAIL_REPLY_TO: z.string().default('Gaskiya Support <support@gaskiya.ng>'),
   /** SMS and WhatsApp stay off (log only) until Termii is approved: see notifications/channels.ts. */
   SMS_DRIVER: z.enum(['log', 'termii']).default('log'),
   WHATSAPP_DRIVER: z.enum(['log', 'termii']).default('log'),
