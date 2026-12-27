@@ -73,7 +73,13 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
   if (res.status === 401 && !opts.noRefresh) {
     if (await refreshOnce()) res = await doFetch();
   }
-  if (!res.ok) throw await toError(res);
+  if (!res.ok) {
+    const err = await toError(res);
+    // An Admin made two-step login compulsory while this page was open: reload, and the firm
+    // layout shows the setup screen.
+    if (err.code === 'TWO_STEP_REQUIRED' && path !== '/firms/current') window.location.reload();
+    throw err;
+  }
   return (res.status === 204 ? undefined : await res.json()) as T;
 }
 

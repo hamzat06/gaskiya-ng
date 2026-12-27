@@ -109,3 +109,12 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Marketing screenshots come from a demo firm with made-up names (script kept outside the repo). Retake them when the screens change.
 - Share image uses the default font; load Outfit as a font file for it if the brand needs to match exactly.
 - Check og:image and canonical URLs on the real domain after deploy (in dev, Next writes the og:image host as localhost).
+
+## From two-step login (27 Dec)
+
+- `TOTP_ENCRYPTION_KEY` must be set on staging and production (the API won't start without it there). There is no key rotation yet: changing the key makes every stored authenticator key unreadable. Add a "v2" key and re-encrypt on read before ever rotating it.
+- Passkeys or security keys (WebAuthn) as a second option; SMS codes stay off (SIM-swap risk).
+- A list of trusted devices in Settings with "Forget this device". Today a password reset or turning two-step off forgets them all.
+- An Admin can see who has two-step on in Members, but there's no reminder email to those who haven't set it up when the firm starts requiring it; they see the setup screen on their next visit.
+- Marketing: the landing page's confidentiality section and the pricing FAQ can now mention two-step login (it works).
+- Audit entries for turning two-step on/off and Admin resets once the audit log row lands, if it isn't covered already.

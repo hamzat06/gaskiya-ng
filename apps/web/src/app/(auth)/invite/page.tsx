@@ -146,6 +146,7 @@ function NewAccount({ token, title, subtitle }: CardProps) {
           body: { ...values, token },
           noRefresh: true,
         }),
+        { offerTwoStep: true },
       );
     } catch (err) {
       setFormError(applyApiError(err, setError));

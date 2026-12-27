@@ -24,6 +24,7 @@ import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/toaster';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
@@ -387,6 +388,11 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
             <p className="truncate text-[0.8125rem] text-muted-foreground">
               {m.email ?? 'No email (account closed)'}
             </p>
+            {active && !m.accountClosed ? (
+              <p className="text-xs text-muted-foreground">
+                Two-step login: {m.twoStepEnabled ? 'on' : 'off'}
+              </p>
+            ) : null}
             {!active && m.deactivatedAt ? (
               <p className="text-xs text-muted-foreground">
                 {statusSince(m)} {formatDateTime(m.deactivatedAt)}
@@ -414,6 +420,25 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
                   </option>
                 ))}
               </Select>
+              {m.isYou || !m.twoStepEnabled ? null : (
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      Reset two-step
+                    </Button>
+                  }
+                  title={`Reset two-step login for ${m.fullName}?`}
+                  description={`Do this only if ${m.fullName} has lost their phone and their backup codes, and you're sure it's really them asking. Their next login needs only their password, and they're emailed that you did this.`}
+                  confirmLabel="Reset two-step login"
+                  pendingLabel="Resetting…"
+                  destructive
+                  onConfirm={async () => {
+                    await api(`/members/${m.membershipId}/reset-two-step`, { method: 'POST' });
+                    toast.success(`Two-step login reset for ${m.fullName}`);
+                    await onDone();
+                  }}
+                />
+              )}
               {m.isYou ? null : (
                 <Button
                   variant="outline"

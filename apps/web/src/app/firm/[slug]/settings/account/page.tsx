@@ -19,6 +19,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { PasswordCard, ProfileForm } from '@/components/settings/account-forms';
+import { TwoStepCard } from '@/components/settings/two-step-card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { goAfterAuth } from '@/lib/after-auth';
@@ -54,6 +55,8 @@ export default function AccountPage() {
       </Card>
 
       <PasswordCard />
+
+      <TwoStepCard />
 
       <Card>
         <CardHeader

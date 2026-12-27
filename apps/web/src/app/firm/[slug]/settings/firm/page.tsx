@@ -59,7 +59,57 @@ export default function FirmSettingsPage() {
     <div className="space-y-6">
       <BrandCard profile={q.data} />
       <DetailsForm profile={q.data} />
+      <RequireTwoStepCard />
     </div>
+  );
+}
+
+/** Admins can make two-step login compulsory for every member (SPEC "Two-step login"). */
+function RequireTwoStepCard() {
+  const { firm, me } = useFirm();
+  const refresh = useRefreshFirm();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const on = firm.requireTwoStep;
+  const set = async (required: boolean) => {
+    setBusy(true);
+    setError('');
+    try {
+      await api('/firm/two-step', { method: 'PUT', body: { required } });
+      await refresh();
+      toast.success(required ? 'Two-step login is now required' : 'Two-step login is now optional');
+    } catch (err) {
+      setError(errorText(err, 'Could not save. Try again.'));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Card>
+      <CardHeader
+        title="Two-step login for everyone"
+        description={
+          on
+            ? `Required. Every member of ${firm.name} must use a code from their phone to log in. Anyone who hasn't set it up is asked to before they can open anything.`
+            : 'Optional. Each person chooses. Requiring it means a stolen password alone can’t open your firm’s files.'
+        }
+      />
+      <CardContent className="space-y-3">
+        {error ? <Alert>{error}</Alert> : null}
+        {!on && !me.user.twoStepEnabled ? (
+          <Alert tone="info">
+            Turn on two-step login for your own account first, in Settings → Your account.
+          </Alert>
+        ) : null}
+        <Button
+          variant={on ? 'outline' : 'default'}
+          disabled={busy || (!on && !me.user.twoStepEnabled)}
+          onClick={() => void set(!on)}
+        >
+          {busy ? 'Saving…' : on ? 'Make it optional' : 'Require two-step login'}
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 

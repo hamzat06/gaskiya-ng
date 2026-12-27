@@ -3,6 +3,7 @@ import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { AuthCard } from '@/components/auth/auth-card';
+import { TwoStepSetup } from '@/components/auth/two-step-setup';
 import { FirmContext } from '@/components/firm/firm-context';
 import { AppShell, logout } from '@/components/shell/app-shell';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
   }, [error, code]);
 
   if (code === 'NO_FIRM_ACCESS') return <NoAccess />;
+  if (code === 'TWO_STEP_REQUIRED') return <TwoStepRequired message={error!.message} />;
   if (
     error &&
     !(error instanceof ApiError && (error.status === 401 || code === 'EMAIL_NOT_VERIFIED'))
@@ -62,6 +64,22 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
         {children}
       </AppShell>
     </FirmContext.Provider>
+  );
+}
+
+/** The firm's Admins require two-step login and this account hasn't set it up yet. */
+function TwoStepRequired({ message }: { message: string }) {
+  return (
+    <AuthCard title="Set up two-step login" subtitle={message}>
+      <TwoStepSetup
+        onDone={() => window.location.reload()}
+        secondaryAction={
+          <Button type="button" variant="ghost" onClick={() => void logout()}>
+            Log out
+          </Button>
+        }
+      />
+    </AuthCard>
   );
 }
 

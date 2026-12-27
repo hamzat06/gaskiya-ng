@@ -41,7 +41,7 @@ function VerifyForm() {
     setNotice('');
     try {
       const result = await api<AuthResult>('/auth/verify-email', { body: values, noRefresh: true });
-      goAfterAuth(result, { next });
+      goAfterAuth(result, { next, offerTwoStep: true });
     } catch (err) {
       setFormError(applyApiError(err, setError));
     }

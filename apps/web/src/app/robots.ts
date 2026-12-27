@@ -24,6 +24,7 @@ export default async function robots(): Promise<MetadataRoute.Robots> {
         '/forgot-password',
         '/reset-password',
         '/invite',
+        '/two-step',
         '/choose-firm',
         '/no-firm',
         '/firm/',
