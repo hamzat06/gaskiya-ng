@@ -16,7 +16,7 @@ export default defineConfig({
     environment: 'node',
     globalSetup: ['test/helpers/global-setup.ts'],
     // Tests never touch Bunny, whatever .env says: files go to a local folder of their own.
-    env: { DATABASE_URL: testUrl, NODE_ENV: 'test', STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: '.storage-test' },
+    env: { DATABASE_URL: testUrl, NODE_ENV: 'test', STORAGE_DRIVER: 'local', STORAGE_LOCAL_DIR: '.storage-test', PAYMENTS_DRIVER: 'fake' },
     fileParallelism: false,
     testTimeout: 20000,
     hookTimeout: 60000,

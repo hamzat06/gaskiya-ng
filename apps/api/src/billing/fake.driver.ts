@@ -1,0 +1,105 @@
+import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import type { BillingInterval, PaidPlan } from '@gaskiya/shared';
+import type { PaymentsDriver, VerifiedCharge } from './payments.types.js';
+
+/** Signs the fake driver's webhooks. Tests sign events with it; it never protects real money. */
+export const FAKE_WEBHOOK_KEY = 'fake-paystack-webhook-key';
+
+interface FakeCheckout {
+  email: string;
+  amountKobo: number;
+  outcome: 'success' | 'failed' | null;
+}
+
+/**
+ * PAYMENTS_DRIVER=fake: no network. Checkout goes to the web app's test-checkout page, where the
+ * person picks "Pay" or "Decline". State lives in memory (tests, local runs without a key).
+ */
+export class FakePaymentsDriver implements PaymentsDriver {
+  readonly name = 'fake' as const;
+  readonly testMode = true;
+  readonly checkouts = new Map<string, FakeCheckout>();
+  readonly subscriptions = new Map<
+    string,
+    { planCode: string; nextPaymentDate: Date; disabled: boolean }
+  >();
+  /** Tests: the next saved-card charge is declined. */
+  declineNextCharge = false;
+  readonly charges: { reference: string; amountKobo: number }[] = [];
+
+  planCode(plan: PaidPlan, interval: BillingInterval): Promise<string> {
+    return Promise.resolve(`PLN_fake_${plan}_${interval}`);
+  }
+
+  initialize(p: Parameters<PaymentsDriver['initialize']>[0]) {
+    this.checkouts.set(p.reference, { email: p.email, amountKobo: p.amountKobo, outcome: null });
+    const url = new URL(p.callbackUrl);
+    url.pathname = '/settings/billing/test-checkout';
+    url.search = new URLSearchParams({ reference: p.reference }).toString();
+    return Promise.resolve({ url: url.toString() });
+  }
+
+  /** The test checkout page's "Pay" or "Decline". */
+  complete(reference: string, outcome: 'success' | 'failed'): boolean {
+    const c = this.checkouts.get(reference);
+    if (!c) return false;
+    c.outcome = outcome;
+    return true;
+  }
+
+  verify(reference: string): Promise<VerifiedCharge> {
+    const c = this.checkouts.get(reference);
+    const status = !c || c.outcome === 'failed' ? 'failed' : c.outcome ? 'success' : 'pending';
+    return Promise.resolve({
+      status,
+      amountKobo: c?.amountKobo ?? 0,
+      customerCode: c ? `CUS_fake_${c.email}` : null,
+      email: c?.email ?? null,
+      card:
+        status === 'success'
+          ? {
+              code: `AUTH_fake_${reference}`,
+              reusable: true,
+              brand: 'Visa',
+              last4: '4081',
+              expires: '12/30',
+            }
+          : null,
+    });
+  }
+
+  chargeCard(p: Parameters<PaymentsDriver['chargeCard']>[0]) {
+    if (this.declineNextCharge) {
+      this.declineNextCharge = false;
+      return Promise.resolve('failed' as const);
+    }
+    this.charges.push({ reference: p.reference, amountKobo: p.amountKobo });
+    return Promise.resolve('success' as const);
+  }
+
+  createSubscription(p: Parameters<PaymentsDriver['createSubscription']>[0]) {
+    const code = `SUB_fake_${randomBytes(6).toString('hex')}`;
+    this.subscriptions.set(code, {
+      planCode: p.planCode,
+      nextPaymentDate: p.startDate,
+      disabled: false,
+    });
+    return Promise.resolve({ code, emailToken: `tok_${code}` });
+  }
+
+  disableSubscription(p: { code: string }) {
+    const s = this.subscriptions.get(p.code);
+    if (s) s.disabled = true;
+    return Promise.resolve();
+  }
+
+  nextPaymentDate(code: string) {
+    return Promise.resolve(this.subscriptions.get(code)?.nextPaymentDate ?? null);
+  }
+
+  verifySignature(rawBody: Buffer, signature: string | undefined): boolean {
+    if (!signature || !/^[0-9a-f]{128}$/i.test(signature)) return false;
+    const expected = createHmac('sha512', FAKE_WEBHOOK_KEY).update(rawBody).digest();
+    return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
+  }
+}

@@ -31,6 +31,18 @@ const Env = z.object({
   WHATSAPP_DRIVER: z.enum(['log', 'termii']).default('log'),
   TERMII_API_KEY: z.string().optional(),
   TERMII_SENDER_ID: z.string().optional(),
+  /**
+   * fake: a test checkout inside the app, no network (tests; local without a key).
+   * paystack: Paystack's API. Test or live mode follows the key (sk_test_ / sk_live_).
+   * Default: paystack when PAYSTACK_SECRET_KEY is set, else fake. Tests always use fake.
+   */
+  PAYMENTS_DRIVER: z.enum(['fake', 'paystack']).optional(),
+  PAYSTACK_SECRET_KEY: z
+    .string()
+    .regex(/^sk_(test|live)_[A-Za-z0-9]+$/)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  PAYSTACK_BASE_URL: z.url().default('https://api.paystack.co'),
   /** local: files in STORAGE_LOCAL_DIR on this machine (dev and tests). bunny: the private zone. */
   STORAGE_DRIVER: z.enum(['local', 'bunny']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
@@ -88,6 +100,16 @@ export function env(): Env {
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
     throw new Error(
       'Invalid environment variables: RESEND_API_KEY (needed when EMAIL_DRIVER=resend)',
+    );
+  }
+  const key = parsed.data.PAYSTACK_SECRET_KEY;
+  if (key?.startsWith('sk_live_') && parsed.data.NODE_ENV !== 'production') {
+    throw new Error('PAYSTACK_SECRET_KEY is a live key; live keys are only allowed in production');
+  }
+  parsed.data.PAYMENTS_DRIVER ??= key && parsed.data.NODE_ENV !== 'test' ? 'paystack' : 'fake';
+  if (parsed.data.PAYMENTS_DRIVER === 'paystack' && !key) {
+    throw new Error(
+      'Invalid environment variables: PAYSTACK_SECRET_KEY (needed when PAYMENTS_DRIVER=paystack)',
     );
   }
   cached = parsed.data;
