@@ -67,10 +67,11 @@ export function AppShell({
     <div className="min-h-dvh bg-background lg:flex">
       <aside
         className={cn(
-          'hidden shrink-0 bg-evergreen transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-dvh',
+          'isolate hidden shrink-0 bg-evergreen transition-[width] duration-200 lg:sticky lg:top-0 lg:block lg:h-dvh',
           collapsed ? 'w-[4.5rem]' : 'w-64',
         )}
       >
+        <SidebarTexture />
         <Sidebar
           pathname={pathname}
           firm={firm}
@@ -84,10 +85,11 @@ export function AppShell({
       <Dialog open={drawer} onOpenChange={setDrawer}>
         <SheetContent
           side="left"
-          className="w-72 bg-evergreen lg:hidden"
+          className="isolate w-72 bg-evergreen lg:hidden"
           aria-describedby={undefined}
         >
           <DialogTitle className="sr-only">Menu</DialogTitle>
+          <SidebarTexture />
           <Sidebar pathname={pathname} firm={firm} me={me} isAdmin={isAdmin} collapsed={false} />
         </SheetContent>
       </Dialog>
@@ -285,5 +287,15 @@ function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAd
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** The brand lattice, faint and only at the top of the sidebar. Decoration; never moves. */
+function SidebarTexture() {
+  return (
+    <div aria-hidden className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <div className="sidebar-lattice absolute inset-0" />
+      <div className="absolute -top-24 -left-20 size-64 rounded-full bg-emerald/15 blur-3xl" />
+    </div>
   );
 }

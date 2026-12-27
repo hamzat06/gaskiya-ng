@@ -1,4 +1,12 @@
-import { Briefcase, LayoutDashboard, type LucideIcon, Settings, Trash2, Users } from 'lucide-react';
+import {
+  Briefcase,
+  CalendarClock,
+  LayoutDashboard,
+  type LucideIcon,
+  Settings,
+  Trash2,
+  Users,
+} from 'lucide-react';
 
 export interface NavItem {
   href: string;
@@ -8,9 +16,10 @@ export interface NavItem {
 }
 
 // The proxy rewrites {slug}.gaskiya.ng/x to /firm/{slug}/x, so links are written as the browser
-// sees them ("/cases"), not with the /firm prefix. Hearings and Documents join when built.
+// sees them ("/cases"), not with the /firm prefix. Documents join when built.
 export const MAIN_NAV: NavItem[] = [
   { href: '/', label: 'Dashboard', icon: LayoutDashboard },
+  { href: '/hearings', label: 'Hearings', icon: CalendarClock },
   { href: '/cases', label: 'Cases', icon: Briefcase },
   { href: '/clients', label: 'Clients', icon: Users },
 ];
