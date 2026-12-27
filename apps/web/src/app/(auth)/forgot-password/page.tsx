@@ -48,7 +48,7 @@ export default function ForgotPasswordPage() {
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
           <Input
-            placeholder="you@yourfirm.com"
+            placeholder="Enter your email"
             id="email"
             type="email"
             autoComplete="email"

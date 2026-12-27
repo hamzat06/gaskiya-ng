@@ -75,7 +75,15 @@ export function ClientForm({
         label={corporate ? 'Company or organisation name' : 'Full name'}
         error={errors.name?.message}
       >
-        <Input id="name" autoComplete="off" aria-invalid={!!errors.name} {...register('name')} />
+        <Input
+          placeholder={
+            corporate ? 'Enter company or organisation name' : "Enter client's full name"
+          }
+          id="name"
+          autoComplete="off"
+          aria-invalid={!!errors.name}
+          {...register('name')}
+        />
       </Field>
       {existing ? null : (
         <div className="-mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -88,7 +96,7 @@ export function ClientForm({
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="phone" label="Phone" optional error={errors.phone?.message}>
           <Input
-            placeholder="0803 123 4567"
+            placeholder="Enter client's phone number"
             id="phone"
             type="tel"
             inputMode="tel"
@@ -98,7 +106,7 @@ export function ClientForm({
         </Field>
         <Field id="email" label="Email" optional error={errors.email?.message}>
           <Input
-            placeholder="name@example.com"
+            placeholder="Enter client's email"
             id="email"
             type="email"
             inputMode="email"
@@ -108,10 +116,10 @@ export function ClientForm({
         </Field>
       </div>
       <Field id="address" label="Address" optional error={errors.address?.message}>
-        <Input id="address" {...register('address')} />
+        <Input placeholder="Enter client's address" id="address" {...register('address')} />
       </Field>
       <Field id="notes" label="Notes" optional error={errors.notes?.message}>
-        <Textarea id="notes" {...register('notes')} />
+        <Textarea placeholder="Enter notes" id="notes" {...register('notes')} />
       </Field>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="ghost" onClick={onCancel}>

@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
@@ -52,7 +53,7 @@ function LoginForm() {
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
           <Input
-            placeholder="you@yourfirm.com"
+            placeholder="Enter your email"
             id="email"
             type="email"
             autoComplete="email"
@@ -62,9 +63,9 @@ function LoginForm() {
           />
         </Field>
         <Field id="password" label="Password" error={errors.password?.message}>
-          <Input
+          <PasswordInput
+            placeholder="Enter your password"
             id="password"
-            type="password"
             autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...register('password')}

@@ -286,7 +286,12 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
         <CardContent className="space-y-4">
           {formError ? <Alert>{formError}</Alert> : null}
           <Field id="firm-name" label="Firm name" error={errors.name?.message}>
-            <Input id="firm-name" aria-invalid={!!errors.name} {...register('name')} />
+            <Input
+              placeholder="Enter firm name"
+              id="firm-name"
+              aria-invalid={!!errors.name}
+              {...register('name')}
+            />
           </Field>
           <Field
             id="firm-address-web"
@@ -304,7 +309,7 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="firm-email" label="Firm email" error={errors.email?.message}>
               <Input
-                placeholder="chambers@yourfirm.com"
+                placeholder="Enter firm email"
                 id="firm-email"
                 type="email"
                 aria-invalid={!!errors.email}
@@ -313,19 +318,25 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
             </Field>
             <Field id="firm-phone" label="Firm phone" optional error={errors.phone?.message}>
               <Input
+                placeholder="Enter firm phone number"
                 id="firm-phone"
                 type="tel"
-                placeholder="0803 123 4567"
                 aria-invalid={!!errors.phone}
                 {...register('phone')}
               />
             </Field>
             <Field id="firm-nba" label="NBA number" optional error={errors.nbaNumber?.message}>
-              <Input id="firm-nba" aria-invalid={!!errors.nbaNumber} {...register('nbaNumber')} />
+              <Input
+                placeholder="Enter NBA number"
+                id="firm-nba"
+                aria-invalid={!!errors.nbaNumber}
+                {...register('nbaNumber')}
+              />
             </Field>
           </div>
           <Field id="firm-street" label="Address" optional error={errors.address?.message}>
             <Input
+              placeholder="Enter address"
               id="firm-street"
               autoComplete="street-address"
               aria-invalid={!!errors.address}
@@ -334,10 +345,20 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="firm-city" label="City" optional error={errors.city?.message}>
-              <Input id="firm-city" aria-invalid={!!errors.city} {...register('city')} />
+              <Input
+                placeholder="Enter city"
+                id="firm-city"
+                aria-invalid={!!errors.city}
+                {...register('city')}
+              />
             </Field>
             <Field id="firm-state" label="State" optional error={errors.state?.message}>
-              <Input id="firm-state" aria-invalid={!!errors.state} {...register('state')} />
+              <Input
+                placeholder="Enter state"
+                id="firm-state"
+                aria-invalid={!!errors.state}
+                {...register('state')}
+              />
             </Field>
           </div>
         </CardContent>

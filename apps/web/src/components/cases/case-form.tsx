@@ -115,7 +115,7 @@ export function CaseForm({
           error={errors.title?.message}
         >
           <Input
-            placeholder="Okafor v Lagos State"
+            placeholder="Enter case title"
             id="title"
             aria-invalid={!!errors.title}
             {...register('title')}
@@ -129,7 +129,7 @@ export function CaseForm({
           error={errors.suitNumber?.message}
         >
           <Input
-            placeholder="FHC/L/CS/123/2026"
+            placeholder="Enter suit number"
             id="suitNumber"
             autoCapitalize="characters"
             aria-invalid={!!errors.suitNumber}
@@ -163,6 +163,7 @@ export function CaseForm({
             error={errors.caseTypeDetail?.message}
           >
             <Input
+              placeholder="Enter the kind of case"
               id="caseTypeDetail"
               aria-invalid={!!errors.caseTypeDetail}
               {...register('caseTypeDetail')}
@@ -242,6 +243,7 @@ export function CaseForm({
             <legend className="sr-only">Party {i + 1}</legend>
             <Field id={`party-${i}-name`} label="Name" error={errors.parties?.[i]?.name?.message}>
               <Input
+                placeholder="Enter party name"
                 id={`party-${i}-name`}
                 aria-invalid={!!errors.parties?.[i]?.name}
                 {...register(`parties.${i}.name`)}

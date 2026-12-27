@@ -91,7 +91,7 @@ function TwoStepForm() {
               autoCapitalize="none"
               spellCheck={false}
               maxLength={useBackup ? 12 : 7}
-              placeholder={useBackup ? 'k7m2p-9xq4r' : '123456'}
+              placeholder={useBackup ? 'Enter a backup code' : 'Enter the 6-digit code'}
               className={useBackup ? 'font-mono text-lg' : 'text-center text-2xl tracking-[0.5em]'}
               aria-invalid={!!fieldError}
             />

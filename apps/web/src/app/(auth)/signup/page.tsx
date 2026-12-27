@@ -17,6 +17,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
@@ -131,7 +132,7 @@ function SlugField({ form }: { form: UseFormReturn<SoloValues> | UseFormReturn<F
     <Field id="slug" label="Web address" hint={hint} error={error}>
       <div className="flex items-stretch">
         <Input
-          placeholder="adeyemi-partners"
+          placeholder="Enter web address"
           id="slug"
           autoCapitalize="none"
           autoCorrect="off"
@@ -201,6 +202,7 @@ function SoloForm({ onBack }: { onBack: () => void }) {
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="fullName" label="Full name" error={errors.fullName?.message}>
           <Input
+            placeholder="Enter your full name"
             id="fullName"
             autoComplete="name"
             aria-invalid={!!errors.fullName}
@@ -209,7 +211,7 @@ function SoloForm({ onBack }: { onBack: () => void }) {
         </Field>
         <Field id="email" label="Email" error={errors.email?.message}>
           <Input
-            placeholder="you@yourpractice.com"
+            placeholder="Enter your email"
             id="email"
             type="email"
             autoComplete="email"
@@ -224,9 +226,9 @@ function SoloForm({ onBack }: { onBack: () => void }) {
           hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
           error={errors.password?.message}
         >
-          <Input
+          <PasswordInput
+            placeholder="Create a password"
             id="password"
-            type="password"
             autoComplete="new-password"
             aria-invalid={!!errors.password}
             {...register('password')}
@@ -240,6 +242,7 @@ function SoloForm({ onBack }: { onBack: () => void }) {
           </p>
           <Field id="firmName" label="Practice name" error={errors.firmName?.message}>
             <Input
+              placeholder="Enter practice name"
               id="firmName"
               aria-invalid={!!errors.firmName}
               {...register('firmName', { onChange: () => (edited.current.firmName = true) })}
@@ -248,7 +251,7 @@ function SoloForm({ onBack }: { onBack: () => void }) {
           <SlugField form={form} />
           <Field id="firmEmail" label="Practice email" error={errors.firmEmail?.message}>
             <Input
-              placeholder="chambers@yourpractice.com"
+              placeholder="Enter practice email"
               id="firmEmail"
               type="email"
               inputMode="email"
@@ -304,6 +307,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           <legend className="text-sm font-semibold">The firm</legend>
           <Field id="firmName" label="Firm name" error={errors.firmName?.message}>
             <Input
+              placeholder="Enter firm name"
               id="firmName"
               autoComplete="organization"
               aria-invalid={!!errors.firmName}
@@ -313,7 +317,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           <SlugField form={form} />
           <Field id="firmEmail" label="Firm email" error={errors.firmEmail?.message}>
             <Input
-              placeholder="chambers@yourfirm.com"
+              placeholder="Enter firm email"
               id="firmEmail"
               type="email"
               inputMode="email"
@@ -323,7 +327,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           </Field>
           <Field id="firmPhone" label="Firm phone" error={errors.firmPhone?.message}>
             <Input
-              placeholder="0803 123 4567"
+              placeholder="Enter firm phone number"
               id="firmPhone"
               type="tel"
               inputMode="tel"
@@ -333,17 +337,32 @@ function FirmForm({ onBack }: { onBack: () => void }) {
             />
           </Field>
           <Field id="nbaNumber" label="NBA number" optional error={errors.nbaNumber?.message}>
-            <Input id="nbaNumber" {...register('nbaNumber')} />
+            <Input placeholder="Enter NBA number" id="nbaNumber" {...register('nbaNumber')} />
           </Field>
           <Field id="address" label="Address" optional error={errors.address?.message}>
-            <Input id="address" autoComplete="street-address" {...register('address')} />
+            <Input
+              placeholder="Enter address"
+              id="address"
+              autoComplete="street-address"
+              {...register('address')}
+            />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="city" label="City" optional error={errors.city?.message}>
-              <Input id="city" autoComplete="address-level2" {...register('city')} />
+              <Input
+                placeholder="Enter city"
+                id="city"
+                autoComplete="address-level2"
+                {...register('city')}
+              />
             </Field>
             <Field id="state" label="State" optional error={errors.state?.message}>
-              <Input id="state" autoComplete="address-level1" {...register('state')} />
+              <Input
+                placeholder="Enter state"
+                id="state"
+                autoComplete="address-level1"
+                {...register('state')}
+              />
             </Field>
           </div>
         </fieldset>
@@ -352,6 +371,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           <legend className="pt-4 text-sm font-semibold">You, the firm's admin</legend>
           <Field id="fullName" label="Full name" error={errors.fullName?.message}>
             <Input
+              placeholder="Enter your full name"
               id="fullName"
               autoComplete="name"
               aria-invalid={!!errors.fullName}
@@ -360,7 +380,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           </Field>
           <Field id="email" label="Your email" error={errors.email?.message}>
             <Input
-              placeholder="you@yourfirm.com"
+              placeholder="Enter your email"
               id="email"
               type="email"
               autoComplete="email"
@@ -375,9 +395,9 @@ function FirmForm({ onBack }: { onBack: () => void }) {
             hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
             error={errors.password?.message}
           >
-            <Input
+            <PasswordInput
+              placeholder="Create a password"
               id="password"
-              type="password"
               autoComplete="new-password"
               aria-invalid={!!errors.password}
               {...register('password')}

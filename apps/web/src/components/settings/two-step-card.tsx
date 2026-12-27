@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
 
@@ -152,9 +153,9 @@ function TurnOff({ onDone }: { onDone: () => void }) {
       <DialogBody className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="off-password" label="Password" error={errors.password?.message}>
-          <Input
+          <PasswordInput
+            placeholder="Enter your password"
             id="off-password"
-            type="password"
             autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...register('password')}
@@ -162,7 +163,7 @@ function TurnOff({ onDone }: { onDone: () => void }) {
         </Field>
         <Field id="off-code" label="Code from your app" error={errors.code?.message}>
           <Input
-            placeholder="123456"
+            placeholder="Enter the 6-digit code"
             id="off-code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -220,9 +221,9 @@ function NewCodes({ onDone }: { onDone: () => void }) {
       <DialogBody className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="codes-password" label="Password" error={errors.password?.message}>
-          <Input
+          <PasswordInput
+            placeholder="Enter your password"
             id="codes-password"
-            type="password"
             autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...register('password')}

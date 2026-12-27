@@ -11,6 +11,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
 
@@ -60,7 +61,7 @@ function ResetForm() {
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
           <Input
-            placeholder="you@yourfirm.com"
+            placeholder="Enter your email"
             id="email"
             type="email"
             autoComplete="email"
@@ -70,7 +71,7 @@ function ResetForm() {
         </Field>
         <Field id="code" label="Code" error={errors.code?.message}>
           <Input
-            placeholder="123456"
+            placeholder="Enter the 6-digit code"
             id="code"
             inputMode="numeric"
             autoComplete="one-time-code"
@@ -85,9 +86,9 @@ function ResetForm() {
           hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
           error={errors.password?.message}
         >
-          <Input
+          <PasswordInput
+            placeholder="Enter a new password"
             id="password"
-            type="password"
             autoComplete="new-password"
             aria-invalid={!!errors.password}
             {...register('password')}

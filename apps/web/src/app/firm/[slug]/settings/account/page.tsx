@@ -21,7 +21,7 @@ import {
 import { PasswordCard, ProfileForm } from '@/components/settings/account-forms';
 import { TwoStepCard } from '@/components/settings/two-step-card';
 import { Field } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
@@ -131,9 +131,9 @@ function CloseAccount({ firmCount }: { firmCount: number }) {
                     label="Enter your password to confirm"
                     error={errors.password?.message}
                   >
-                    <Input
+                    <PasswordInput
+                      placeholder="Enter your password"
                       id="close-password"
-                      type="password"
                       autoComplete="current-password"
                       aria-invalid={!!errors.password}
                       {...register('password')}

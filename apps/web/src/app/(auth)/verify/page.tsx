@@ -86,7 +86,7 @@ function VerifyForm() {
           error={errors.code?.message}
         >
           <Input
-            placeholder="123456"
+            placeholder="Enter the 6-digit code"
             id="code"
             inputMode="numeric"
             autoComplete="one-time-code"

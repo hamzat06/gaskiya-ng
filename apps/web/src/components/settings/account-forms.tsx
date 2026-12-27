@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { toast } from '@/components/ui/toaster';
 import { api, ApiError } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
@@ -45,6 +46,7 @@ export function ProfileForm() {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="fullName" label="Full name" error={errors.fullName?.message}>
           <Input
+            placeholder="Enter your full name"
             id="fullName"
             autoComplete="name"
             aria-invalid={!!errors.fullName}
@@ -59,10 +61,10 @@ export function ProfileForm() {
           error={errors.phone?.message}
         >
           <Input
+            placeholder="Enter phone number"
             id="phone"
             type="tel"
             autoComplete="tel"
-            placeholder="0803 123 4567"
             aria-invalid={!!errors.phone}
             {...register('phone')}
           />
@@ -114,9 +116,9 @@ export function PasswordCard() {
               label="Current password"
               error={errors.currentPassword?.message}
             >
-              <Input
+              <PasswordInput
+                placeholder="Enter your current password"
                 id="currentPassword"
-                type="password"
                 autoComplete="current-password"
                 aria-invalid={!!errors.currentPassword}
                 {...register('currentPassword')}
@@ -128,9 +130,9 @@ export function PasswordCard() {
               hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
               error={errors.newPassword?.message}
             >
-              <Input
+              <PasswordInput
+                placeholder="Enter a new password"
                 id="newPassword"
-                type="password"
                 autoComplete="new-password"
                 aria-invalid={!!errors.newPassword}
                 aria-describedby={errors.newPassword ? 'newPassword-error' : 'newPassword-hint'}

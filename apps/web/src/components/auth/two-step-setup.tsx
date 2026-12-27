@@ -7,7 +7,7 @@ import {
 } from '@gaskiya/shared';
 import { Check, Copy, Download, KeyRound } from 'lucide-react';
 import QRCode from 'qrcode';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
@@ -40,17 +40,30 @@ export function TwoStepSetup({
   const [loadError, setLoadError] = useState('');
   const [codes, setCodes] = useState<string[] | null>(null);
 
+  // Each start makes a new key on the server and replaces the last one. Only the newest
+  // answer may be shown: an older one would show a key the server no longer accepts.
+  const latest = useRef(0);
   const start = async () => {
+    const mine = ++latest.current;
     setLoadError('');
+    setSetup(null);
+    setQr('');
     try {
       const s = await api<TwoStepSetupResponse>('/me/two-step/setup', { method: 'POST' });
+      const image = await QRCode.toDataURL(s.otpauthUrl, { margin: 1, width: 220 });
+      if (mine !== latest.current) return;
       setSetup(s);
-      setQr(await QRCode.toDataURL(s.otpauthUrl, { margin: 1, width: 220 }));
+      setQr(image);
     } catch (err) {
+      if (mine !== latest.current) return;
       setLoadError(err instanceof ApiError ? err.message : 'Could not start the setup. Try again.');
     }
   };
+  // Ask once per screen. React runs effects twice in development, and two starts would race.
+  const started = useRef(false);
   useEffect(() => {
+    if (started.current) return;
+    started.current = true;
     void start();
   }, []);
 
@@ -136,7 +149,7 @@ function ConfirmCode({
       {formError ? <Alert>{formError}</Alert> : null}
       <Field id="two-step-code" label="Code from the app" error={errors.code?.message}>
         <Input
-          placeholder="123456"
+          placeholder="Enter the 6-digit code"
           id="two-step-code"
           inputMode="numeric"
           autoComplete="one-time-code"

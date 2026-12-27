@@ -18,6 +18,7 @@ import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
+import { PasswordInput } from '@/components/ui/password-input';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
@@ -159,6 +160,7 @@ function NewAccount({ token, title, subtitle }: CardProps) {
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="fullName" label="Full name" error={errors.fullName?.message}>
           <Input
+            placeholder="Enter your full name"
             id="fullName"
             autoComplete="name"
             aria-invalid={!!errors.fullName}
@@ -171,9 +173,9 @@ function NewAccount({ token, title, subtitle }: CardProps) {
           hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
           error={errors.password?.message}
         >
-          <Input
+          <PasswordInput
+            placeholder="Create a password"
             id="password"
-            type="password"
             autoComplete="new-password"
             aria-invalid={!!errors.password}
             {...register('password')}
@@ -244,9 +246,9 @@ function LoginToAccept({ token, email, title, subtitle }: CardProps & { email: s
           <Input id="email" type="email" value={email} readOnly autoComplete="username" />
         </Field>
         <Field id="password" label="Password" error={errors.password?.message}>
-          <Input
+          <PasswordInput
+            placeholder="Enter your password"
             id="password"
-            type="password"
             autoComplete="current-password"
             aria-invalid={!!errors.password}
             {...register('password')}

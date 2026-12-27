@@ -222,6 +222,7 @@ function ScheduleFields({
       {purpose === 'OTHER' ? (
         <Field id={id('purposeDetail')} label="What is it for?" error={e.purposeDetail?.message}>
           <Input
+            placeholder="Enter what it is for"
             id={id('purposeDetail')}
             aria-invalid={!!e.purposeDetail}
             {...register(`${prefix}purposeDetail`)}
