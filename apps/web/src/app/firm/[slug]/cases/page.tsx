@@ -137,7 +137,6 @@ export default function CasesPage() {
         </Select>
         <Button
           variant="outline"
-
           onClick={() => setSheet(true)}
           aria-haspopup="dialog"
         >
