@@ -13,7 +13,12 @@ import { RequestContextStore } from '../common/context/request-context.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
 import { EmailService } from '../notifications/email.service.js';
-import { casesUnassignedTemplate } from '../notifications/email.templates.js';
+import { firmUrl } from '../common/urls.js';
+import {
+  casesUnassignedTemplate,
+  memberReactivatedTemplate,
+  memberRemovedTemplate,
+} from '../notifications/email.templates.js';
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SeatsService } from './seats.service.js';
@@ -141,7 +146,7 @@ export class MembersService {
   async remove(membershipId: string, reassignments: Reassignment[]): Promise<void> {
     const me = current();
     if (membershipId === me.membershipId) throw this.useLeave();
-    await this.prisma.db.$transaction(async (tx) => {
+    const removed = await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, me.firmId);
       const target = await this.activeMember(tx, membershipId);
       if (target.role === 'ADMIN') await this.assertNotLastAdmin(tx);
@@ -189,19 +194,40 @@ export class MembersService {
         where: { id: membershipId },
         data: { status: 'DEACTIVATED', deactivatedAt: new Date(), deactivatedById: me.userId },
       });
+      return target.user;
     });
+    await this.tellPerson(removed, (firm) =>
+      memberRemovedTemplate({
+        name: removed.fullName,
+        firmName: firm.name,
+        loginUrl: new URL('/login', env().WEB_BASE_URL).toString(),
+      }),
+    );
+  }
+
+  /** One email to the person a change is about. Never blocks the change itself. */
+  private async tellPerson(
+    user: { email: string | null; fullName: string },
+    render: (firm: { name: string; slug: string }) => ReturnType<typeof memberRemovedTemplate>,
+  ) {
+    if (!user.email) return;
+    const firm = await this.prisma.db.firm.findFirstOrThrow({ select: { name: true, slug: true } });
+    this.email.sendInBackground({ to: user.email, email: render(firm) });
   }
 
   async reactivate(membershipId: string): Promise<void> {
     const { firmId } = current();
-    await this.prisma.db.$transaction(async (tx) => {
+    const back = await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, firmId);
       const target = await tx.membership.findFirst({
         where: { id: membershipId },
-        select: { status: true, user: { select: { status: true } } },
+        select: {
+          status: true,
+          user: { select: { status: true, email: true, fullName: true } },
+        },
       });
       if (!target) throw Errors.notFound();
-      if (target.status === 'ACTIVE') return;
+      if (target.status === 'ACTIVE') return null;
       if (target.user.status !== 'ACTIVE') {
         throw Errors.conflict('This person closed their account. Invite them again instead.');
       }
@@ -210,7 +236,16 @@ export class MembersService {
         where: { id: membershipId },
         data: { status: 'ACTIVE', deactivatedAt: null, deactivatedById: null },
       });
+      return target.user;
     });
+    if (back)
+      await this.tellPerson(back, (firm) =>
+        memberReactivatedTemplate({
+          name: back.fullName,
+          firmName: firm.name,
+          firmUrl: firmUrl(firm.slug, '/'),
+        }),
+      );
   }
 
   /** The signed-in person leaves the request's firm. */
@@ -268,7 +303,7 @@ export class MembersService {
   private async activeMember(tx: ScopedTx, membershipId: string) {
     const m = await tx.membership.findFirst({
       where: { id: membershipId, status: 'ACTIVE' },
-      select: { id: true, role: true, user: { select: { fullName: true } } },
+      select: { id: true, role: true, user: { select: { fullName: true, email: true } } },
     });
     if (!m) throw Errors.notFound();
     return m;

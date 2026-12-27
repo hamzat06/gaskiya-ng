@@ -346,3 +346,36 @@ export function storageWarningTemplate(p: {
     ],
   );
 }
+
+export function memberRemovedTemplate(p: {
+  name: string;
+  firmName: string;
+  loginUrl: string;
+}): RenderedEmail {
+  return notice(
+    'members.removed',
+    `You no longer have access to ${p.firmName} on Gaskiya`,
+    p.name,
+    [
+      `An Admin at ${p.firmName} has removed you from the firm on Gaskiya, so you can no longer see its cases, clients or documents.`,
+      'Your Gaskiya account is still there. If you belong to other firms, you can carry on using them.',
+      `If you think this is a mistake, contact an Admin at ${p.firmName}. Sign in: ${p.loginUrl}`,
+    ],
+  );
+}
+
+export function memberReactivatedTemplate(p: {
+  name: string;
+  firmName: string;
+  firmUrl: string;
+}): RenderedEmail {
+  return notice(
+    'members.reactivated',
+    `You have access to ${p.firmName} on Gaskiya again`,
+    p.name,
+    [
+      `An Admin at ${p.firmName} has given you back access on Gaskiya. Sign in with your usual email and password.`,
+      `Open ${p.firmName}: ${p.firmUrl}`,
+    ],
+  );
+}

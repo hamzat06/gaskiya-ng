@@ -605,6 +605,13 @@ describe('Members: roles, removal and reactivation', () => {
     expect(lost.body.error.code).toBe('NO_FIRM_ACCESS');
     expect((await person.person.forFirm(b.slug).get('/firms/current')).status).toBe(200);
 
+    // They are told, by email, without any of the firm's data in it.
+    await settle();
+    const told = latest(person.email, 'members.removed');
+    expect(told?.subject).toContain('You no longer have access to');
+    expect(told?.text).toContain('Your Gaskiya account is still there');
+    expect(told?.text).toContain('/login');
+
     const listed = (await a.admin.get('/members')).body.members.find(
       (m: { membershipId: string }) => m.membershipId === person.membershipId,
     );
@@ -631,6 +638,15 @@ describe('Members: roles, removal and reactivation', () => {
     await admin.delete(`/invites/${one.id}`);
     expect((await admin.post(`/members/${person.membershipId}/reactivate`)).status).toBe(204);
     expect((await person.person.get('/firms/current')).status).toBe(200);
+    await settle();
+    const back = latest(person.email, 'members.reactivated');
+    expect(back?.subject).toContain('You have access to');
+    expect(back?.text).toContain(`http://${slug}.`);
+    // Reactivating someone already active sends nothing more.
+    const before = email.outbox.length;
+    expect((await admin.post(`/members/${person.membershipId}/reactivate`)).status).toBe(204);
+    await settle();
+    expect(email.outbox.length).toBe(before);
     const m = await unscoped.membership.findUniqueOrThrow({ where: { id: person.membershipId } });
     expect(m).toMatchObject({ status: 'ACTIVE', deactivatedAt: null, deactivatedById: null });
   });

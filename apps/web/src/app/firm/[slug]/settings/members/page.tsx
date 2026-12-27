@@ -378,7 +378,9 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
     mutationFn: () => api(`/members/${m.membershipId}/reactivate`, { method: 'POST' }),
     onSuccess: async () => {
       setError('');
-      toast.success(`${m.fullName} is back in the firm`);
+      toast.success(`${m.fullName} is back in the firm`, {
+        description: 'They have been emailed a link to sign in.',
+      });
       await onDone();
     },
     onError: (e) => setError(errorText(e, 'Could not reactivate.')),
@@ -535,7 +537,8 @@ function RemovePanel({
     <div className="space-y-4 rounded-xl border border-dashed border-border-strong bg-background p-4">
       <p className="text-sm">
         Removing {member.fullName} ends their access to this firm only. Their name stays on their
-        work as &ldquo;{member.fullName} (former member)&rdquo;. You can reactivate them later.
+        work as &ldquo;{member.fullName} (former member)&rdquo;. They get an email saying so. You
+        can reactivate them later.
       </p>
       {cases.length === 0 ? (
         <p className="text-sm text-muted-foreground">{first} has no open cases to hand over.</p>
