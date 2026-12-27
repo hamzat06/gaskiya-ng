@@ -14,7 +14,6 @@ import {
   type JudgesResponse,
   PARTY_ROLE_LABEL,
   PartyRole,
-  ROLE_LABEL,
 } from '@gaskiya/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useEffect, useMemo, useState } from 'react';
@@ -30,14 +29,10 @@ import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
-import { errorText, useCourts, useDirectory } from './data';
+import { AssigneePicker } from './assignee-picker';
+import { errorText, useCourts } from './data';
 
 type Values = z.input<typeof CreateCaseBody>;
-
-/** True when the firm may assign colleagues (Firm plan and up, or the trial). */
-export function canAssignOthers(firm: { plan: string | null; subscriptionStatus: string }) {
-  return firm.subscriptionStatus === 'TRIAL' || firm.plan !== 'SOLO';
-}
 
 /**
  * Add or edit a case. On add it also picks who is assigned; on edit, assignees are changed on the
@@ -484,88 +479,4 @@ function JudgePicker({
   );
 }
 
-// ───────────── Assignees ─────────────
-
-/** Checkbox list of active colleagues. Shared by the case form and the case page. */
-export function AssigneePicker({
-  value,
-  onChange,
-  error,
-  legend = 'Assigned to',
-  framed = true,
-}: {
-  value: string[];
-  onChange: (ids: string[]) => void;
-  error?: string;
-  legend?: string;
-  /** False when it already sits inside a card (the case page). */
-  framed?: boolean;
-}) {
-  const box = framed ? 'rounded-xl border border-border bg-card p-5 shadow-card sm:p-6' : '';
-  const { firm } = useFirm();
-  const me = firm.membership;
-  const directory = useDirectory();
-
-  if (me.role === 'STAFF') {
-    return (
-      <section className={`${box} text-sm`}>
-        {framed ? <h2 className="text-[0.9375rem] font-semibold">{legend}</h2> : null}
-        <p className="text-muted-foreground">
-          You’ll be assigned to this case. An Admin or Lawyer can add others.
-        </p>
-      </section>
-    );
-  }
-  const others = canAssignOthers(firm);
-  const people = (directory.data?.members ?? []).filter((m) => others || m.isYou);
-  return (
-    <fieldset className={`space-y-2 ${box}`}>
-      <legend className="sr-only">{legend}</legend>
-      {framed ? (
-        <h2 className="text-[0.9375rem] font-semibold" aria-hidden>
-          {legend}
-        </h2>
-      ) : null}
-      <p className="text-sm text-muted-foreground">
-        {me.role === 'ADMIN'
-          ? 'Admins see every case. Lawyers and Staff only see cases they are assigned to.'
-          : 'You stay on cases you create. Lawyers and Staff only see cases they are assigned to.'}
-      </p>
-      {directory.error ? (
-        <Alert>{errorText(directory.error, 'Could not load your colleagues.')}</Alert>
-      ) : null}
-      {people.map((m) => {
-        const checked = value.includes(m.membershipId);
-        const locked = m.isYou && me.role !== 'ADMIN' && checked;
-        return (
-          <label key={m.membershipId} className="flex min-h-11 items-center gap-3 text-sm">
-            <input
-              type="checkbox"
-              className="size-5 accent-[#047857]"
-              checked={checked}
-              disabled={locked}
-              onChange={(e) =>
-                onChange(
-                  e.target.checked
-                    ? [...value, m.membershipId]
-                    : value.filter((id) => id !== m.membershipId),
-                )
-              }
-            />
-            <span>
-              {m.fullName}
-              {m.isYou ? ' (you)' : ''}{' '}
-              <span className="text-muted-foreground">· {ROLE_LABEL[m.role]}</span>
-            </span>
-          </label>
-        );
-      })}
-      {!others ? (
-        <p className="text-sm text-muted-foreground">
-          Assigning colleagues comes with the Firm plan.
-        </p>
-      ) : null}
-      {error ? <p className="text-sm text-destructive">{error}</p> : null}
-    </fieldset>
-  );
-}
+export { AssigneePicker };
