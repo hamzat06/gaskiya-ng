@@ -72,6 +72,8 @@ export const PlanQuote = z.object({
   priceKobo: z.number().int().positive(),
   /** When the new plan takes effect. */
   startsOn: z.iso.datetime(),
+  /** First day the payment covers (CHECKOUT): the trial's end while on trial, else today. */
+  coversFrom: z.iso.datetime(),
   /** First renewal on the new plan. Paying during the trial keeps the trial days left. */
   renewsOn: z.iso.datetime(),
   seats: z.object({ used: z.number().int(), limit: z.number().int().nullable() }),

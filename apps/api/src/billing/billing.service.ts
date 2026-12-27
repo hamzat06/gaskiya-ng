@@ -136,6 +136,7 @@ export class BillingService {
         kind,
         dueNowKobo: price,
         startsOn: now.toISOString(),
+        coversFrom: start.toISOString(),
         renewsOn: addInterval(start, interval).toISOString(),
       };
     }
@@ -148,6 +149,7 @@ export class BillingService {
         kind,
         dueNowKobo: prorate(diff, end, sub!.interval, now),
         startsOn: now.toISOString(),
+        coversFrom: now.toISOString(),
         renewsOn: end.toISOString(),
       };
     }
@@ -157,6 +159,7 @@ export class BillingService {
       seatsToFree: kind === 'CURRENT' ? 0 : base.seatsToFree,
       dueNowKobo: 0,
       startsOn: (kind === 'CURRENT' ? now : end).toISOString(),
+      coversFrom: (kind === 'CURRENT' ? now : end).toISOString(),
       renewsOn: end.toISOString(),
     };
   }
