@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { env } from '../config/env.js';
 import { devMailbox } from '../inspector/dev-mailbox.js';
-import { InspectorService } from '../inspector/inspector.service.js';
-import { Prisma } from '../../generated/prisma/client.js';
-import { PrismaService } from '../prisma/prisma.service.js';
 import type { RenderedEmail } from './email.templates.js';
+import {
+  type FinalStatus,
+  type LogEntry,
+  NotificationLogService,
+} from './notification-log.service.js';
 
 export interface SendEmail {
   to: string;
@@ -35,10 +37,7 @@ export class EmailService {
   /** Messages sent by the log driver, newest last. Tests read codes from here. */
   readonly outbox: SentMessage[] = [];
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly inspector: InspectorService,
-  ) {}
+  constructor(private readonly log: NotificationLogService) {}
 
   /**
    * Sends one email. With a `dedupeKey`, the key is claimed in NotificationLog before sending, so
@@ -46,13 +45,20 @@ export class EmailService {
    * Returns false when the key was already used.
    */
   async send({ to, email, firmId = null, dedupeKey }: SendEmail): Promise<boolean> {
+    const entry: LogEntry = {
+      channel: 'EMAIL',
+      firmId,
+      recipient: to,
+      template: email.template,
+      driver: this.driver,
+    };
     let claimedId: string | null = null;
     if (dedupeKey) {
-      claimedId = await this.claim(dedupeKey, { firmId, to, template: email.template });
+      claimedId = await this.log.claim(dedupeKey, entry);
       if (!claimedId) return false;
     }
 
-    let status: 'LOGGED' | 'SENT' | 'FAILED' = 'LOGGED';
+    let status: FinalStatus = 'LOGGED';
     let providerRef: string | null = null;
     let error: string | null = null;
 
@@ -98,75 +104,8 @@ export class EmailService {
       }
     }
 
-    const write = claimedId
-      ? this.prisma.unscoped.notificationLog.update({
-          where: { id: claimedId },
-          data: { status, providerRef, error },
-        })
-      : this.prisma.unscoped.notificationLog.create({
-          data: {
-            firmId,
-            channel: 'EMAIL',
-            recipient: to,
-            template: email.template,
-            status,
-            driver: this.driver,
-            providerRef,
-            error,
-          },
-        });
-    await write.catch((e: Error) => this.logger.warn(`NotificationLog write failed: ${e.message}`));
-
-    this.inspector.record({
-      type: 'NOTIFICATION',
-      summary: `EMAIL ${email.template} → ${to}`,
-      status,
-      firmId,
-      content: {
-        channel: 'EMAIL',
-        template: email.template,
-        recipient: to,
-        driver: this.driver,
-        status,
-        providerRef,
-        error,
-      },
-    });
+    await this.log.finish(claimedId, entry, { status, providerRef, error });
     return true;
-  }
-
-  /** Claims a dedupe key: a new QUEUED row, or a FAILED one taken back. Null if already used. */
-  private async claim(
-    dedupeKey: string,
-    p: { firmId: string | null; to: string; template: string },
-  ): Promise<string | null> {
-    try {
-      const row = await this.prisma.unscoped.notificationLog.create({
-        data: {
-          firmId: p.firmId,
-          channel: 'EMAIL',
-          recipient: p.to,
-          template: p.template,
-          status: 'QUEUED',
-          driver: this.driver,
-          dedupeKey,
-        },
-        select: { id: true },
-      });
-      return row.id;
-    } catch (e) {
-      if (!(e instanceof Prisma.PrismaClientKnownRequestError) || e.code !== 'P2002') throw e;
-      const retry = await this.prisma.unscoped.notificationLog.updateMany({
-        where: { dedupeKey, status: 'FAILED' },
-        data: { status: 'QUEUED', error: null },
-      });
-      if (!retry.count) return null;
-      const row = await this.prisma.unscoped.notificationLog.findUnique({
-        where: { dedupeKey },
-        select: { id: true },
-      });
-      return row?.id ?? null;
-    }
   }
 
   /** Fire and forget: the caller's response time never depends on the email provider. */

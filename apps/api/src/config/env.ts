@@ -46,8 +46,17 @@ const Env = z.object({
   /** SMS and WhatsApp stay off (log only) until Termii is approved: see notifications/channels.ts. */
   SMS_DRIVER: z.enum(['log', 'termii']).default('log'),
   WHATSAPP_DRIVER: z.enum(['log', 'termii']).default('log'),
+  /** Each Termii account has its own base URL (Termii dashboard), e.g. https://xxxx.api.termii.com */
+  TERMII_BASE_URL: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
   TERMII_API_KEY: z.string().optional(),
-  TERMII_SENDER_ID: z.string().optional(),
+  /** The approved SMS sender ID ("Gaskiya"), 3 to 11 letters or digits. Empty until approved. */
+  TERMII_SENDER_ID: z.string().max(11).optional(),
+  /** The WhatsApp device (number) set up in Termii; needed to send WhatsApp. */
+  TERMII_WHATSAPP_DEVICE_ID: z.string().optional(),
+  /** Approved WhatsApp template IDs, one per message (notifications/phone-messages.ts). */
+  TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: z.string().optional(),
+  /** Staging only: comma-separated E.164 numbers that SMS and WhatsApp may go to. */
+  SMS_ALLOWED_NUMBERS: z.string().default(''),
   /**
    * fake: a test checkout inside the app, no network (tests; local without a key).
    * paystack: Paystack's API. Test or live mode follows the key (sk_test_ / sk_live_).
@@ -131,6 +140,21 @@ export function env(): Env {
         'Invalid environment variables: TOTP_ENCRYPTION_KEY_PREVIOUS (same as the current key)',
       );
     }
+  }
+  // Termii keys present but no base URL: a half-done setup. Fail at boot, not at the first send.
+  const termiiOn = parsed.data.SMS_DRIVER === 'termii' || parsed.data.WHATSAPP_DRIVER === 'termii';
+  if (termiiOn && parsed.data.TERMII_API_KEY && !parsed.data.TERMII_BASE_URL) {
+    throw new Error('Invalid environment variables: TERMII_BASE_URL (needed with TERMII_API_KEY)');
+  }
+  if (
+    parsed.data.WHATSAPP_DRIVER === 'termii' &&
+    parsed.data.TERMII_API_KEY &&
+    parsed.data.TERMII_SENDER_ID &&
+    !parsed.data.TERMII_WHATSAPP_DEVICE_ID
+  ) {
+    throw new Error(
+      'Invalid environment variables: TERMII_WHATSAPP_DEVICE_ID (needed when WHATSAPP_DRIVER=termii)',
+    );
   }
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
     throw new Error(

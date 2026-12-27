@@ -118,3 +118,12 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - An Admin can see who has two-step on in Members, but there's no reminder email to those who haven't set it up when the firm starts requiring it; they see the setup screen on their next visit.
 - Marketing: the landing page's confidentiality section and the pricing FAQ can now mention two-step login (it works).
 - Audit entries for turning two-step on/off and Admin resets once the audit log row lands, if it isn't covered already.
+
+## From the Termii plumbing (28 Dec)
+
+- To switch on: set `SMS_DRIVER=termii`, `TERMII_BASE_URL` (from the Termii dashboard; each account has its own), `TERMII_API_KEY` and `TERMII_SENDER_ID` once "Gaskiya" is approved. WhatsApp also needs `WHATSAPP_DRIVER=termii`, `TERMII_WHATSAPP_DEVICE_ID` and `TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER`.
+- WhatsApp template to submit for approval (hearing reminder): "Gaskiya: {{1}} hearing {{2}}. {{3}}. Details: {{4}}" (case title, when, purpose, link). Client update and invoice reminder templates come with those Phase 2 features.
+- Phase 2 notification settings: let people pick SMS/WhatsApp (refused by the API while a channel isn't available), and ask for a phone number when they do. Until then nobody receives SMS or WhatsApp even with Termii on.
+- Delivery reports: Termii can POST delivery status to a webhook signed with `X-Termii-Signature` (HMAC SHA-512). Needs a public address; then move rows from SENT to DELIVERED/FAILED. SPEC asks for "each send logged with delivery status".
+- Termii has no idempotency key. A send that times out is logged "Unknown outcome" and never retried, so a reminder can be lost but never doubled.
+- CLAUDE.md's environment list doesn't yet name TOTP_ENCRYPTION_KEY(_PREVIOUS), TERMII_WHATSAPP_DEVICE_ID or TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER (`.env.example` does).

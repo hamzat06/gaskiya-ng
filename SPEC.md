@@ -231,6 +231,8 @@ Phase 2 brings back the rest of the first build and adds import and notification
 
 ### SMS and WhatsApp reminders (Termii)
 
+The Termii plumbing was built early, switched off, on 28 Dec 2026 (CLAUDE.md "Notification channels"): client, SMS and WhatsApp services, logging, staging number list, and hearing reminders for people who chose SMS or WhatsApp. Choosing channels is still Phase 2, so nothing is sent by SMS or WhatsApp until then.
+
 - [ ] Hearing reminders by SMS and WhatsApp to assigned lawyers, and optionally “notify client” updates to clients.
 - [ ] Sent through the job queue with retries; each send logged with delivery status.
 - [ ] If WhatsApp approval is not through yet, the channel stays off and email plus SMS run.
