@@ -96,3 +96,16 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - If someone joins between choosing a smaller plan and paying, the firm can end up over its seats: adding more is blocked until someone is removed. Consider re-checking at payment.
 - CLAUDE.md lists PAYSTACK_WEBHOOK_SECRET, but Paystack signs webhooks with the secret key itself; that variable isn't used.
 - Plan-only features today: team invites and assigning colleagues (Firm and up). The Pro analytics dashboard isn't built (Phase 2).
+
+## From the marketing pages (27 Dec)
+
+- Legal review: privacy policy and terms are marked "Draft" on the page. A tester lawyer reviews both before live payments (SPEC "Outside services"), then remove the Draft note and update the date.
+- Business address and registration (CAC) number: not shown anywhere yet. Add to the footer, terms and privacy once settled; the NDPA expects a controller to say who it is.
+- VAT: prices are shown without any VAT statement. Confirm with an accountant whether Gaskiya charges VAT and say "prices include/exclude VAT" on the pricing page and receipts.
+- Data locations: the privacy policy says some providers store data outside Nigeria. Name the regions (Railway, Bunny, Resend, Sentry) once the hosting regions are chosen at deploy, and check NDPA transfer rules.
+- Privacy promises to make good on: database backups kept 14 days (built in the 4 Jan row); a way to export and delete a leaving firm's records (today by request to support).
+- Price-change notice: the terms promise 30 days' email notice before a price change. There's no tooling for that yet; do it by hand if prices change.
+- Dark mode (app and website): light only for now (CLAUDE.md). Needs dark brand tokens that still pass 4.5:1, dark screenshots, and checks in both modes. Revisit if testers ask.
+- Marketing screenshots come from a demo firm with made-up names (script kept outside the repo). Retake them when the screens change.
+- Share image uses the default font; load Outfit as a font file for it if the brand needs to match exactly.
+- Check og:image and canonical URLs on the real domain after deploy (in dev, Next writes the og:image host as localhost).
