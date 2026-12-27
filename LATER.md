@@ -38,7 +38,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 ## From 30 Dec (clients and cases)
 
 - "Sort by next hearing" ranks the firm's matching cases in memory, then loads one page. Fine for a few thousand cases. If a firm grows past that, add a `next_hearing_at` column on `cases`, kept up to date by hearing writes (31 Dec onwards).
-- The trash purge deletes case rows (hearings, notes and document rows cascade). On 1 Jan it must also delete each document's file from private storage before the row goes (TODO in `trash.service.ts`).
+- The trash purge deletes case rows (hearings, notes and document rows cascade). Done 1 Jan: it deletes each document's stored file first.
 - `Invoice.case` references `cases.id` alone, not `(firm_id, id)` like the other firm-owned relations. Fix the relation before invoicing is built (Phase 2).
 - The web app doesn't let a Lawyer take themselves off a case (the API allows it). Decide with testers whether that should be possible.
 - Editing a case replaces its party rows (new ids). Fine until something links to a party id.
@@ -50,4 +50,14 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Reminders go only by email. SMS and WhatsApp reminders reuse the same job and dedupe keys when Termii is switched on (Phase 2).
 - Per-person reminder timing (for example 48 hours ahead) belongs with notification settings (Phase 2); today it is 24 hours for everyone.
 - Cancelling a hearing that an adjournment created leaves the earlier outcome saying "Adjourned" with no linked next date. Fine for now; maybe offer to set a new date.
-- Recently updated cases on the dashboard: the 1 Jan row.
+- Recently updated cases on the dashboard: done 1 Jan.
+
+## From 1 Jan (documents)
+
+- Downloads stream through the API from a 5-minute HMAC-signed link (decision 1). If large files strain the API, switch to a private Bunny pull zone with Bunny token authentication (5-minute expiry), using `BUNNY_SIGNING_KEY`.
+- Renaming a document or changing its type after upload (decision 5). Today: trash it and upload again.
+- OCR for scanned PDFs and photos. Today they get `NO_TEXT` and won't appear in document search.
+- Text from old Word `.doc` files: accepted and stored, but no text is pulled out (only `.docx`, PDF and plain text are).
+- Virus scanning of uploads (for example ClamAV in a job) before a file can be opened.
+- Storage use near the limit: warn Admins by email at 80% and 95%. Today they see it only in Settings → Storage and as an error at the limit.
+- Uploading many files at once runs them one after another. Fine for a handful; consider 2–3 at a time if people upload whole bundles.
