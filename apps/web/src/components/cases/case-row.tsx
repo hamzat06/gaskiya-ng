@@ -1,6 +1,6 @@
 import { type CaseSummary, formatDate } from '@gaskiya/shared';
 import Link from 'next/link';
-import { Avatar } from '@/components/ui/avatar';
+import { AvatarStack } from '@/components/ui/avatar';
 import { DateBlock } from './date-block';
 import { StatusBadge } from './status-badge';
 
@@ -31,25 +31,12 @@ export function CaseRow({ c, showClient = true }: { c: CaseSummary; showClient?:
             {c.nextHearingAt ? `Next hearing ${formatDate(c.nextHearingAt)}` : 'No hearing yet'}
           </p>
         </div>
-        <div
-          className="hidden shrink-0 items-center -space-x-1 sm:flex"
-          aria-label={
-            c.assignees.length
-              ? `Assigned: ${c.assignees.map((a) => a.name).join(', ')}`
-              : 'Nobody assigned'
-          }
-        >
-          {c.assignees.slice(0, 3).map((a) => (
-            <span key={a.membershipId} title={a.name} className="rounded-full ring-2 ring-card">
-              <Avatar name={a.name} size="sm" />
-            </span>
-          ))}
-          {c.assignees.length > 3 ? (
-            <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-semibold ring-2 ring-card">
-              +{c.assignees.length - 3}
-            </span>
-          ) : null}
-        </div>
+        {c.assignees.length ? (
+          <AvatarStack
+            className="hidden sm:flex"
+            people={c.assignees.map((a) => ({ id: a.membershipId, name: a.name }))}
+          />
+        ) : null}
       </Link>
     </li>
   );

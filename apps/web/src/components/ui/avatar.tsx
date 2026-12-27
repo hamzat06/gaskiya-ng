@@ -38,3 +38,44 @@ export function Avatar({
     </span>
   );
 }
+
+/**
+ * A few overlapping avatars, then "+N" for the rest, so a column stays the same width however
+ * many people there are. The full list is in the label (screen readers) and the tooltip.
+ */
+export function AvatarStack({
+  people,
+  max = 2,
+  className,
+}: {
+  people: { id: string; name: string }[];
+  max?: number;
+  className?: string;
+}) {
+  const names = people.map((p) => p.name).join(', ');
+  if (!people.length) return <span className="text-[0.8125rem] text-muted-foreground">Nobody</span>;
+  const shown = people.slice(0, max);
+  const rest = people.length - shown.length;
+  return (
+    <span
+      role="img"
+      aria-label={`Assigned: ${names}`}
+      title={names}
+      className={cn('flex shrink-0 -space-x-1.5', className)}
+    >
+      {shown.map((p) => (
+        <span key={p.id} className="rounded-full ring-2 ring-card">
+          <Avatar name={p.name} size="sm" />
+        </span>
+      ))}
+      {rest > 0 ? (
+        <span
+          aria-hidden
+          className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-semibold text-foreground ring-2 ring-card"
+        >
+          +{rest}
+        </span>
+      ) : null}
+    </span>
+  );
+}

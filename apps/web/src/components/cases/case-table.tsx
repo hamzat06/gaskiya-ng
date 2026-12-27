@@ -1,6 +1,6 @@
 import { type CaseSummary, formatDate } from '@gaskiya/shared';
 import Link from 'next/link';
-import { Avatar } from '@/components/ui/avatar';
+import { AvatarStack } from '@/components/ui/avatar';
 import { StatusBadge } from './status-badge';
 
 /**
@@ -74,27 +74,9 @@ export function CaseTable({
                 <StatusBadge status={c.status} />
               </td>
               <td className="px-5 py-3">
-                <span
-                  className="flex -space-x-1"
-                  aria-label={
-                    c.assignees.length
-                      ? `Assigned: ${c.assignees.map((a) => a.name).join(', ')}`
-                      : 'Nobody assigned'
-                  }
-                >
-                  {c.assignees.slice(0, 3).map((a) => (
-                    <span
-                      key={a.membershipId}
-                      title={a.name}
-                      className="rounded-full ring-2 ring-card"
-                    >
-                      <Avatar name={a.name} size="sm" />
-                    </span>
-                  ))}
-                  {!c.assignees.length ? (
-                    <span className="text-[0.8125rem] text-muted-foreground">—</span>
-                  ) : null}
-                </span>
+                <AvatarStack
+                  people={c.assignees.map((a) => ({ id: a.membershipId, name: a.name }))}
+                />
               </td>
             </tr>
           ))}
