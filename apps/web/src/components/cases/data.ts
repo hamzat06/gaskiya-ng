@@ -1,5 +1,10 @@
 'use client';
-import type { CourtsResponse, DirectoryResponse } from '@gaskiya/shared';
+import {
+  type CourtsResponse,
+  type DirectoryResponse,
+  type Plan,
+  planHasTeam,
+} from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
 import { api, ApiError } from '@/lib/api';
 
@@ -26,6 +31,6 @@ export const errorText = (e: unknown, fallback: string) =>
 export const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;
 
 /** True when the firm may assign colleagues (Firm plan and up, or the trial). */
-export function canAssignOthers(firm: { plan: string | null; subscriptionStatus: string }) {
-  return firm.subscriptionStatus === 'TRIAL' || firm.plan !== 'SOLO';
+export function canAssignOthers(firm: { plan: Plan | null }) {
+  return planHasTeam(firm.plan);
 }

@@ -5,7 +5,7 @@ import { useFirm } from '@/components/firm/firm-context';
 import { PageHeader } from '@/components/ui/page-header';
 import { RouteTabs } from '@/components/ui/route-tabs';
 
-/** One Settings area with a tab per page. Firm, Members and Storage are for Admins. */
+/** One Settings area with a tab per page. Firm, Members, Storage and Billing are for Admins. */
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   const { firm } = useFirm();
   const active = usePathname().split('/settings/')[1]?.split('/')[0] ?? 'account';
@@ -18,6 +18,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
           { key: 'firm', href: '/settings/firm', label: 'Firm' },
           { key: 'members', href: '/settings/members', label: 'Members' },
           { key: 'storage', href: '/settings/storage', label: 'Storage' },
+          { key: 'billing', href: '/settings/billing', label: 'Billing' },
         ]
       : []),
   ];
