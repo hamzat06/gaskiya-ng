@@ -3,6 +3,9 @@ import type { ClientDetail } from '@gaskiya/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { CaseForm } from '@/components/cases/case-form';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 
 export default function NewCasePage() {
@@ -17,8 +20,12 @@ export default function NewCasePage() {
   });
   const ready = !clientId || client.isFetched;
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-2xl font-semibold text-evergreen">Add case</h1>
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        back={{ href: '/cases', label: 'Cases' }}
+        title="Add case"
+        description="Only the title and client are needed now. Fill in the rest when you have it."
+      />
       {ready ? (
         <CaseForm
           initialClient={client.data ?? null}
@@ -26,12 +33,16 @@ export default function NewCasePage() {
             void qc.invalidateQueries({ queryKey: ['cases'] });
             void qc.invalidateQueries({ queryKey: ['client'] });
             void qc.invalidateQueries({ queryKey: ['clients'] });
+            toast.success('Case added');
             router.push(`/cases/${c.id}`);
           }}
           onCancel={() => router.back()}
         />
       ) : (
-        <p role="status" className="text-sm text-muted-foreground">Loading…</p>
+        <div role="status" aria-label="Loading" className="space-y-4">
+          <Skeleton className="h-64 w-full" />
+          <Skeleton className="h-40 w-full" />
+        </div>
       )}
     </div>
   );

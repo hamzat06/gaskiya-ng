@@ -7,6 +7,7 @@ import {
   PARTY_ROLE_LABEL,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { CalendarDays, Gavel, Landmark, Pencil, Scale, Trash2, User, Users } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -15,7 +16,13 @@ import { errorText, isNotFound } from '@/components/cases/data';
 import { StatusBadge } from '@/components/cases/status-badge';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
+import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 
 export default function CasePage() {
@@ -24,114 +31,146 @@ export default function CasePage() {
   const role = firm.membership.role;
   const router = useRouter();
   const qc = useQueryClient();
-  const kase = useQuery({ queryKey: ['case', id], queryFn: () => api<CaseDetail>(`/cases/${id}`), retry: false });
-  const [confirming, setConfirming] = useState(false);
+  const kase = useQuery({
+    queryKey: ['case', id],
+    queryFn: () => api<CaseDetail>(`/cases/${id}`),
+    retry: false,
+  });
   const trash = useMutation({
     mutationFn: () => api(`/cases/${id}`, { method: 'DELETE' }),
     onSuccess: async () => {
       qc.removeQueries({ queryKey: ['case', id] });
       await qc.invalidateQueries({ queryKey: ['cases'] });
+      toast.success('Case moved to trash', {
+        description: 'Admins can restore it from Trash for 30 days.',
+      });
       router.push('/cases');
     },
   });
 
   if (kase.error)
     return (
-      <Alert className="mx-auto max-w-3xl">
-        {isNotFound(kase.error)
-          ? "This case isn't available. It may be in trash, or you may not be assigned to it."
-          : errorText(kase.error, 'Could not load this case.')}
-      </Alert>
+      <div className="mx-auto max-w-5xl">
+        <PageHeader title="Case" back={{ href: '/cases', label: 'Cases' }} />
+        <Alert>
+          {isNotFound(kase.error)
+            ? "This case isn't available. It may be in trash, or you may not be assigned to it."
+            : errorText(kase.error, 'Could not load this case.')}
+        </Alert>
+      </div>
     );
   const c = kase.data;
-  if (!c) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
+  if (!c)
+    return (
+      <div className="mx-auto max-w-5xl space-y-4" role="status" aria-label="Loading case">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-8 w-2/3" />
+        <Skeleton className="h-48 w-full" />
+      </div>
+    );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <p className="text-sm">
-        <Link href="/cases" className="text-emerald-strong hover:underline">
-          ← Cases
-        </Link>
-      </p>
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="font-display text-2xl font-semibold text-evergreen">{c.title}</h1>
-          <p className="text-sm text-muted-foreground">{c.suitNumber ?? 'No suit number yet'}</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <StatusBadge status={c.status} />
-          <Button asChild variant="outline">
-            <Link href={`/cases/${id}/edit`}>Edit</Link>
-          </Button>
-        </div>
-      </header>
-
-      <section className="rounded-lg border bg-white p-5">
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          <Detail label="Client">
-            <Link href={`/clients/${c.client.id}`} className="text-emerald-strong hover:underline">
-              {c.client.name}
-            </Link>
-          </Detail>
-          <Detail label="Case type">
-            {CASE_TYPE_LABEL[c.caseType]}
-            {c.caseTypeDetail ? `: ${c.caseTypeDetail}` : ''}
-          </Detail>
-          <Detail label="Court">
-            {c.court ? `${COURT_TYPE_LABEL[c.court.courtType]}, ${c.court.division} (${c.court.state})` : 'Not chosen yet'}
-          </Detail>
-          <Detail label="Judge">{c.judge?.name ?? 'Not chosen yet'}</Detail>
-          <Detail label="Next hearing">{c.nextHearingAt ? formatDate(c.nextHearingAt) : 'No hearing yet'}</Detail>
-          <Detail label="Opened">
-            {formatDate(c.createdAt)}
-            {c.createdByName ? ` by ${c.createdByName}` : ''}
-          </Detail>
-        </dl>
-      </section>
-
-      <section aria-labelledby="parties-heading" className="space-y-3">
-        <h2 id="parties-heading" className="font-semibold">
-          Parties
-        </h2>
-        {c.parties.length ? (
-          <ul className="divide-y rounded-lg border bg-white">
-            {c.parties.map((p) => (
-              <li key={p.id} className="flex flex-wrap justify-between gap-2 px-4 py-3 text-sm">
-                <span className="font-medium">{p.name}</span>
-                <span className="text-muted-foreground">{PARTY_ROLE_LABEL[p.role]}</span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">No parties added yet.</p>
-        )}
-      </section>
-
-      <Assignees c={c} canEdit={role !== 'STAFF'} />
-
-      {role === 'ADMIN' ? (
-        <section className="rounded-lg border bg-white p-5">
-          <h2 className="font-semibold">Move to trash</h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            It disappears for everyone. Admins can restore it from Trash for 30 days, then it is deleted for good.
-          </p>
-          {trash.error ? <Alert className="mb-3">{errorText(trash.error, 'Could not move this case to trash.')}</Alert> : null}
-          {confirming ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="destructive" disabled={trash.isPending} onClick={() => trash.mutate()}>
-                {trash.isPending ? 'Moving…' : 'Move this case to trash'}
-              </Button>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-            </div>
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        back={{ href: '/cases', label: 'Cases' }}
+        title={c.title}
+        meta={<StatusBadge status={c.status} />}
+        description={
+          c.suitNumber ? (
+            <span className="font-mono text-[0.8125rem]">{c.suitNumber}</span>
           ) : (
-            <Button variant="outline" onClick={() => setConfirming(true)}>
-              Move to trash
+            'No suit number yet'
+          )
+        }
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/cases/${id}/edit`}>
+                <Pencil aria-hidden /> Edit
+              </Link>
             </Button>
-          )}
-        </section>
-      ) : null}
+            {role === 'ADMIN' ? (
+              <ConfirmDialog
+                trigger={
+                  <Button variant="destructive-outline">
+                    <Trash2 aria-hidden /> Move to trash
+                  </Button>
+                }
+                title="Move this case to trash?"
+                description="It disappears for everyone. Admins can restore it from Trash for 30 days, then it is deleted for good."
+                confirmLabel="Move to trash"
+                pendingLabel="Moving…"
+                destructive
+                onConfirm={() => trash.mutateAsync()}
+              />
+            ) : null}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Card>
+            <CardHeader title="Details" />
+            <CardContent>
+              <dl className="grid gap-x-6 gap-y-5 text-sm sm:grid-cols-2">
+                <Detail icon={User} label="Client">
+                  <Link
+                    href={`/clients/${c.client.id}`}
+                    className="font-medium text-emerald-strong hover:underline"
+                  >
+                    {c.client.name}
+                  </Link>
+                </Detail>
+                <Detail icon={Scale} label="Case type">
+                  {CASE_TYPE_LABEL[c.caseType]}
+                  {c.caseTypeDetail ? `: ${c.caseTypeDetail}` : ''}
+                </Detail>
+                <Detail icon={Landmark} label="Court">
+                  {c.court ? (
+                    `${COURT_TYPE_LABEL[c.court.courtType]}, ${c.court.division} (${c.court.state})`
+                  ) : (
+                    <Muted>Not chosen yet</Muted>
+                  )}
+                </Detail>
+                <Detail icon={Gavel} label="Judge">
+                  {c.judge?.name ?? <Muted>Not chosen yet</Muted>}
+                </Detail>
+                <Detail icon={CalendarDays} label="Next hearing">
+                  {c.nextHearingAt ? formatDate(c.nextHearingAt) : <Muted>No hearing yet</Muted>}
+                </Detail>
+                <Detail icon={CalendarDays} label="Opened">
+                  {formatDate(c.createdAt)}
+                  {c.createdByName ? <Muted> by {c.createdByName}</Muted> : null}
+                </Detail>
+              </dl>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader id="parties-heading" title="Parties" description="Who is on each side." />
+            {c.parties.length ? (
+              <ul aria-labelledby="parties-heading" className="divide-y divide-border">
+                {c.parties.map((p) => (
+                  <li
+                    key={p.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm sm:px-6"
+                  >
+                    <span className="font-medium">{p.name}</span>
+                    <span className="text-muted-foreground">{PARTY_ROLE_LABEL[p.role]}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <CardContent>
+                <p className="text-sm text-muted-foreground">No parties added yet.</p>
+              </CardContent>
+            )}
+          </Card>
+        </div>
+
+        <Assignees c={c} canEdit={role !== 'STAFF'} />
+      </div>
     </div>
   );
 }
@@ -141,60 +180,95 @@ function Assignees({ c, canEdit }: { c: CaseDetail; canEdit: boolean }) {
   const [editing, setEditing] = useState(false);
   const [ids, setIds] = useState<string[]>([]);
   const save = useMutation({
-    mutationFn: () => api(`/cases/${c.id}/assignees`, { method: 'PUT', body: { membershipIds: ids } }),
+    mutationFn: () =>
+      api(`/cases/${c.id}/assignees`, { method: 'PUT', body: { membershipIds: ids } }),
     onSuccess: async () => {
       setEditing(false);
       await qc.invalidateQueries({ queryKey: ['case', c.id] });
       await qc.invalidateQueries({ queryKey: ['cases'] });
+      toast.success('Assigned people saved');
     },
   });
 
-  if (editing) {
-    return (
-      <section className="space-y-3">
-        <AssigneePicker value={ids} onChange={setIds} />
-        {save.error ? <Alert>{errorText(save.error, 'Could not save.')}</Alert> : null}
-        <div className="flex gap-2">
-          <Button disabled={save.isPending} onClick={() => save.mutate()}>
-            {save.isPending ? 'Saving…' : 'Save'}
-          </Button>
-          <Button variant="ghost" onClick={() => setEditing(false)}>
-            Cancel
-          </Button>
-        </div>
-      </section>
-    );
-  }
   return (
-    <section aria-labelledby="assigned-heading" className="rounded-lg border bg-white p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="assigned-heading" className="font-semibold">
-          Assigned
-        </h2>
-        {canEdit ? (
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={() => {
-              setIds(c.assignees.map((a) => a.membershipId));
-              save.reset();
-              setEditing(true);
-            }}
-          >
-            Change
-          </Button>
-        ) : null}
-      </div>
-      <p className="mt-1 text-sm">{c.assignees.length ? c.assignees.map((a) => a.name).join(', ') : 'Nobody yet. Only Admins can see this case.'}</p>
+    <section aria-labelledby="assigned-heading" className="self-start">
+      <Card>
+        <CardHeader
+          id="assigned-heading"
+          title="Assigned"
+          description="Lawyers and Staff see only cases they're assigned to."
+          action={
+            canEdit && !editing ? (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setIds(c.assignees.map((a) => a.membershipId));
+                  save.reset();
+                  setEditing(true);
+                }}
+              >
+                <Users aria-hidden /> Change
+              </Button>
+            ) : null
+          }
+        />
+        <CardContent>
+          {editing ? (
+            <div className="space-y-3">
+              <AssigneePicker value={ids} onChange={setIds} framed={false} />
+              {save.error ? <Alert>{errorText(save.error, 'Could not save.')}</Alert> : null}
+              <div className="flex gap-2">
+                <Button disabled={save.isPending} onClick={() => save.mutate()}>
+                  {save.isPending ? 'Saving…' : 'Save'}
+                </Button>
+                <Button variant="ghost" onClick={() => setEditing(false)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : c.assignees.length ? (
+            <ul className="space-y-3">
+              {c.assignees.map((a) => (
+                <li key={a.membershipId} className="flex items-center gap-3 text-sm">
+                  <Avatar name={a.name} size="sm" />
+                  <span className="font-medium">{a.name}</span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Nobody yet. Only Admins can see this case.
+            </p>
+          )}
+        </CardContent>
+      </Card>
     </section>
   );
 }
 
-function Detail({ label, children }: { label: string; children: React.ReactNode }) {
+function Detail({
+  icon: Icon,
+  label,
+  children,
+}: {
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  label: string;
+  children: React.ReactNode;
+}) {
   return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd>{children}</dd>
+    <div className="flex gap-3">
+      <span className="mt-0.5 inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-muted text-emerald-strong">
+        <Icon className="size-4" aria-hidden />
+      </span>
+      <div className="min-w-0">
+        <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+        <dd className="mt-0.5 text-foreground">{children}</dd>
+      </div>
     </div>
   );
+}
+
+function Muted({ children }: { children: React.ReactNode }) {
+  return <span className="text-muted-foreground">{children}</span>;
 }

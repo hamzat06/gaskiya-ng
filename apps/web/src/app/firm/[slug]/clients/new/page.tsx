@@ -1,16 +1,27 @@
 'use client';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { ClientForm } from '@/components/clients/client-form';
+import { PageHeader } from '@/components/ui/page-header';
+import { toast } from '@/components/ui/toaster';
 
 export default function NewClientPage() {
   const router = useRouter();
   // "then=case" comes from the case form: go back to it with the new client picked.
   const thenCase = useSearchParams().get('then') === 'case';
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-2xl font-semibold text-evergreen">Add client</h1>
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        back={thenCase ? undefined : { href: '/clients', label: 'Clients' }}
+        title="Add client"
+        description={
+          thenCase ? 'Then carry on adding the case.' : 'A person or a company the firm acts for.'
+        }
+      />
       <ClientForm
-        onSaved={(c) => router.push(thenCase ? `/cases/new?clientId=${c.id}` : `/clients/${c.id}`)}
+        onSaved={(c) => {
+          toast.success(`${c.name} added`);
+          router.push(thenCase ? `/cases/new?clientId=${c.id}` : `/clients/${c.id}`);
+        }}
         onCancel={() => router.back()}
       />
     </div>

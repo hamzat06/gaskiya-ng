@@ -1,32 +1,56 @@
 import { type CaseSummary, formatDate } from '@gaskiya/shared';
 import Link from 'next/link';
+import { Avatar } from '@/components/ui/avatar';
+import { DateBlock } from './date-block';
 import { StatusBadge } from './status-badge';
 
-/** One case in a list: works as a card on phones and a row on wider screens. */
+/** One case in a list. The whole row is the link; it reads well on a phone and on a laptop. */
 export function CaseRow({ c, showClient = true }: { c: CaseSummary; showClient?: boolean }) {
+  const meta = [showClient ? c.client.name : null, c.court?.name].filter(Boolean).join(' · ');
   return (
-    <li className="p-4">
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        <div className="min-w-0">
-          <Link href={`/cases/${c.id}`} className="font-medium text-emerald-strong hover:underline">
-            {c.title}
-          </Link>
-          <p className="text-sm text-muted-foreground">
-            {[c.suitNumber, showClient ? c.client.name : null, c.court?.name].filter(Boolean).join(' · ') || 'No suit number yet'}
+    <li>
+      <Link
+        href={`/cases/${c.id}`}
+        className="flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none sm:px-6"
+      >
+        <DateBlock iso={c.nextHearingAt} />
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="text-sm font-semibold text-foreground">{c.title}</span>
+            <StatusBadge status={c.status} />
+          </p>
+          <p className="mt-0.5 truncate text-[0.8125rem] text-muted-foreground">
+            {c.suitNumber ? (
+              <span className="font-mono text-xs">{c.suitNumber}</span>
+            ) : (
+              'No suit number yet'
+            )}
+            {meta ? ` · ${meta}` : ''}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {c.nextHearingAt ? `Next hearing ${formatDate(c.nextHearingAt)}` : 'No hearing yet'}
           </p>
         </div>
-        <StatusBadge status={c.status} />
-      </div>
-      <dl className="mt-2 grid gap-x-6 gap-y-1 text-sm sm:grid-cols-2">
-        <div className="flex gap-1">
-          <dt className="text-muted-foreground">Next hearing:</dt>
-          <dd className="font-medium">{c.nextHearingAt ? formatDate(c.nextHearingAt) : 'No hearing yet'}</dd>
+        <div
+          className="hidden shrink-0 items-center -space-x-1 sm:flex"
+          aria-label={
+            c.assignees.length
+              ? `Assigned: ${c.assignees.map((a) => a.name).join(', ')}`
+              : 'Nobody assigned'
+          }
+        >
+          {c.assignees.slice(0, 3).map((a) => (
+            <span key={a.membershipId} title={a.name} className="rounded-full ring-2 ring-card">
+              <Avatar name={a.name} size="sm" />
+            </span>
+          ))}
+          {c.assignees.length > 3 ? (
+            <span className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-semibold ring-2 ring-card">
+              +{c.assignees.length - 3}
+            </span>
+          ) : null}
         </div>
-        <div className="flex min-w-0 gap-1">
-          <dt className="shrink-0 text-muted-foreground">Assigned:</dt>
-          <dd className="truncate">{c.assignees.length ? c.assignees.map((a) => a.name).join(', ') : 'Nobody yet'}</dd>
-        </div>
-      </dl>
+      </Link>
     </li>
   );
 }

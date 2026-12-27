@@ -1,14 +1,23 @@
 'use client';
 import { CLIENT_TYPE_LABEL, type ClientDetail } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Briefcase, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
 import { CaseRow } from '@/components/cases/case-row';
 import { errorText, isNotFound } from '@/components/cases/data';
+import { ClientAvatar } from '@/components/clients/client-avatar';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, Eyebrow } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { EmptyState } from '@/components/ui/empty-state';
+import { ListCard } from '@/components/ui/list';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 
 export default function ClientPage() {
@@ -17,111 +26,182 @@ export default function ClientPage() {
   const isAdmin = firm.membership.role === 'ADMIN';
   const router = useRouter();
   const qc = useQueryClient();
-  const [confirming, setConfirming] = useState(false);
-  const client = useQuery({ queryKey: ['client', id], queryFn: () => api<ClientDetail>(`/clients/${id}`) });
+  const client = useQuery({
+    queryKey: ['client', id],
+    queryFn: () => api<ClientDetail>(`/clients/${id}`),
+  });
   const trash = useMutation({
     mutationFn: () => api(`/clients/${id}`, { method: 'DELETE' }),
     onSuccess: async () => {
       qc.removeQueries({ queryKey: ['client', id] });
       await qc.invalidateQueries({ queryKey: ['clients'] });
+      toast.success('Client moved to trash', {
+        description: 'Admins can restore it from Trash for 30 days.',
+      });
       router.push('/clients');
     },
   });
 
   if (client.error)
     return (
-      <Alert className="mx-auto max-w-3xl">
-        {isNotFound(client.error) ? 'This client is not here. It may have been moved to trash.' : errorText(client.error, 'Could not load this client.')}
-      </Alert>
+      <div className="mx-auto max-w-5xl">
+        <PageHeader title="Client" back={{ href: '/clients', label: 'Clients' }} />
+        <Alert>
+          {isNotFound(client.error)
+            ? 'This client is not here. It may have been moved to trash.'
+            : errorText(client.error, 'Could not load this client.')}
+        </Alert>
+      </div>
     );
   const c = client.data;
-  if (!c) return <p role="status" className="text-sm text-muted-foreground">Loading…</p>;
+  if (!c)
+    return (
+      <div className="mx-auto max-w-5xl space-y-4" role="status" aria-label="Loading client">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-8 w-1/2" />
+        <Skeleton className="h-40 w-full" />
+      </div>
+    );
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <p className="text-sm">
-        <Link href="/clients" className="text-emerald-strong hover:underline">
-          ← Clients
-        </Link>
-      </p>
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="font-display text-2xl font-semibold text-evergreen">{c.name}</h1>
-          <p className="text-sm text-muted-foreground">{CLIENT_TYPE_LABEL[c.type]}</p>
-        </div>
-        <Button asChild variant="outline">
-          <Link href={`/clients/${id}/edit`}>Edit</Link>
-        </Button>
-      </header>
-
-      <section className="rounded-lg border bg-white p-5">
-        <dl className="grid gap-3 text-sm sm:grid-cols-2">
-          <Detail label="Phone" value={c.phone} />
-          <Detail label="Email" value={c.email} />
-          <Detail label="Address" value={c.address} />
-        </dl>
-        {c.notes ? (
-          <div className="mt-4 text-sm">
-            <p className="text-muted-foreground">Notes</p>
-            <p className="whitespace-pre-wrap">{c.notes}</p>
-          </div>
-        ) : null}
-      </section>
-
-      <section aria-labelledby="cases-heading" className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 id="cases-heading" className="font-semibold">
-            Cases
-          </h2>
-          <Button asChild size="sm">
-            <Link href={`/cases/new?clientId=${id}`}>Add case</Link>
-          </Button>
-        </div>
-        {c.cases.length ? (
-          <ul className="divide-y rounded-lg border bg-white">
-            {c.cases.map((k) => (
-              <CaseRow key={k.id} c={k} showClient={false} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {isAdmin ? 'No cases for this client yet.' : 'No cases for this client that you are assigned to.'}
-          </p>
-        )}
-      </section>
-
-      {isAdmin ? (
-        <section className="rounded-lg border bg-white p-5">
-          <h2 className="font-semibold">Move to trash</h2>
-          <p className="mb-3 text-sm text-muted-foreground">
-            Admins can restore it from Trash for 30 days. After that it is deleted for good.
-          </p>
-          {trash.error ? <Alert className="mb-3">{errorText(trash.error, 'Could not move this client to trash.')}</Alert> : null}
-          {confirming ? (
-            <div className="flex flex-wrap gap-2">
-              <Button variant="destructive" disabled={trash.isPending} onClick={() => trash.mutate()}>
-                {trash.isPending ? 'Moving…' : `Move ${c.name} to trash`}
-              </Button>
-              <Button variant="ghost" onClick={() => setConfirming(false)}>
-                Cancel
-              </Button>
-            </div>
-          ) : (
-            <Button variant="outline" onClick={() => setConfirming(true)}>
-              Move to trash
+    <div className="mx-auto max-w-5xl">
+      <PageHeader
+        back={{ href: '/clients', label: 'Clients' }}
+        title={c.name}
+        meta={<Badge tone="neutral">{CLIENT_TYPE_LABEL[c.type]}</Badge>}
+        actions={
+          <>
+            <Button asChild variant="outline">
+              <Link href={`/clients/${id}/edit`}>
+                <Pencil aria-hidden /> Edit
+              </Link>
             </Button>
-          )}
+            {isAdmin ? (
+              <ConfirmDialog
+                trigger={
+                  <Button variant="destructive-outline">
+                    <Trash2 aria-hidden /> Move to trash
+                  </Button>
+                }
+                title={`Move ${c.name} to trash?`}
+                description="Admins can restore it from Trash for 30 days. After that it is deleted for good. A client with cases can't be moved until those cases are in trash."
+                confirmLabel="Move to trash"
+                pendingLabel="Moving…"
+                destructive
+                onConfirm={() => trash.mutateAsync()}
+              />
+            ) : null}
+          </>
+        }
+      />
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <Card className="self-start">
+          <CardContent className="space-y-5">
+            <div className="flex items-center gap-3">
+              <ClientAvatar name={c.name} type={c.type} size="lg" />
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{c.name}</p>
+                <p className="text-[0.8125rem] text-muted-foreground">
+                  {CLIENT_TYPE_LABEL[c.type]}
+                </p>
+              </div>
+            </div>
+            <dl className="space-y-3 text-sm">
+              <Detail
+                icon={Phone}
+                label="Phone"
+                value={c.phone}
+                href={c.phone ? `tel:${c.phone}` : undefined}
+              />
+              <Detail
+                icon={Mail}
+                label="Email"
+                value={c.email}
+                href={c.email ? `mailto:${c.email}` : undefined}
+              />
+              <Detail icon={MapPin} label="Address" value={c.address} />
+            </dl>
+            {c.notes ? (
+              <div className="border-t border-border pt-4">
+                <Eyebrow>Notes</Eyebrow>
+                <p className="mt-1.5 text-sm whitespace-pre-wrap">{c.notes}</p>
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <section aria-labelledby="cases-heading" className="lg:col-span-2">
+          <Card className="overflow-hidden">
+            <CardHeader
+              id="cases-heading"
+              title="Cases"
+              description={isAdmin ? undefined : 'Only cases you are assigned to.'}
+              action={
+                <Button asChild size="sm">
+                  <Link href={`/cases/new?clientId=${id}`}>
+                    <Plus aria-hidden /> Add case
+                  </Link>
+                </Button>
+              }
+            />
+            {c.cases.length ? (
+              <ListCard className="rounded-none border-0 shadow-none">
+                {c.cases.map((k) => (
+                  <CaseRow key={k.id} c={k} showClient={false} />
+                ))}
+              </ListCard>
+            ) : (
+              <CardContent>
+                <EmptyState
+                  icon={Briefcase}
+                  className="border-0 bg-transparent py-8"
+                  title="No cases yet"
+                  hint={
+                    isAdmin
+                      ? 'No cases for this client yet.'
+                      : 'No cases for this client that you are assigned to.'
+                  }
+                />
+              </CardContent>
+            )}
+          </Card>
         </section>
-      ) : null}
+      </div>
     </div>
   );
 }
 
-function Detail({ label, value }: { label: string; value: string | null }) {
+function Detail({
+  icon: Icon,
+  label,
+  value,
+  href,
+}: {
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  label: string;
+  value: string | null;
+  href?: string;
+}) {
   return (
-    <div>
-      <dt className="text-muted-foreground">{label}</dt>
-      <dd>{value ?? 'Not given'}</dd>
+    <div className="flex gap-3">
+      <Icon className="mt-0.5 size-4 shrink-0 text-emerald-strong" aria-hidden />
+      <div className="min-w-0">
+        <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
+        <dd className="wrap-break-word">
+          {value ? (
+            href ? (
+              <a href={href} className="text-emerald-strong hover:underline">
+                {value}
+              </a>
+            ) : (
+              value
+            )
+          ) : (
+            <span className="text-muted-foreground">Not given</span>
+          )}
+        </dd>
+      </div>
     </div>
   );
 }

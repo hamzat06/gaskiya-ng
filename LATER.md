@@ -20,8 +20,11 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 ## Design polish pass (4 Jan, with the end-to-end phone/laptop run)
 
-- Pages built so far are functional, not final. Review layout, spacing and empty states across every screen together.
-- Decide the evergreen: logo files use `#012821`, CLAUDE.md token is `#0B2F29`. The token stays until the user decides.
+- Design foundation done 27 Dec (evergreen is now `#012821`, matching the logo; shell, Settings area, shared
+  components, every screen moved onto them). On 4 Jan, review the screens added since (hearings, notes,
+  documents, search, billing) against the same parts, plus the sign-up and invite pages in detail.
+- Dark sidebar on phones: the drawer is a left sheet. If lawyers find it slow at court, try a bottom tab bar.
+- The Next.js dev indicator (bottom-right "N") overlaps bottom-right buttons in dev only; nothing to do for production.
 
 ## From Day 3 (invites and members)
 

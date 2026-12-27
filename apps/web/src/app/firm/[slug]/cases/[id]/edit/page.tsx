@@ -5,6 +5,9 @@ import { useParams, useRouter } from 'next/navigation';
 import { CaseForm } from '@/components/cases/case-form';
 import { errorText } from '@/components/cases/data';
 import { Alert } from '@/components/ui/alert';
+import { PageHeader } from '@/components/ui/page-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 
 export default function EditCasePage() {
@@ -13,9 +16,13 @@ export default function EditCasePage() {
   const qc = useQueryClient();
   const kase = useQuery({ queryKey: ['case', id], queryFn: () => api<CaseDetail>(`/cases/${id}`) });
   return (
-    <div className="mx-auto max-w-2xl space-y-6">
-      <h1 className="font-display text-2xl font-semibold text-evergreen">Edit case</h1>
+    <div className="mx-auto max-w-2xl">
+      <PageHeader
+        back={{ href: `/cases/${id}`, label: kase.data?.title ?? 'Case' }}
+        title="Edit case"
+      />
       {kase.error ? <Alert>{errorText(kase.error, 'Could not load this case.')}</Alert> : null}
+      {kase.isLoading ? <Skeleton className="h-96 w-full" /> : null}
       {kase.data ? (
         <CaseForm
           existing={kase.data}
@@ -23,6 +30,7 @@ export default function EditCasePage() {
             qc.setQueryData(['case', id], c);
             void qc.invalidateQueries({ queryKey: ['cases'] });
             void qc.invalidateQueries({ queryKey: ['client'] });
+            toast.success('Case saved');
             router.push(`/cases/${id}`);
           }}
           onCancel={() => router.back()}

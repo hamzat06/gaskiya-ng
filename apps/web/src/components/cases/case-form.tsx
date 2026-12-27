@@ -58,24 +58,29 @@ export function CaseForm({
   const me = firm.membership;
   const [formError, setFormError] = useState('');
   const [client, setClient] = useState<PickedClient | null>(
-    existing ? existing.client : initialClient ? { id: initialClient.id, name: initialClient.name } : null,
+    existing
+      ? existing.client
+      : initialClient
+        ? { id: initialClient.id, name: initialClient.name }
+        : null,
   );
-  const { register, handleSubmit, setError, formState, watch, setValue, control, clearErrors } = useForm<Values>({
-    resolver: zodResolver(CreateCaseBody),
-    defaultValues: {
-      title: existing?.title ?? '',
-      suitNumber: existing?.suitNumber ?? '',
-      caseType: existing?.caseType ?? 'CIVIL',
-      caseTypeDetail: existing?.caseTypeDetail ?? '',
-      status: existing?.status ?? 'ACTIVE',
-      clientId: client?.id ?? '',
-      courtId: existing?.court?.id ?? null,
-      judgeId: existing?.judge?.id ?? null,
-      parties: existing?.parties.map((p) => ({ name: p.name, role: p.role })) ?? [],
-      // Decision 2: the creator starts ticked (and Lawyers/Staff stay on it).
-      assigneeIds: existing ? [] : [me.id],
-    },
-  });
+  const { register, handleSubmit, setError, formState, watch, setValue, control, clearErrors } =
+    useForm<Values>({
+      resolver: zodResolver(CreateCaseBody),
+      defaultValues: {
+        title: existing?.title ?? '',
+        suitNumber: existing?.suitNumber ?? '',
+        caseType: existing?.caseType ?? 'CIVIL',
+        caseTypeDetail: existing?.caseTypeDetail ?? '',
+        status: existing?.status ?? 'ACTIVE',
+        clientId: client?.id ?? '',
+        courtId: existing?.court?.id ?? null,
+        judgeId: existing?.judge?.id ?? null,
+        parties: existing?.parties.map((p) => ({ name: p.name, role: p.role })) ?? [],
+        // Decision 2: the creator starts ticked (and Lawyers/Staff stay on it).
+        assigneeIds: existing ? [] : [me.id],
+      },
+    });
   const { errors, isSubmitting } = formState;
   const parties = useFieldArray({ control, name: 'parties' });
   const caseType = watch('caseType');
@@ -105,9 +110,14 @@ export function CaseForm({
     <form onSubmit={onSubmit} noValidate className="space-y-6">
       {formError ? <Alert>{formError}</Alert> : null}
 
-      <section className="space-y-4 rounded-lg border bg-white p-5">
-        <h2 className="font-semibold">The case</h2>
-        <Field id="title" label="Title" hint="For example: Adeyemi v. Okafor" error={errors.title?.message}>
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
+        <h2 className="text-[0.9375rem] font-semibold">The case</h2>
+        <Field
+          id="title"
+          label="Title"
+          hint="For example: Adeyemi v. Okafor"
+          error={errors.title?.message}
+        >
           <Input id="title" aria-invalid={!!errors.title} {...register('title')} />
         </Field>
         <Field
@@ -117,7 +127,12 @@ export function CaseForm({
           hint="Leave blank if it hasn't been filed yet."
           error={errors.suitNumber?.message}
         >
-          <Input id="suitNumber" autoCapitalize="characters" aria-invalid={!!errors.suitNumber} {...register('suitNumber')} />
+          <Input
+            id="suitNumber"
+            autoCapitalize="characters"
+            aria-invalid={!!errors.suitNumber}
+            {...register('suitNumber')}
+          />
         </Field>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field id="caseType" label="Case type" error={errors.caseType?.message}>
@@ -140,8 +155,16 @@ export function CaseForm({
           </Field>
         </div>
         {caseType === 'OTHER' ? (
-          <Field id="caseTypeDetail" label="What kind of case?" error={errors.caseTypeDetail?.message}>
-            <Input id="caseTypeDetail" aria-invalid={!!errors.caseTypeDetail} {...register('caseTypeDetail')} />
+          <Field
+            id="caseTypeDetail"
+            label="What kind of case?"
+            error={errors.caseTypeDetail?.message}
+          >
+            <Input
+              id="caseTypeDetail"
+              aria-invalid={!!errors.caseTypeDetail}
+              {...register('caseTypeDetail')}
+            />
           </Field>
         ) : null}
         <Field
@@ -156,12 +179,17 @@ export function CaseForm({
             )
           }
         >
-          <ClientPicker id="client-search" value={client} onChange={pickClient} invalid={!!errors.clientId} />
+          <ClientPicker
+            id="client-search"
+            value={client}
+            onChange={pickClient}
+            invalid={!!errors.clientId}
+          />
         </Field>
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-white p-5">
-        <h2 className="font-semibold">Court and judge</h2>
+      <section className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-card sm:p-6">
+        <h2 className="text-[0.9375rem] font-semibold">Court and judge</h2>
         <Controller
           control={control}
           name="courtId"
@@ -181,24 +209,41 @@ export function CaseForm({
             control={control}
             name="judgeId"
             render={({ field }) => (
-              <JudgePicker courtId={courtId} value={field.value ?? null} onChange={field.onChange} error={errors.judgeId?.message} />
+              <JudgePicker
+                courtId={courtId}
+                value={field.value ?? null}
+                onChange={field.onChange}
+                error={errors.judgeId?.message}
+              />
             )}
           />
         ) : null}
       </section>
 
-      <section className="space-y-4 rounded-lg border bg-white p-5" aria-labelledby="parties-heading">
+      <section
+        className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-card sm:p-6"
+        aria-labelledby="parties-heading"
+      >
         <div>
-          <h2 id="parties-heading" className="font-semibold">
+          <h2 id="parties-heading" className="text-[0.9375rem] font-semibold">
             Parties
           </h2>
-          <p className="text-sm text-muted-foreground">Everyone in the suit. The conflict check searches these names.</p>
+          <p className="text-sm text-muted-foreground">
+            Everyone in the suit. The conflict check searches these names.
+          </p>
         </div>
         {parties.fields.map((f, i) => (
-          <fieldset key={f.id} className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end">
+          <fieldset
+            key={f.id}
+            className="grid gap-3 rounded-md border p-3 sm:grid-cols-[1fr_12rem_auto] sm:items-end"
+          >
             <legend className="sr-only">Party {i + 1}</legend>
             <Field id={`party-${i}-name`} label="Name" error={errors.parties?.[i]?.name?.message}>
-              <Input id={`party-${i}-name`} aria-invalid={!!errors.parties?.[i]?.name} {...register(`parties.${i}.name`)} />
+              <Input
+                id={`party-${i}-name`}
+                aria-invalid={!!errors.parties?.[i]?.name}
+                {...register(`parties.${i}.name`)}
+              />
             </Field>
             <Field id={`party-${i}-role`} label="Role">
               <Select id={`party-${i}-role`} {...register(`parties.${i}.role`)}>
@@ -215,11 +260,19 @@ export function CaseForm({
           </fieldset>
         ))}
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={() => parties.append({ name: '', role: 'CLAIMANT' })}>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => parties.append({ name: '', role: 'CLAIMANT' })}
+          >
             Add party
           </Button>
           {client && !watch('parties')?.some((p) => p.name.trim() === client.name) ? (
-            <Button type="button" variant="ghost" onClick={() => parties.append({ name: client.name, role: 'CLAIMANT' })}>
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => parties.append({ name: client.name, role: 'CLAIMANT' })}
+            >
               Add {client.name} as a party
             </Button>
           ) : null}
@@ -276,13 +329,21 @@ function CourtPicker({
   }, [current]);
 
   const states = useMemo(() => [...new Set(all.map((c) => c.state))], [all]);
-  const types = useMemo(() => [...new Set(all.filter((c) => c.state === state).map((c) => c.courtType))], [all, state]);
+  const types = useMemo(
+    () => [...new Set(all.filter((c) => c.state === state).map((c) => c.courtType))],
+    [all, state],
+  );
   const divisions: CourtInfo[] = all.filter((c) => c.state === state && c.courtType === type);
 
-  if (courts.error) return <Alert>{errorText(courts.error, 'Could not load the court list.')}</Alert>;
+  if (courts.error)
+    return <Alert>{errorText(courts.error, 'Could not load the court list.')}</Alert>;
   return (
     <div className="grid gap-4 sm:grid-cols-3">
-      <Field id="court-state" label="State" hint={state ? undefined : 'Leave blank if not yet known.'}>
+      <Field
+        id="court-state"
+        label="State"
+        hint={state ? undefined : 'Leave blank if not yet known.'}
+      >
         <Select
           id="court-state"
           value={state}
@@ -322,7 +383,12 @@ function CourtPicker({
       ) : null}
       {state && type ? (
         <Field id="courtId" label="Division" error={error}>
-          <Select id="courtId" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} aria-invalid={!!error}>
+          <Select
+            id="courtId"
+            value={value ?? ''}
+            onChange={(e) => onChange(e.target.value || null)}
+            aria-invalid={!!error}
+          >
             <option value="">Choose…</option>
             {divisions.map((c) => (
               <option key={c.id} value={c.id}>
@@ -374,7 +440,12 @@ function JudgePicker({
   return (
     <div className="space-y-3">
       <Field id="judgeId" label="Judge" optional error={error}>
-        <Select id="judgeId" value={value ?? ''} onChange={(e) => onChange(e.target.value || null)} aria-invalid={!!error}>
+        <Select
+          id="judgeId"
+          value={value ?? ''}
+          onChange={(e) => onChange(e.target.value || null)}
+          aria-invalid={!!error}
+        >
           <option value="">Not chosen</option>
           {judges.data?.judges.map((j) => (
             <option key={j.id} value={j.id}>
@@ -387,7 +458,12 @@ function JudgePicker({
       {adding ? (
         <div className="space-y-2 rounded-md border p-3">
           <Label htmlFor="new-judge">Judge’s name</Label>
-          <Input id="new-judge" value={name} onChange={(e) => setName(e.target.value)} placeholder="Hon. Justice …" />
+          <Input
+            id="new-judge"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Hon. Justice …"
+          />
           {addError ? <p className="text-sm text-destructive">{addError}</p> : null}
           <p className="text-sm text-muted-foreground">Only your firm sees judges you add.</p>
           <div className="flex gap-2">
@@ -416,38 +492,48 @@ export function AssigneePicker({
   onChange,
   error,
   legend = 'Assigned to',
+  framed = true,
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
   error?: string;
   legend?: string;
+  /** False when it already sits inside a card (the case page). */
+  framed?: boolean;
 }) {
+  const box = framed ? 'rounded-xl border border-border bg-card p-5 shadow-card sm:p-6' : '';
   const { firm } = useFirm();
   const me = firm.membership;
   const directory = useDirectory();
 
   if (me.role === 'STAFF') {
     return (
-      <section className="rounded-lg border bg-white p-5 text-sm">
-        <h2 className="font-semibold">{legend}</h2>
-        <p className="text-muted-foreground">You’ll be assigned to this case. An Admin or Lawyer can add others.</p>
+      <section className={`${box} text-sm`}>
+        {framed ? <h2 className="text-[0.9375rem] font-semibold">{legend}</h2> : null}
+        <p className="text-muted-foreground">
+          You’ll be assigned to this case. An Admin or Lawyer can add others.
+        </p>
       </section>
     );
   }
   const others = canAssignOthers(firm);
   const people = (directory.data?.members ?? []).filter((m) => others || m.isYou);
   return (
-    <fieldset className="space-y-2 rounded-lg border bg-white p-5">
+    <fieldset className={`space-y-2 ${box}`}>
       <legend className="sr-only">{legend}</legend>
-      <h2 className="font-semibold" aria-hidden>
-        {legend}
-      </h2>
+      {framed ? (
+        <h2 className="text-[0.9375rem] font-semibold" aria-hidden>
+          {legend}
+        </h2>
+      ) : null}
       <p className="text-sm text-muted-foreground">
         {me.role === 'ADMIN'
           ? 'Admins see every case. Lawyers and Staff only see cases they are assigned to.'
           : 'You stay on cases you create. Lawyers and Staff only see cases they are assigned to.'}
       </p>
-      {directory.error ? <Alert>{errorText(directory.error, 'Could not load your colleagues.')}</Alert> : null}
+      {directory.error ? (
+        <Alert>{errorText(directory.error, 'Could not load your colleagues.')}</Alert>
+      ) : null}
       {people.map((m) => {
         const checked = value.includes(m.membershipId);
         const locked = m.isYou && me.role !== 'ADMIN' && checked;
@@ -459,18 +545,25 @@ export function AssigneePicker({
               checked={checked}
               disabled={locked}
               onChange={(e) =>
-                onChange(e.target.checked ? [...value, m.membershipId] : value.filter((id) => id !== m.membershipId))
+                onChange(
+                  e.target.checked
+                    ? [...value, m.membershipId]
+                    : value.filter((id) => id !== m.membershipId),
+                )
               }
             />
             <span>
               {m.fullName}
-              {m.isYou ? ' (you)' : ''} <span className="text-muted-foreground">· {ROLE_LABEL[m.role]}</span>
+              {m.isYou ? ' (you)' : ''}{' '}
+              <span className="text-muted-foreground">· {ROLE_LABEL[m.role]}</span>
             </span>
           </label>
         );
       })}
       {!others ? (
-        <p className="text-sm text-muted-foreground">Assigning colleagues comes with the Firm plan.</p>
+        <p className="text-sm text-muted-foreground">
+          Assigning colleagues comes with the Firm plan.
+        </p>
       ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}
     </fieldset>

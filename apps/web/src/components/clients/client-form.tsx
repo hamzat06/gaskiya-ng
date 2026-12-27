@@ -54,7 +54,11 @@ export function ClientForm({
   });
 
   return (
-    <form onSubmit={onSubmit} noValidate className="space-y-4 rounded-lg border bg-white p-5">
+    <form
+      onSubmit={onSubmit}
+      noValidate
+      className="space-y-4 rounded-xl border border-border bg-card p-5 shadow-card sm:p-6"
+    >
       {formError ? <Alert>{formError}</Alert> : null}
       <Field id="type" label="Client type" error={errors.type?.message}>
         <Select id="type" {...register('type')}>
@@ -65,15 +69,37 @@ export function ClientForm({
           ))}
         </Select>
       </Field>
-      <Field id="name" label={corporate ? 'Company or organisation name' : 'Full name'} error={errors.name?.message}>
+      <Field
+        id="name"
+        label={corporate ? 'Company or organisation name' : 'Full name'}
+        error={errors.name?.message}
+      >
         <Input id="name" autoComplete="off" aria-invalid={!!errors.name} {...register('name')} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field id="phone" label="Phone" optional hint="For example 0803 123 4567" error={errors.phone?.message}>
-          <Input id="phone" type="tel" inputMode="tel" aria-invalid={!!errors.phone} {...register('phone')} />
+        <Field
+          id="phone"
+          label="Phone"
+          optional
+          hint="For example 0803 123 4567"
+          error={errors.phone?.message}
+        >
+          <Input
+            id="phone"
+            type="tel"
+            inputMode="tel"
+            aria-invalid={!!errors.phone}
+            {...register('phone')}
+          />
         </Field>
         <Field id="email" label="Email" optional error={errors.email?.message}>
-          <Input id="email" type="email" inputMode="email" aria-invalid={!!errors.email} {...register('email')} />
+          <Input
+            id="email"
+            type="email"
+            inputMode="email"
+            aria-invalid={!!errors.email}
+            {...register('email')}
+          />
         </Field>
       </div>
       <Field id="address" label="Address" optional error={errors.address?.message}>
