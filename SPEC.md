@@ -14,7 +14,7 @@ Gaskiya 2.0 is a from-scratch rebuild of the first Gaskiya build: practice manag
 
 | Phase | Scope | Target |
 | --- | --- | --- |
-| Phase 1 | Accounts, firms, clients, cases, hearings, email reminders, documents, notes, dashboard, search, conflict check, subscriptions, all foundations | 5 Jan 2027, testers onboard |
+| Phase 1 | Accounts, firms, clients, cases, hearings, email reminders, documents, notes, dashboard, search, conflict check, subscriptions, two-step login, all foundations | 5 Jan 2027, testers onboard |
 | Phase 2 | Invoicing, SMS and WhatsApp reminders, audit log, Excel import and export, notification settings, analytics | about 19 Jan 2027 |
 | Phase 3 | Client portal, time tracking, cross-firm “my hearings”, court calendar, dark mode, mobile apps | after first paying firms |
 
