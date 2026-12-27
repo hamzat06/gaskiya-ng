@@ -26,6 +26,7 @@ import { CaseRow } from '@/components/cases/case-row';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
 import { HearingRow } from '@/components/hearings/hearing-row';
+import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -60,6 +61,7 @@ export default function DashboardPage() {
   const { firm, me } = useFirm();
   const first = me.user.fullName.split(' ')[0];
   const isAdmin = firm.membership.role === 'ADMIN';
+  const checklist = isAdmin && !firm.onboardingCompleted;
   const week = useQuery({
     queryKey: ['hearings', 'upcoming', 'days=7'],
     queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=7'),
@@ -90,6 +92,8 @@ export default function DashboardPage() {
           </Button>
         }
       />
+
+      <OnboardingChecklist />
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="Today" value={week.data ? todays.length : '–'} hint={scope} href="/hearings" />
@@ -166,38 +170,41 @@ export default function DashboardPage() {
         </div>
 
         <div className="space-y-6">
-          <Card>
-            <CardHeader title="Quick actions" />
-            <ul className="divide-y divide-border">
-              <QuickAction
-                href="/cases/new"
-                icon={Briefcase}
-                title="Add a case"
-                hint="Open a new matter"
-              />
-              <QuickAction
-                href="/clients/new"
-                icon={Users}
-                title="Add a client"
-                hint="A person or a company"
-              />
-              {isAdmin ? (
+          {/* The setup checklist covers the same actions while it shows. */}
+          {checklist ? null : (
+            <Card>
+              <CardHeader title="Quick actions" />
+              <ul className="divide-y divide-border">
                 <QuickAction
-                  href="/settings/members"
-                  icon={UserPlus}
-                  title="Invite a colleague"
-                  hint="Lawyers and staff"
+                  href="/cases/new"
+                  icon={Briefcase}
+                  title="Add a case"
+                  hint="Open a new matter"
                 />
-              ) : (
                 <QuickAction
-                  href="/cases"
-                  icon={FolderOpen}
-                  title="Your cases"
-                  hint="Soonest hearing first"
+                  href="/clients/new"
+                  icon={Users}
+                  title="Add a client"
+                  hint="A person or a company"
                 />
-              )}
-            </ul>
-          </Card>
+                {isAdmin ? (
+                  <QuickAction
+                    href="/settings/members"
+                    icon={UserPlus}
+                    title="Invite a colleague"
+                    hint="Lawyers and staff"
+                  />
+                ) : (
+                  <QuickAction
+                    href="/cases"
+                    icon={FolderOpen}
+                    title="Your cases"
+                    hint="Soonest hearing first"
+                  />
+                )}
+              </ul>
+            </Card>
+          )}
 
           <Card>
             <CardHeader
