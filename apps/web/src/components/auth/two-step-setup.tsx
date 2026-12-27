@@ -136,6 +136,7 @@ function ConfirmCode({
       {formError ? <Alert>{formError}</Alert> : null}
       <Field id="two-step-code" label="Code from the app" error={errors.code?.message}>
         <Input
+          placeholder="123456"
           id="two-step-code"
           inputMode="numeric"
           autoComplete="one-time-code"

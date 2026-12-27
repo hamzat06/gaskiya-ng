@@ -114,7 +114,12 @@ export function CaseForm({
           hint="For example: Adeyemi v. Okafor"
           error={errors.title?.message}
         >
-          <Input id="title" aria-invalid={!!errors.title} {...register('title')} />
+          <Input
+            placeholder="Okafor v Lagos State"
+            id="title"
+            aria-invalid={!!errors.title}
+            {...register('title')}
+          />
         </Field>
         <Field
           id="suitNumber"
@@ -124,6 +129,7 @@ export function CaseForm({
           error={errors.suitNumber?.message}
         >
           <Input
+            placeholder="FHC/L/CS/123/2026"
             id="suitNumber"
             autoCapitalize="characters"
             aria-invalid={!!errors.suitNumber}

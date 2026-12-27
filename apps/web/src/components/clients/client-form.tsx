@@ -86,14 +86,9 @@ export function ClientForm({
         </div>
       )}
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field
-          id="phone"
-          label="Phone"
-          optional
-          hint="For example 0803 123 4567"
-          error={errors.phone?.message}
-        >
+        <Field id="phone" label="Phone" optional error={errors.phone?.message}>
           <Input
+            placeholder="0803 123 4567"
             id="phone"
             type="tel"
             inputMode="tel"
@@ -103,6 +98,7 @@ export function ClientForm({
         </Field>
         <Field id="email" label="Email" optional error={errors.email?.message}>
           <Input
+            placeholder="name@example.com"
             id="email"
             type="email"
             inputMode="email"

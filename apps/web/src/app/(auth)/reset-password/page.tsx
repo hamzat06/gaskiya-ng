@@ -60,6 +60,7 @@ function ResetForm() {
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
           <Input
+            placeholder="you@yourfirm.com"
             id="email"
             type="email"
             autoComplete="email"
@@ -69,6 +70,7 @@ function ResetForm() {
         </Field>
         <Field id="code" label="Code" error={errors.code?.message}>
           <Input
+            placeholder="123456"
             id="code"
             inputMode="numeric"
             autoComplete="one-time-code"

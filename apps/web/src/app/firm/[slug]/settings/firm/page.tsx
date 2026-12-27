@@ -304,6 +304,7 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
           <div className="grid gap-4 sm:grid-cols-2">
             <Field id="firm-email" label="Firm email" error={errors.email?.message}>
               <Input
+                placeholder="chambers@yourfirm.com"
                 id="firm-email"
                 type="email"
                 aria-invalid={!!errors.email}

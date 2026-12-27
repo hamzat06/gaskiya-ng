@@ -240,6 +240,7 @@ function InviteForm({
         <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
           <Field id="invite-email" label="Email" error={errors.email?.message}>
             <Input
+              placeholder="colleague@yourfirm.com"
               id="invite-email"
               type="email"
               inputMode="email"

@@ -22,6 +22,7 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-placeholder: var(--placeholder);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);
   --color-input: var(--input);
@@ -59,6 +60,8 @@
   --primary-foreground: #ffffff;
   --muted: #efeee6;
   --muted-foreground: #4b5550;
+  /* Example text in empty fields: lighter than typed text, still 4.88:1 on white. */
+  --placeholder: #6b736f;
   --border: rgb(1 40 33 / 0.11);
   --border-strong: rgb(1 40 33 / 0.22);
   --input: rgb(1 40 33 / 0.3);

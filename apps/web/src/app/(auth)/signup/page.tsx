@@ -131,6 +131,7 @@ function SlugField({ form }: { form: UseFormReturn<SoloValues> | UseFormReturn<F
     <Field id="slug" label="Web address" hint={hint} error={error}>
       <div className="flex items-stretch">
         <Input
+          placeholder="adeyemi-partners"
           id="slug"
           autoCapitalize="none"
           autoCorrect="off"
@@ -208,6 +209,7 @@ function SoloForm({ onBack }: { onBack: () => void }) {
         </Field>
         <Field id="email" label="Email" error={errors.email?.message}>
           <Input
+            placeholder="you@yourpractice.com"
             id="email"
             type="email"
             autoComplete="email"
@@ -246,6 +248,7 @@ function SoloForm({ onBack }: { onBack: () => void }) {
           <SlugField form={form} />
           <Field id="firmEmail" label="Practice email" error={errors.firmEmail?.message}>
             <Input
+              placeholder="chambers@yourpractice.com"
               id="firmEmail"
               type="email"
               inputMode="email"
@@ -310,6 +313,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           <SlugField form={form} />
           <Field id="firmEmail" label="Firm email" error={errors.firmEmail?.message}>
             <Input
+              placeholder="chambers@yourfirm.com"
               id="firmEmail"
               type="email"
               inputMode="email"
@@ -317,13 +321,9 @@ function FirmForm({ onBack }: { onBack: () => void }) {
               {...register('firmEmail')}
             />
           </Field>
-          <Field
-            id="firmPhone"
-            label="Firm phone"
-            hint="For example 0803 123 4567"
-            error={errors.firmPhone?.message}
-          >
+          <Field id="firmPhone" label="Firm phone" error={errors.firmPhone?.message}>
             <Input
+              placeholder="0803 123 4567"
               id="firmPhone"
               type="tel"
               inputMode="tel"
@@ -360,6 +360,7 @@ function FirmForm({ onBack }: { onBack: () => void }) {
           </Field>
           <Field id="email" label="Your email" error={errors.email?.message}>
             <Input
+              placeholder="you@yourfirm.com"
               id="email"
               type="email"
               autoComplete="email"

@@ -233,7 +233,7 @@ export function SearchPalette() {
                   go(flat[active]);
                 }
               }}
-              className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
+              className="h-14 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-placeholder"
             />
           </div>
 

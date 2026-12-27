@@ -162,6 +162,7 @@ function TurnOff({ onDone }: { onDone: () => void }) {
         </Field>
         <Field id="off-code" label="Code from your app" error={errors.code?.message}>
           <Input
+            placeholder="123456"
             id="off-code"
             inputMode="numeric"
             autoComplete="one-time-code"
