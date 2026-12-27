@@ -21,22 +21,22 @@ export function CaseTable({
       <table aria-label={label} aria-busy={busy} className="w-full table-fixed text-left text-sm">
         <thead className="border-b border-border bg-muted/40 text-xs font-semibold text-muted-foreground">
           <tr>
-            <th scope="col" className="w-[34%] px-5 py-3">
+            <th scope="col" className="px-5 py-3">
               Case
             </th>
-            <th scope="col" className="w-[16%] px-3 py-3">
+            <th scope="col" className="w-36 px-3 py-3">
               Suit number
             </th>
-            <th scope="col" className="w-[18%] px-3 py-3">
+            <th scope="col" className="hidden w-[22%] px-3 py-3 xl:table-cell">
               Court
             </th>
-            <th scope="col" className="w-[14%] px-3 py-3">
+            <th scope="col" className="w-36 px-3 py-3">
               Next hearing
             </th>
-            <th scope="col" className="w-[9%] px-3 py-3">
+            <th scope="col" className="w-24 px-3 py-3">
               Status
             </th>
-            <th scope="col" className="w-[9%] px-5 py-3">
+            <th scope="col" className="w-32 px-5 py-3">
               Assigned
             </th>
           </tr>
@@ -58,7 +58,10 @@ export function CaseTable({
               <td className="truncate px-3 py-3 font-mono text-xs">
                 {c.suitNumber ?? <span className="font-sans text-muted-foreground">None yet</span>}
               </td>
-              <td className="truncate px-3 py-3 text-[0.8125rem]" title={c.court?.name}>
+              <td
+                className="hidden truncate px-3 py-3 text-[0.8125rem] xl:table-cell"
+                title={c.court?.name}
+              >
                 {c.court?.name ?? <span className="text-muted-foreground">Not chosen</span>}
               </td>
               <td className="px-3 py-3 text-[0.8125rem] whitespace-nowrap">

@@ -61,17 +61,17 @@ export function AvatarStack({
       role="img"
       aria-label={`Assigned: ${names}`}
       title={names}
-      className={cn('flex shrink-0 -space-x-1.5', className)}
+      className={cn('inline-flex shrink-0 items-center -space-x-1.5', className)}
     >
       {shown.map((p) => (
-        <span key={p.id} className="rounded-full ring-2 ring-card">
+        <span key={p.id} className="flex shrink-0 rounded-full ring-2 ring-card">
           <Avatar name={p.name} size="sm" />
         </span>
       ))}
       {rest > 0 ? (
         <span
           aria-hidden
-          className="inline-flex size-7 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-semibold text-foreground ring-2 ring-card"
+          className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-[0.6875rem] font-semibold text-foreground ring-2 ring-card"
         >
           +{rest}
         </span>
