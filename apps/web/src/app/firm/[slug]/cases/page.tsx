@@ -135,11 +135,7 @@ export default function CasesPage() {
           <option value="next-hearing">Next hearing</option>
           <option value="recent">Recently updated</option>
         </Select>
-        <Button
-          variant="outline"
-          onClick={() => setSheet(true)}
-          aria-haspopup="dialog"
-        >
+        <Button variant="outline" onClick={() => setSheet(true)} aria-haspopup="dialog">
           <SlidersHorizontal aria-hidden /> Filters
           {chips.length ? (
             <span className="inline-flex size-5 items-center justify-center rounded-full bg-emerald-strong text-[0.6875rem] text-white">
