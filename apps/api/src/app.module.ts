@@ -14,6 +14,7 @@ import { ApiExceptionFilter } from './common/http/api-exception.filter.js';
 import { JsonOnlyMiddleware } from './common/http/json-only.middleware.js';
 import { FirmsModule } from './firms/firms.module.js';
 import { DocumentsModule } from './documents/documents.module.js';
+import { SearchModule } from './search/search.module.js';
 import { HealthModule } from './health/health.module.js';
 import { HearingsModule } from './hearings/hearings.module.js';
 import { InspectorRequestMiddleware } from './inspector/inspector-request.middleware.js';
@@ -50,6 +51,7 @@ import { UsersModule } from './users/users.module.js';
     HearingsModule,
     NotesModule,
     DocumentsModule,
+    SearchModule,
   ],
   providers: [
     // Global guards run in this order (CLAUDE.md): throttle -> auth -> email verified ->

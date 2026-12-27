@@ -288,7 +288,7 @@ function caseData(body: UpdateInput) {
   };
 }
 
-function searchWhere(q: string): Prisma.CaseWhereInput {
+export function searchWhere(q: string): Prisma.CaseWhereInput {
   const or: Prisma.CaseWhereInput[] = [{ title: { contains: q, mode: 'insensitive' } }];
   const norm = cleanUp(q);
   if (norm) or.push({ suitNumberNorm: { contains: norm } });
