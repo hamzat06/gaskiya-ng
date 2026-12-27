@@ -8,7 +8,10 @@ export default function HomePage() {
       <header className="bg-evergreen px-4 py-4 text-white sm:px-8">
         <div className="mx-auto flex max-w-5xl items-center justify-between">
           <Logo surface="dark" size="md" showDescriptor />
-          <Link href="/login" className="text-sm font-medium text-white underline-offset-4 hover:underline">
+          <Link
+            href="/login"
+            className="text-sm font-medium text-white underline-offset-4 hover:underline"
+          >
             Log in
           </Link>
         </div>
@@ -18,7 +21,8 @@ export default function HomePage() {
           Practice management for Nigerian law firms
         </h1>
         <p className="max-w-xl text-lg text-muted-foreground">
-          Clients, cases, hearings and documents in one place, with reminders before every court date.
+          Clients, cases, hearings and documents in one place, with reminders before every court
+          date.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button asChild size="lg">

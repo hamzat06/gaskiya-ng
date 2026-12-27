@@ -21,12 +21,21 @@ export function Logo({
   const px = { sm: 28, md: 36, lg: 48 }[size];
   const text = { sm: 'text-base', md: 'text-lg', lg: 'text-2xl' }[size];
   const mark = (
-    <Image src="/brand/gaskiya-icon-128.png" alt="" width={px} height={px} priority className="shrink-0" />
+    <Image
+      src="/brand/gaskiya-icon-128.png"
+      alt=""
+      width={px}
+      height={px}
+      priority
+      className="shrink-0"
+    />
   );
   return (
     <span className={cn('inline-flex items-center gap-2.5', className)}>
       {surface === 'light' ? (
-        <span className="inline-flex items-center justify-center rounded-md bg-evergreen p-1">{mark}</span>
+        <span className="inline-flex items-center justify-center rounded-md bg-evergreen p-1">
+          {mark}
+        </span>
       ) : (
         mark
       )}

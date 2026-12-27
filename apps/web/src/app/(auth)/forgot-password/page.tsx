@@ -19,7 +19,9 @@ type Values = z.input<typeof ForgotPasswordBody>;
 export default function ForgotPasswordPage() {
   const router = useRouter();
   const [formError, setFormError] = useState('');
-  const { register, handleSubmit, setError, formState } = useForm<Values>({ resolver: zodResolver(ForgotPasswordBody) });
+  const { register, handleSubmit, setError, formState } = useForm<Values>({
+    resolver: zodResolver(ForgotPasswordBody),
+  });
   const { errors, isSubmitting } = formState;
 
   const onSubmit = handleSubmit(async (values) => {
@@ -45,7 +47,14 @@ export default function ForgotPasswordPage() {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errors.email} {...register('email')} />
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            aria-invalid={!!errors.email}
+            {...register('email')}
+          />
         </Field>
         <Button type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Sending…' : 'Send code'}

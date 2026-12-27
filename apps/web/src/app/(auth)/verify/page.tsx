@@ -24,7 +24,9 @@ function VerifyForm() {
   const [formError, setFormError] = useState('');
   const [notice, setNotice] = useState('');
   const [wait, setWait] = useState(RESEND_SECONDS);
-  const { register, handleSubmit, setError, formState } = useForm<Values>({ resolver: zodResolver(VerifyEmailBody) });
+  const { register, handleSubmit, setError, formState } = useForm<Values>({
+    resolver: zodResolver(VerifyEmailBody),
+  });
   const { errors, isSubmitting } = formState;
 
   useEffect(() => setEmail(sessionStorage.getItem(PENDING_EMAIL_KEY)), []);
@@ -77,7 +79,12 @@ function VerifyForm() {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         {notice ? <Alert tone="success">{notice}</Alert> : null}
-        <Field id="code" label="Code" hint="The code expires in 24 hours." error={errors.code?.message}>
+        <Field
+          id="code"
+          label="Code"
+          hint="The code expires in 24 hours."
+          error={errors.code?.message}
+        >
           <Input
             id="code"
             inputMode="numeric"

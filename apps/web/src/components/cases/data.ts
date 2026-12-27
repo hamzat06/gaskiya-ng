@@ -21,5 +21,6 @@ export function useDirectory() {
   });
 }
 
-export const errorText = (e: unknown, fallback: string) => (e instanceof ApiError ? e.message : fallback);
+export const errorText = (e: unknown, fallback: string) =>
+  e instanceof ApiError ? e.message : fallback;
 export const isNotFound = (e: unknown) => e instanceof ApiError && e.status === 404;

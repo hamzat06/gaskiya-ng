@@ -24,9 +24,14 @@ export function proxy(request: NextRequest) {
   // Local development: plain localhost:3000 (or 127.0.0.1) can't use the API, which only accepts
   // *.gaskiya.localhost. Send the browser to the address that works.
   const bareHost = host.replace(/:\d+$/, '');
-  if (BASE_DOMAIN.endsWith('.localhost') && (bareHost === 'localhost' || bareHost === '127.0.0.1')) {
+  if (
+    BASE_DOMAIN.endsWith('.localhost') &&
+    (bareHost === 'localhost' || bareHost === '127.0.0.1')
+  ) {
     const port = host.match(/:\d+$/)?.[0] ?? '';
-    return NextResponse.redirect(`${request.nextUrl.protocol}//${BASE_DOMAIN}${port}${pathname}${search}`);
+    return NextResponse.redirect(
+      `${request.nextUrl.protocol}//${BASE_DOMAIN}${port}${pathname}${search}`,
+    );
   }
 
   if (!slug) {

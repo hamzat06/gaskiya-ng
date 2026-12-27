@@ -46,17 +46,37 @@ export default function SignupPage() {
       >
         <p className="mb-3 text-sm font-medium">Who is Gaskiya for?</p>
         <div className="grid gap-3">
-          <ChoiceButton title="Just me" body="I practise on my own." onClick={() => setType('SOLO')} />
-          <ChoiceButton title="My firm" body="I'm setting it up for a team." onClick={() => setType('FIRM')} />
+          <ChoiceButton
+            title="Just me"
+            body="I practise on my own."
+            onClick={() => setType('SOLO')}
+          />
+          <ChoiceButton
+            title="My firm"
+            body="I'm setting it up for a team."
+            onClick={() => setType('FIRM')}
+          />
         </div>
       </AuthCard>
     );
   }
 
-  return type === 'SOLO' ? <SoloForm onBack={() => setType(null)} /> : <FirmForm onBack={() => setType(null)} />;
+  return type === 'SOLO' ? (
+    <SoloForm onBack={() => setType(null)} />
+  ) : (
+    <FirmForm onBack={() => setType(null)} />
+  );
 }
 
-function ChoiceButton({ title, body, onClick }: { title: string; body: string; onClick: () => void }) {
+function ChoiceButton({
+  title,
+  body,
+  onClick,
+}: {
+  title: string;
+  body: string;
+  onClick: () => void;
+}) {
   return (
     <button
       type="button"
@@ -76,7 +96,12 @@ function useSlugCheck(slug: string) {
     if (!slug) return setState(null);
     const t = setTimeout(async () => {
       try {
-        setState(await api<SlugAvailabilityResponse>(`/auth/slug-available?slug=${encodeURIComponent(slug)}`, { noRefresh: true }));
+        setState(
+          await api<SlugAvailabilityResponse>(
+            `/auth/slug-available?slug=${encodeURIComponent(slug)}`,
+            { noRefresh: true },
+          ),
+        );
       } catch {
         setState(null);
       }
@@ -94,7 +119,9 @@ function SlugField({ form }: { form: UseFormReturn<SoloValues> | UseFormReturn<F
   const hint = !slug ? (
     'Lower-case letters, numbers and hyphens. 3 to 30 characters.'
   ) : check?.available ? (
-    <span className="text-emerald-strong">Available: {slug}.{PRODUCTION_DOMAIN}</span>
+    <span className="text-emerald-strong">
+      Available: {slug}.{PRODUCTION_DOMAIN}
+    </span>
   ) : check ? (
     <span className="text-destructive">Not available: {check.message}</span>
   ) : (
@@ -141,7 +168,15 @@ function useSubmit<T extends SoloValues | FirmValues>(form: UseFormReturn<T>) {
 function SoloForm({ onBack }: { onBack: () => void }) {
   const form = useForm<SoloValues>({
     resolver: zodResolver(SignupSoloBody),
-    defaultValues: { type: 'SOLO', fullName: '', email: '', password: '', firmName: '', slug: '', firmEmail: '' },
+    defaultValues: {
+      type: 'SOLO',
+      fullName: '',
+      email: '',
+      password: '',
+      firmName: '',
+      slug: '',
+      firmEmail: '',
+    },
   });
   const { register, watch, setValue, formState } = form;
   const { errors, isSubmitting } = formState;
@@ -164,24 +199,59 @@ function SoloForm({ onBack }: { onBack: () => void }) {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="fullName" label="Full name" error={errors.fullName?.message}>
-          <Input id="fullName" autoComplete="name" aria-invalid={!!errors.fullName} {...register('fullName')} />
+          <Input
+            id="fullName"
+            autoComplete="name"
+            aria-invalid={!!errors.fullName}
+            {...register('fullName')}
+          />
         </Field>
         <Field id="email" label="Email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errors.email} {...register('email')} />
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            aria-invalid={!!errors.email}
+            {...register('email')}
+          />
         </Field>
-        <Field id="password" label="Password" hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`} error={errors.password?.message}>
-          <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...register('password')} />
+        <Field
+          id="password"
+          label="Password"
+          hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
+          error={errors.password?.message}
+        >
+          <Input
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={!!errors.password}
+            {...register('password')}
+          />
         </Field>
 
         <fieldset className="space-y-4 rounded-md border p-4">
           <legend className="px-1 text-sm font-semibold">Your practice</legend>
-          <p className="text-sm text-muted-foreground">Filled in from your details. Change anything you like.</p>
+          <p className="text-sm text-muted-foreground">
+            Filled in from your details. Change anything you like.
+          </p>
           <Field id="firmName" label="Practice name" error={errors.firmName?.message}>
-            <Input id="firmName" aria-invalid={!!errors.firmName} {...register('firmName', { onChange: () => (edited.current.firmName = true) })} />
+            <Input
+              id="firmName"
+              aria-invalid={!!errors.firmName}
+              {...register('firmName', { onChange: () => (edited.current.firmName = true) })}
+            />
           </Field>
           <SlugField form={form} />
           <Field id="firmEmail" label="Practice email" error={errors.firmEmail?.message}>
-            <Input id="firmEmail" type="email" inputMode="email" aria-invalid={!!errors.firmEmail} {...register('firmEmail', { onChange: () => (edited.current.firmEmail = true) })} />
+            <Input
+              id="firmEmail"
+              type="email"
+              inputMode="email"
+              aria-invalid={!!errors.firmEmail}
+              {...register('firmEmail', { onChange: () => (edited.current.firmEmail = true) })}
+            />
           </Field>
         </fieldset>
 
@@ -230,14 +300,37 @@ function FirmForm({ onBack }: { onBack: () => void }) {
         <fieldset className="space-y-4">
           <legend className="text-sm font-semibold">The firm</legend>
           <Field id="firmName" label="Firm name" error={errors.firmName?.message}>
-            <Input id="firmName" autoComplete="organization" aria-invalid={!!errors.firmName} {...register('firmName')} />
+            <Input
+              id="firmName"
+              autoComplete="organization"
+              aria-invalid={!!errors.firmName}
+              {...register('firmName')}
+            />
           </Field>
           <SlugField form={form} />
           <Field id="firmEmail" label="Firm email" error={errors.firmEmail?.message}>
-            <Input id="firmEmail" type="email" inputMode="email" aria-invalid={!!errors.firmEmail} {...register('firmEmail')} />
+            <Input
+              id="firmEmail"
+              type="email"
+              inputMode="email"
+              aria-invalid={!!errors.firmEmail}
+              {...register('firmEmail')}
+            />
           </Field>
-          <Field id="firmPhone" label="Firm phone" hint="For example 0803 123 4567" error={errors.firmPhone?.message}>
-            <Input id="firmPhone" type="tel" inputMode="tel" autoComplete="tel" aria-invalid={!!errors.firmPhone} {...register('firmPhone')} />
+          <Field
+            id="firmPhone"
+            label="Firm phone"
+            hint="For example 0803 123 4567"
+            error={errors.firmPhone?.message}
+          >
+            <Input
+              id="firmPhone"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              aria-invalid={!!errors.firmPhone}
+              {...register('firmPhone')}
+            />
           </Field>
           <Field id="nbaNumber" label="NBA number" optional error={errors.nbaNumber?.message}>
             <Input id="nbaNumber" {...register('nbaNumber')} />
@@ -258,13 +351,36 @@ function FirmForm({ onBack }: { onBack: () => void }) {
         <fieldset className="space-y-4 border-t pt-4">
           <legend className="pt-4 text-sm font-semibold">You, the firm's admin</legend>
           <Field id="fullName" label="Full name" error={errors.fullName?.message}>
-            <Input id="fullName" autoComplete="name" aria-invalid={!!errors.fullName} {...register('fullName')} />
+            <Input
+              id="fullName"
+              autoComplete="name"
+              aria-invalid={!!errors.fullName}
+              {...register('fullName')}
+            />
           </Field>
           <Field id="email" label="Your email" error={errors.email?.message}>
-            <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errors.email} {...register('email')} />
+            <Input
+              id="email"
+              type="email"
+              autoComplete="email"
+              inputMode="email"
+              aria-invalid={!!errors.email}
+              {...register('email')}
+            />
           </Field>
-          <Field id="password" label="Password" hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`} error={errors.password?.message}>
-            <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...register('password')} />
+          <Field
+            id="password"
+            label="Password"
+            hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
+            error={errors.password?.message}
+          >
+            <Input
+              id="password"
+              type="password"
+              autoComplete="new-password"
+              aria-invalid={!!errors.password}
+              {...register('password')}
+            />
           </Field>
         </fieldset>
 

@@ -1,7 +1,15 @@
 import { Button } from './button';
 
 /** Previous / next for lists of 50. */
-export function Pager({ page, hasMore, onPage }: { page: number; hasMore: boolean; onPage: (p: number) => void }) {
+export function Pager({
+  page,
+  hasMore,
+  onPage,
+}: {
+  page: number;
+  hasMore: boolean;
+  onPage: (p: number) => void;
+}) {
   if (page === 1 && !hasMore) return null;
   return (
     <nav aria-label="Pages" className="flex items-center justify-between">

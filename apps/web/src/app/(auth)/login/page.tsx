@@ -20,7 +20,9 @@ type Values = z.input<typeof LoginBody>;
 function LoginForm() {
   const next = useSearchParams().get('next');
   const [formError, setFormError] = useState('');
-  const { register, handleSubmit, setError, formState } = useForm<Values>({ resolver: zodResolver(LoginBody) });
+  const { register, handleSubmit, setError, formState } = useForm<Values>({
+    resolver: zodResolver(LoginBody),
+  });
   const { errors, isSubmitting } = formState;
 
   const onSubmit = handleSubmit(async (values) => {
@@ -49,10 +51,23 @@ function LoginForm() {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" inputMode="email" aria-invalid={!!errors.email} {...register('email')} />
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            inputMode="email"
+            aria-invalid={!!errors.email}
+            {...register('email')}
+          />
         </Field>
         <Field id="password" label="Password" error={errors.password?.message}>
-          <Input id="password" type="password" autoComplete="current-password" aria-invalid={!!errors.password} {...register('password')} />
+          <Input
+            id="password"
+            type="password"
+            autoComplete="current-password"
+            aria-invalid={!!errors.password}
+            {...register('password')}
+          />
         </Field>
         <Button type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Logging in…' : 'Log in'}

@@ -59,13 +59,37 @@ function ResetForm() {
       <form onSubmit={onSubmit} noValidate className="space-y-4">
         {formError ? <Alert>{formError}</Alert> : null}
         <Field id="email" label="Email" error={errors.email?.message}>
-          <Input id="email" type="email" autoComplete="email" aria-invalid={!!errors.email} {...register('email')} />
+          <Input
+            id="email"
+            type="email"
+            autoComplete="email"
+            aria-invalid={!!errors.email}
+            {...register('email')}
+          />
         </Field>
         <Field id="code" label="Code" error={errors.code?.message}>
-          <Input id="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} aria-invalid={!!errors.code} {...register('code')} />
+          <Input
+            id="code"
+            inputMode="numeric"
+            autoComplete="one-time-code"
+            maxLength={6}
+            aria-invalid={!!errors.code}
+            {...register('code')}
+          />
         </Field>
-        <Field id="password" label="New password" hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`} error={errors.password?.message}>
-          <Input id="password" type="password" autoComplete="new-password" aria-invalid={!!errors.password} {...register('password')} />
+        <Field
+          id="password"
+          label="New password"
+          hint={`At least ${PASSWORD_MIN} characters. A short sentence works well.`}
+          error={errors.password?.message}
+        >
+          <Input
+            id="password"
+            type="password"
+            autoComplete="new-password"
+            aria-invalid={!!errors.password}
+            {...register('password')}
+          />
         </Field>
         <Button type="submit" className="w-full" disabled={isSubmitting}>
           {isSubmitting ? 'Saving…' : 'Change password and log out everywhere'}

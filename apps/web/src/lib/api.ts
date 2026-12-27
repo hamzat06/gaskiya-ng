@@ -21,7 +21,10 @@ let refreshing: Promise<boolean> | null = null;
 async function refreshOnce(): Promise<boolean> {
   refreshing ??= (async () => {
     const run = async () => {
-      const res = await fetch(`${API_URL}/auth/refresh`, { method: 'POST', credentials: 'include' });
+      const res = await fetch(`${API_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+      });
       return res.ok;
     };
     try {
