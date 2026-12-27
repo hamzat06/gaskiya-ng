@@ -375,6 +375,11 @@ function DocumentRow({ d }: { d: CaseDocument }) {
           <span>
             {formatBytes(d.sizeBytes)} · {d.uploadedByName} · {formatDate(d.createdAt)}
           </span>
+          {d.textStatus === 'NO_TEXT' ? (
+            <span title="This file has no readable text (often a scan), so search won’t find words inside it.">
+              No text found
+            </span>
+          ) : null}
         </p>
       </div>
       <div className="flex shrink-0 gap-1">
