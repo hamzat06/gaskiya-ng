@@ -48,7 +48,14 @@ export default function ConflictsPage() {
             id={id}
             type="search"
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => {
+              setName(e.target.value);
+              // Clearing the box (✕, Esc or deleting the text) clears the results too.
+              if (!e.target.value) {
+                setError('');
+                if (checked) router.replace(pathname, { scroll: false });
+              }
+            }}
             placeholder="For example, Adeyemi Holdings Ltd"
             autoComplete="off"
             aria-invalid={!!error}
