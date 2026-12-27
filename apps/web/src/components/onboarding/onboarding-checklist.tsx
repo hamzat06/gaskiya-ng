@@ -51,7 +51,11 @@ const STEPS: Record<
 export function OnboardingChecklist() {
   const { firm } = useFirm();
   const qc = useQueryClient();
-  const show = firm.membership.role === 'ADMIN' && !firm.onboardingCompleted;
+  // Hidden while read-only: every step on it adds something.
+  const show =
+    firm.membership.role === 'ADMIN' &&
+    !firm.onboardingCompleted &&
+    firm.subscriptionStatus !== 'EXPIRED';
   const q = useQuery({
     queryKey: ['onboarding'],
     queryFn: () => api<OnboardingResponse>('/onboarding'),

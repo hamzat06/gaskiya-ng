@@ -15,3 +15,11 @@ export function useFirm(): FirmContextValue {
   if (!value) throw new Error('useFirm must be used inside the firm layout');
   return value;
 }
+
+/**
+ * True when the firm's subscription has ended (SPEC "Plans": read-only). Pages hide their add,
+ * edit and delete controls; the banner explains why. The API refuses writes either way.
+ */
+export function useReadOnly(): boolean {
+  return useFirm().firm.subscriptionStatus === 'EXPIRED';
+}

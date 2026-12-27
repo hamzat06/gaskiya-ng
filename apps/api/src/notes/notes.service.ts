@@ -104,7 +104,7 @@ export class NotesService {
   }
 }
 
-function toNote(n: NoteRow, me: { userId: string }, now: number): CaseNote {
+function toNote(n: NoteRow, me: { userId: string; canWrite: boolean }, now: number): CaseNote {
   return {
     id: n.id,
     caseId: n.caseId,
@@ -114,6 +114,10 @@ function toNote(n: NoteRow, me: { userId: string }, now: number): CaseNote {
     hearingId: n.hearingId,
     createdAt: n.createdAt.toISOString(),
     editedAt: n.editedAt?.toISOString() ?? null,
-    canEdit: !n.isSystem && n.authorId === me.userId && now - n.createdAt.getTime() < WINDOW_MS,
+    canEdit:
+      me.canWrite &&
+      !n.isSystem &&
+      n.authorId === me.userId &&
+      now - n.createdAt.getTime() < WINDOW_MS,
   };
 }

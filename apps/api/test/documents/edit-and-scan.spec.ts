@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { resolve } from 'node:path';
-import { TRIAL_STORAGE_BYTES } from '@gaskiya/shared';
+import { lagosDateKey, TRIAL_STORAGE_BYTES } from '@gaskiya/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -291,5 +291,42 @@ describe('Storage warnings to Admins at 80% and 95%', () => {
     await fill(firm.id, kase.id, Math.floor(L * 0.85));
     await upload(lawyer.person, kase.id);
     expect(warnings(adminEmail)).toHaveLength(3);
+  });
+});
+
+describe('Read-only firm (subscription ended): the app is told nothing can be changed', () => {
+  it('turns off every can* flag on documents, hearings and notes', async () => {
+    const { admin, lawyer, kase, firm } = await team();
+    await upload(lawyer.person, kase.id);
+    const hearing = await admin.post(`/cases/${kase.id}/hearings`, {
+      date: lagosDateKey(),
+      purpose: 'MENTION',
+    });
+    expect(hearing.status).toBe(201);
+    expect(
+      (await admin.post(`/cases/${kase.id}/notes`, { body: 'Call the registry.' })).status,
+    ).toBe(201);
+
+    const flags = async () => {
+      const [d, hs, ns] = await Promise.all([
+        admin.get(`/cases/${kase.id}/documents`),
+        admin.get(`/cases/${kase.id}/hearings`),
+        admin.get(`/cases/${kase.id}/notes`),
+      ]);
+      const doc = d.body.documents[0];
+      const h0 = hs.body.hearings[0];
+      const n0 = ns.body.notes.find((n: { body: string }) => n.body === 'Call the registry.');
+      return [doc.canEdit, doc.canTrash, h0.canEdit, h0.canRecordOutcome, n0.canEdit];
+    };
+    expect(await flags()).toEqual([true, true, true, true, true]);
+
+    await unscoped.firm.update({
+      where: { id: firm.id },
+      data: { trialEndsAt: new Date(Date.now() - 1000) },
+    });
+    expect(await flags()).toEqual([false, false, false, false, false]);
+    // And the API refuses the change itself, whatever the app shows.
+    const docId = (await admin.get(`/cases/${kase.id}/documents`)).body.documents[0].id;
+    expect((await admin.patch(`/documents/${docId}`, { docType: 'OTHER' })).status).toBe(402);
   });
 });

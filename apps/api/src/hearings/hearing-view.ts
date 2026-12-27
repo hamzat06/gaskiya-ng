@@ -37,7 +37,11 @@ export const dateKey = (d: Date) => d.toISOString().slice(0, 10);
 /** "2027-01-14" as the value Prisma stores in a `@db.Date` column. */
 export const dateValue = (key: string) => new Date(`${key}T00:00:00Z`);
 
-export function toHearing(h: HearingRow, viewer: { userId: string }, now = new Date()): Hearing {
+export function toHearing(
+  h: HearingRow,
+  viewer: { userId: string; canWrite: boolean },
+  now = new Date(),
+): Hearing {
   const key = dateKey(h.date);
   const today = lagosDateKey(now);
   const recorded = h.outcomeRecordedAt;
@@ -68,9 +72,12 @@ export function toHearing(h: HearingRow, viewer: { userId: string }, now = new D
         }
       : null,
     previousHearingId: h.previousHearing?.id ?? null,
-    canRecordOutcome: !recorded && key <= today,
+    canRecordOutcome: viewer.canWrite && !recorded && key <= today,
     canCorrectOutcome:
-      withinWindow && h.recordedById === viewer.userId && !h.nextHearing?.outcomeRecordedAt,
-    canEdit: !recorded,
+      viewer.canWrite &&
+      withinWindow &&
+      h.recordedById === viewer.userId &&
+      !h.nextHearing?.outcomeRecordedAt,
+    canEdit: viewer.canWrite && !recorded,
   };
 }

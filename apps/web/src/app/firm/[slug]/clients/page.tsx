@@ -3,6 +3,7 @@ import { CLIENT_TYPE_LABEL, type ClientsResponse } from '@gaskiya/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { ChevronRight, Plus, Search, Users } from 'lucide-react';
 import Link from 'next/link';
+import { useReadOnly } from '@/components/firm/firm-context';
 import { useEffect, useState } from 'react';
 import { errorText } from '@/components/cases/data';
 import { ClientAvatar } from '@/components/clients/client-avatar';
@@ -18,6 +19,7 @@ import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 
 export default function ClientsPage() {
+  const readOnly = useReadOnly();
   const [q, setQ] = useState('');
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
@@ -41,11 +43,13 @@ export default function ClientsPage() {
         title="Clients"
         description="Everyone in the firm can see clients. Their cases follow who is assigned."
         actions={
-          <Button asChild>
-            <Link href="/clients/new">
-              <Plus aria-hidden /> Add client
-            </Link>
-          </Button>
+          readOnly ? null : (
+            <Button asChild>
+              <Link href="/clients/new">
+                <Plus aria-hidden /> Add client
+              </Link>
+            </Button>
+          )
         }
       />
 
@@ -80,11 +84,13 @@ export default function ClientsPage() {
             title="No clients yet"
             hint="Add your first client to open a case for them."
             action={
-              <Button asChild size="sm">
-                <Link href="/clients/new">
-                  <Plus aria-hidden /> Add client
-                </Link>
-              </Button>
+              readOnly ? null : (
+                <Button asChild size="sm">
+                  <Link href="/clients/new">
+                    <Plus aria-hidden /> Add client
+                  </Link>
+                </Button>
+              )
             }
           />
         )

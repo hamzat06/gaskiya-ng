@@ -30,6 +30,7 @@ import {
 } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { errorText } from '@/components/cases/data';
+import { useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -68,6 +69,7 @@ function precheck(file: File): string | undefined {
 /** A case's documents: upload (drop, pick or photograph), open, download, and (Admins) trash. */
 export function CaseDocuments({ caseId }: { caseId: string }) {
   const qc = useQueryClient();
+  const readOnly = useReadOnly();
   const q = useQuery({
     queryKey: ['documents', caseId],
     queryFn: () => api<CaseDocumentsResponse>(`/cases/${caseId}/documents`),
@@ -151,122 +153,124 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
           action={docs.length ? <Badge tone="neutral">{docs.length}</Badge> : null}
         />
 
-        <div className="border-b border-border px-5 py-4 sm:px-6">
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              setDragging(true);
-            }}
-            onDragLeave={() => setDragging(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setDragging(false);
-              add(e.dataTransfer.files);
-            }}
-            className={cn(
-              'flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-5 text-center transition-colors sm:flex-row sm:text-left',
-              dragging
-                ? 'border-emerald-strong bg-success-bg/60'
-                : 'border-border-strong bg-muted/30',
-            )}
-          >
-            <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-emerald-strong shadow-card">
-              <Upload className="size-5" aria-hidden />
-            </span>
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-semibold">
-                <span className="hidden sm:inline">Drop files here, or choose them</span>
-                <span className="sm:hidden">Add a document</span>
-              </p>
-              <p className="text-[0.8125rem] text-muted-foreground">
-                PDF, Word, Excel, text or photos
-              </p>
-            </div>
-            <div className="flex flex-wrap justify-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => pickRef.current?.click()}
-              >
-                <FolderOpen aria-hidden /> Choose files
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                className="sm:hidden"
-                onClick={() => cameraRef.current?.click()}
-              >
-                <Camera aria-hidden /> Take photo
-              </Button>
-            </div>
-            <input
-              ref={pickRef}
-              type="file"
-              multiple
-              accept={UPLOAD_ACCEPT}
-              className="sr-only"
-              tabIndex={-1}
-              aria-label="Choose files to upload"
-              onChange={(e) => {
-                add(e.target.files);
-                e.target.value = '';
+        {readOnly ? null : (
+          <div className="border-b border-border px-5 py-4 sm:px-6">
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                setDragging(true);
               }}
-            />
-            <input
-              ref={cameraRef}
-              type="file"
-              accept="image/*"
-              capture="environment"
-              className="sr-only"
-              tabIndex={-1}
-              aria-label="Take a photo to upload"
-              onChange={(e) => {
-                add(e.target.files);
-                e.target.value = '';
+              onDragLeave={() => setDragging(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragging(false);
+                add(e.dataTransfer.files);
               }}
-            />
-          </div>
-
-          {pending.length ? (
-            <div className="mt-4 space-y-3">
-              <ul aria-label="Files to upload" className="space-y-2">
-                {pending.map((p) => (
-                  <PendingRow
-                    key={p.key}
-                    p={p}
-                    onType={(docType) =>
-                      update(p.key, { docType, error: undefined, status: 'ready' })
-                    }
-                    onRemove={() => setPending((prev) => prev.filter((x) => x.key !== p.key))}
-                  />
-                ))}
-              </ul>
-              <div className="flex flex-wrap justify-end gap-2">
+              className={cn(
+                'flex flex-col items-center gap-3 rounded-xl border border-dashed px-4 py-5 text-center transition-colors sm:flex-row sm:text-left',
+                dragging
+                  ? 'border-emerald-strong bg-success-bg/60'
+                  : 'border-border-strong bg-muted/30',
+              )}
+            >
+              <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-card text-emerald-strong shadow-card">
+                <Upload className="size-5" aria-hidden />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">
+                  <span className="hidden sm:inline">Drop files here, or choose them</span>
+                  <span className="sm:hidden">Add a document</span>
+                </p>
+                <p className="text-[0.8125rem] text-muted-foreground">
+                  PDF, Word, Excel, text or photos
+                </p>
+              </div>
+              <div className="flex flex-wrap justify-center gap-2">
                 <Button
                   type="button"
-                  variant="ghost"
                   size="sm"
-                  disabled={busy}
-                  onClick={() => setPending([])}
+                  variant="outline"
+                  onClick={() => pickRef.current?.click()}
                 >
-                  Clear
+                  <FolderOpen aria-hidden /> Choose files
                 </Button>
                 <Button
                   type="button"
                   size="sm"
-                  disabled={busy || !pending.some((p) => p.status === 'ready')}
-                  onClick={uploadAll}
+                  variant="outline"
+                  className="sm:hidden"
+                  onClick={() => cameraRef.current?.click()}
                 >
-                  {busy
-                    ? 'Uploading…'
-                    : `Upload ${pending.filter((p) => p.status === 'ready').length || ''}`.trim()}
+                  <Camera aria-hidden /> Take photo
                 </Button>
               </div>
+              <input
+                ref={pickRef}
+                type="file"
+                multiple
+                accept={UPLOAD_ACCEPT}
+                className="sr-only"
+                tabIndex={-1}
+                aria-label="Choose files to upload"
+                onChange={(e) => {
+                  add(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <input
+                ref={cameraRef}
+                type="file"
+                accept="image/*"
+                capture="environment"
+                className="sr-only"
+                tabIndex={-1}
+                aria-label="Take a photo to upload"
+                onChange={(e) => {
+                  add(e.target.files);
+                  e.target.value = '';
+                }}
+              />
             </div>
-          ) : null}
-        </div>
+
+            {pending.length ? (
+              <div className="mt-4 space-y-3">
+                <ul aria-label="Files to upload" className="space-y-2">
+                  {pending.map((p) => (
+                    <PendingRow
+                      key={p.key}
+                      p={p}
+                      onType={(docType) =>
+                        update(p.key, { docType, error: undefined, status: 'ready' })
+                      }
+                      onRemove={() => setPending((prev) => prev.filter((x) => x.key !== p.key))}
+                    />
+                  ))}
+                </ul>
+                <div className="flex flex-wrap justify-end gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => setPending([])}
+                  >
+                    Clear
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={busy || !pending.some((p) => p.status === 'ready')}
+                    onClick={uploadAll}
+                  >
+                    {busy
+                      ? 'Uploading…'
+                      : `Upload ${pending.filter((p) => p.status === 'ready').length || ''}`.trim()}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
 
         {q.error ? (
           <div className="p-5">

@@ -7,7 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { CaseRow } from '@/components/cases/case-row';
 import { errorText, isNotFound } from '@/components/cases/data';
 import { ClientAvatar } from '@/components/clients/client-avatar';
-import { useFirm } from '@/components/firm/firm-context';
+import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -23,6 +23,7 @@ import { api } from '@/lib/api';
 export default function ClientPage() {
   const { id } = useParams<{ id: string }>();
   const { firm } = useFirm();
+  const readOnly = useReadOnly();
   const isAdmin = firm.membership.role === 'ADMIN';
   const router = useRouter();
   const qc = useQueryClient();
@@ -75,28 +76,30 @@ export default function ClientPage() {
         }
         meta={<Badge tone="neutral">{CLIENT_TYPE_LABEL[c.type]}</Badge>}
         actions={
-          <>
-            <Button asChild variant="outline">
-              <Link href={`/clients/${id}/edit`}>
-                <Pencil aria-hidden /> Edit
-              </Link>
-            </Button>
-            {isAdmin ? (
-              <ConfirmDialog
-                trigger={
-                  <Button variant="destructive-outline">
-                    <Trash2 aria-hidden /> Move to trash
-                  </Button>
-                }
-                title={`Move ${c.name} to trash?`}
-                description="Admins can restore it from Trash for 30 days. After that it is deleted for good. A client with cases can't be moved until those cases are in trash."
-                confirmLabel="Move to trash"
-                pendingLabel="Moving…"
-                destructive
-                onConfirm={() => trash.mutateAsync()}
-              />
-            ) : null}
-          </>
+          readOnly ? null : (
+            <>
+              <Button asChild variant="outline">
+                <Link href={`/clients/${id}/edit`}>
+                  <Pencil aria-hidden /> Edit
+                </Link>
+              </Button>
+              {isAdmin ? (
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="destructive-outline">
+                      <Trash2 aria-hidden /> Move to trash
+                    </Button>
+                  }
+                  title={`Move ${c.name} to trash?`}
+                  description="Admins can restore it from Trash for 30 days. After that it is deleted for good. A client with cases can't be moved until those cases are in trash."
+                  confirmLabel="Move to trash"
+                  pendingLabel="Moving…"
+                  destructive
+                  onConfirm={() => trash.mutateAsync()}
+                />
+              ) : null}
+            </>
+          )
         }
       />
 
@@ -135,11 +138,13 @@ export default function ClientPage() {
               title="Cases"
               description={isAdmin ? undefined : 'Only cases you are assigned to.'}
               action={
-                <Button asChild size="sm">
-                  <Link href={`/cases/new?clientId=${id}`}>
-                    <Plus aria-hidden /> Add case
-                  </Link>
-                </Button>
+                readOnly ? null : (
+                  <Button asChild size="sm">
+                    <Link href={`/cases/new?clientId=${id}`}>
+                      <Plus aria-hidden /> Add case
+                    </Link>
+                  </Button>
+                )
               }
             />
             {c.cases.length ? (

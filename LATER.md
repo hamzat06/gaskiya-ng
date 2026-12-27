@@ -90,7 +90,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Paystack's checkout sits behind a Cloudflare bot check, so browser tests use the fake driver. Paid once by hand with Paystack's test card on 27 Dec (test mode: Paystack issued the subscription and customer codes). Repeat once with live keys at launch.
 - No credit for downgrades or a mid-period interval change: both start at the next billing date, so nothing is refunded. Upgrades charge the difference for the rest of the period.
 - Receipts: Paystack emails them. A list of past payments in Settings → Billing could come later.
-- While read-only, Add/Edit buttons still show; the API refuses with a clear message and the banner explains. Hide or disable them when expired.
+- While read-only, Add/Edit buttons are hidden (forms disabled). Built 27 Dec: the API also sends every can* flag as false, and still refuses writes.
 - Seats picked for a scheduled downgrade are deactivated by the system at the renewal; the membership records the person themselves as "deactivated by". Store who scheduled it.
 - If someone joins between choosing a smaller plan and paying, the firm can end up over its seats: adding more is blocked until someone is removed. Consider re-checking at payment.
 - CLAUDE.md lists PAYSTACK_WEBHOOK_SECRET, but Paystack signs webhooks with the secret key itself; that variable isn't used.

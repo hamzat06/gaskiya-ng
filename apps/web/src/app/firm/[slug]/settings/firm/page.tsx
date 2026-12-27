@@ -15,6 +15,7 @@ import { Controller, useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
+import { WriteArea } from '@/components/firm/write-area';
 import { FirmTile } from '@/components/firm/firm-tile';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -56,11 +57,13 @@ export default function FirmSettingsPage() {
   if (q.error) return <Alert>{errorText(q.error, 'Could not load firm settings.')}</Alert>;
   if (!q.data) return <ListSkeleton rows={4} />;
   return (
-    <div className="space-y-6">
-      <BrandCard profile={q.data} />
-      <DetailsForm profile={q.data} />
-      <RequireTwoStepCard />
-    </div>
+    <WriteArea>
+      <div className="space-y-6">
+        <BrandCard profile={q.data} />
+        <DetailsForm profile={q.data} />
+        <RequireTwoStepCard />
+      </div>
+    </WriteArea>
   );
 }
 

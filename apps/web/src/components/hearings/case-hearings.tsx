@@ -3,6 +3,7 @@ import { type CaseHearingsResponse, formatDateTime, type Hearing } from '@gaskiy
 import { useQuery } from '@tanstack/react-query';
 import { CalendarPlus, ClipboardCheck, Gavel, Pencil, Undo2 } from 'lucide-react';
 import { errorText } from '@/components/cases/data';
+import { useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
@@ -24,6 +25,7 @@ import { HearingFormDialog, OutcomeDialog } from './hearing-dialogs';
  * missing, or the next upcoming) pinned on top.
  */
 export function CaseHearings({ caseId }: { caseId: string }) {
+  const readOnly = useReadOnly();
   const q = useQuery({
     queryKey: ['case-hearings', caseId],
     queryFn: () => api<CaseHearingsResponse>(`/cases/${caseId}/hearings`),
@@ -42,14 +44,16 @@ export function CaseHearings({ caseId }: { caseId: string }) {
           title="Hearings"
           description="Everyone assigned gets an email reminder the day before."
           action={
-            <HearingFormDialog
-              caseId={caseId}
-              trigger={
-                <Button size="sm">
-                  <CalendarPlus aria-hidden /> Add hearing
-                </Button>
-              }
-            />
+            readOnly ? null : (
+              <HearingFormDialog
+                caseId={caseId}
+                trigger={
+                  <Button size="sm">
+                    <CalendarPlus aria-hidden /> Add hearing
+                  </Button>
+                }
+              />
+            )
           }
         />
         {q.error ? (
@@ -68,7 +72,7 @@ export function CaseHearings({ caseId }: { caseId: string }) {
               icon={Gavel}
               className="border-0 bg-transparent py-6"
               title="No hearings yet"
-              hint="Add the next date the court has given."
+              hint={readOnly ? undefined : 'Add the next date the court has given.'}
             />
           </div>
         ) : null}

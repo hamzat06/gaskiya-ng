@@ -17,7 +17,7 @@ import { CaseHearings } from '@/components/hearings/case-hearings';
 import { CaseNotes } from '@/components/notes/case-notes';
 import { errorText, isNotFound } from '@/components/cases/data';
 import { StatusBadge } from '@/components/cases/status-badge';
-import { useFirm } from '@/components/firm/firm-context';
+import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -32,6 +32,7 @@ export default function CasePage() {
   const { id } = useParams<{ id: string }>();
   const { firm } = useFirm();
   const role = firm.membership.role;
+  const readOnly = useReadOnly();
   const router = useRouter();
   const qc = useQueryClient();
   const kase = useQuery({
@@ -86,28 +87,30 @@ export default function CasePage() {
           )
         }
         actions={
-          <>
-            <Button asChild variant="outline">
-              <Link href={`/cases/${id}/edit`}>
-                <Pencil aria-hidden /> Edit
-              </Link>
-            </Button>
-            {role === 'ADMIN' ? (
-              <ConfirmDialog
-                trigger={
-                  <Button variant="destructive-outline">
-                    <Trash2 aria-hidden /> Move to trash
-                  </Button>
-                }
-                title="Move this case to trash?"
-                description="It disappears for everyone. Admins can restore it from Trash for 30 days, then it is deleted for good."
-                confirmLabel="Move to trash"
-                pendingLabel="Moving…"
-                destructive
-                onConfirm={() => trash.mutateAsync()}
-              />
-            ) : null}
-          </>
+          readOnly ? null : (
+            <>
+              <Button asChild variant="outline">
+                <Link href={`/cases/${id}/edit`}>
+                  <Pencil aria-hidden /> Edit
+                </Link>
+              </Button>
+              {role === 'ADMIN' ? (
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="destructive-outline">
+                      <Trash2 aria-hidden /> Move to trash
+                    </Button>
+                  }
+                  title="Move this case to trash?"
+                  description="It disappears for everyone. Admins can restore it from Trash for 30 days, then it is deleted for good."
+                  confirmLabel="Move to trash"
+                  pendingLabel="Moving…"
+                  destructive
+                  onConfirm={() => trash.mutateAsync()}
+                />
+              ) : null}
+            </>
+          )
         }
       />
 
@@ -153,7 +156,7 @@ export default function CasePage() {
             </CardContent>
           </Card>
 
-          <Assignees c={c} canEdit={role !== 'STAFF'} />
+          <Assignees c={c} canEdit={role !== 'STAFF' && !readOnly} />
 
           <Card>
             <CardHeader id="parties-heading" title="Parties" />

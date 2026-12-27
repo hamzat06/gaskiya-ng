@@ -13,6 +13,8 @@ export function currentMember() {
     membershipId: ctx.membership.id,
     role: ctx.membership.role,
     isAdmin: ctx.membership.role === 'ADMIN',
+    /** False once the subscription has ended (read-only). Turns off every can* flag sent to the app. */
+    canWrite: ctx.firm.subscriptionStatus !== 'EXPIRED',
   };
 }
 

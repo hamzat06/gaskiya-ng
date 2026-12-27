@@ -3,7 +3,7 @@ import { formatDate, TRASH_DAYS, type TrashItem, type TrashResponse } from '@gas
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, FileText, RotateCcw, Trash2, User } from 'lucide-react';
 import { errorText } from '@/components/cases/data';
-import { useFirm } from '@/components/firm/firm-context';
+import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -86,6 +86,7 @@ function Section({ title, kind, items }: { title: string; kind: Kind; items: Tra
 }
 
 function Row({ item, kind }: { item: TrashItem; kind: Kind }) {
+  const readOnly = useReadOnly();
   const qc = useQueryClient();
   const Icon = kind === 'cases' ? Briefcase : kind === 'documents' ? FileText : User;
   const restore = useMutation({
@@ -120,15 +121,17 @@ function Row({ item, kind }: { item: TrashItem; kind: Kind }) {
           </p>
         ) : null}
       </div>
-      <Button
-        variant="outline"
-        size="sm"
-        disabled={restore.isPending}
-        onClick={() => restore.mutate()}
-      >
-        <RotateCcw aria-hidden />
-        {restore.isPending ? 'Restoring…' : 'Restore'}
-      </Button>
+      {readOnly ? null : (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={restore.isPending}
+          onClick={() => restore.mutate()}
+        >
+          <RotateCcw aria-hidden />
+          {restore.isPending ? 'Restoring…' : 'Restore'}
+        </Button>
+      )}
     </li>
   );
 }

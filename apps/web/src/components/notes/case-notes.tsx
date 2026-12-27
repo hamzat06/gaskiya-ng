@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { errorText } from '@/components/cases/data';
+import { useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
@@ -21,6 +22,7 @@ type Values = z.input<typeof NoteBody>;
 
 /** Internal notes on a case, newest first. Authors can edit their own for 24 hours. */
 export function CaseNotes({ caseId }: { caseId: string }) {
+  const readOnly = useReadOnly();
   const q = useQuery({
     queryKey: ['notes', caseId],
     queryFn: () => api<CaseNotesResponse>(`/cases/${caseId}/notes`),
@@ -33,7 +35,7 @@ export function CaseNotes({ caseId }: { caseId: string }) {
           title="Notes"
           description="Only people who can see this case can read its notes."
         />
-        <Composer caseId={caseId} />
+        {readOnly ? null : <Composer caseId={caseId} />}
         {q.error ? (
           <div className="p-5">
             <Alert>{errorText(q.error, 'Could not load notes.')}</Alert>

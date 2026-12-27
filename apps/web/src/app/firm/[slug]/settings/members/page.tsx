@@ -17,7 +17,8 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
-import { useFirm } from '@/components/firm/firm-context';
+import { useFirm, useReadOnly } from '@/components/firm/firm-context';
+import { WriteArea } from '@/components/firm/write-area';
 import { Alert } from '@/components/ui/alert';
 import { Mail, Send } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
@@ -75,6 +76,7 @@ export default function MembersPage() {
   const { firm } = useFirm();
   const qc = useQueryClient();
   const isAdmin = firm.membership.role === 'ADMIN';
+  const readOnly = useReadOnly();
   const members = useQuery({
     queryKey: ['members'],
     queryFn: () => api<MembersResponse>('/members'),
@@ -116,20 +118,24 @@ export default function MembersPage() {
             Pending<span className="hidden sm:inline"> invites</span>{' '}
             <Count n={invites.data?.invites.length} />
           </TabsTrigger>
-          <TabsTrigger value="invite" className={SEGMENT}>
-            Invite<span className="hidden sm:inline"> someone</span>
-          </TabsTrigger>
+          {readOnly ? null : (
+            <TabsTrigger value="invite" className={SEGMENT}>
+              Invite<span className="hidden sm:inline"> someone</span>
+            </TabsTrigger>
+          )}
         </TabsList>
 
         <TabsContent value="people" className="space-y-3">
           {members.error ? (
             <Alert>{errorText(members.error, 'Could not load members.')}</Alert>
           ) : null}
-          <ul className={LIST}>
-            {members.data?.members.map((m) => (
-              <MemberRow key={m.membershipId} member={m} onDone={refresh} />
-            ))}
-          </ul>
+          <WriteArea>
+            <ul className={LIST}>
+              {members.data?.members.map((m) => (
+                <MemberRow key={m.membershipId} member={m} onDone={refresh} />
+              ))}
+            </ul>
+          </WriteArea>
         </TabsContent>
 
         <TabsContent value="pending" className="space-y-3">
@@ -139,21 +145,25 @@ export default function MembersPage() {
           {invites.data && invites.data.invites.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No pending invites.{' '}
-              <button
-                type="button"
-                className="font-medium text-emerald-strong hover:underline"
-                onClick={() => setTab('invite')}
-              >
-                Invite someone
-              </button>
+              {readOnly ? null : (
+                <button
+                  type="button"
+                  className="font-medium text-emerald-strong hover:underline"
+                  onClick={() => setTab('invite')}
+                >
+                  Invite someone
+                </button>
+              )}
             </p>
           ) : null}
           {invites.data?.invites.length ? (
-            <ul className={LIST}>
-              {invites.data.invites.map((i) => (
-                <InviteRow key={i.id} invite={i} onDone={refresh} />
-              ))}
-            </ul>
+            <WriteArea>
+              <ul className={LIST}>
+                {invites.data.invites.map((i) => (
+                  <InviteRow key={i.id} invite={i} onDone={refresh} />
+                ))}
+              </ul>
+            </WriteArea>
           ) : null}
         </TabsContent>
 

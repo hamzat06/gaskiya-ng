@@ -339,8 +339,8 @@ function toDocument(d: DocumentRow, me: CurrentMember): CaseDocument {
     createdAt: d.createdAt.toISOString(),
     textStatus: d.text?.status ?? 'PENDING',
     scanStatus: d.scanStatus,
-    canTrash: me.isAdmin,
-    canEdit: me.isAdmin || d.uploadedById === me.userId,
+    canTrash: me.canWrite && me.isAdmin,
+    canEdit: me.canWrite && (me.isAdmin || d.uploadedById === me.userId),
   };
 }
 

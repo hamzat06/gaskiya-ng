@@ -24,7 +24,7 @@ import {
 import Link from 'next/link';
 import { CaseRow } from '@/components/cases/case-row';
 import { errorText } from '@/components/cases/data';
-import { useFirm } from '@/components/firm/firm-context';
+import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { HearingRow } from '@/components/hearings/hearing-row';
 import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklist';
 import { Alert } from '@/components/ui/alert';
@@ -61,7 +61,8 @@ export default function DashboardPage() {
   const { firm, me } = useFirm();
   const first = me.user.fullName.split(' ')[0];
   const isAdmin = firm.membership.role === 'ADMIN';
-  const checklist = isAdmin && !firm.onboardingCompleted;
+  const readOnly = useReadOnly();
+  const checklist = isAdmin && !firm.onboardingCompleted && !readOnly;
   const week = useQuery({
     queryKey: ['hearings', 'upcoming', 'days=7'],
     queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=7'),
@@ -162,7 +163,7 @@ export default function DashboardPage() {
             empty={{
               icon: CalendarCheck2,
               title: 'Nothing else this week',
-              hint: 'Add hearings from a case page.',
+              hint: readOnly ? '' : 'Add hearings from a case page.',
             }}
           />
 
@@ -171,7 +172,7 @@ export default function DashboardPage() {
 
         <div className="space-y-6">
           {/* The setup checklist covers the same actions while it shows. */}
-          {checklist ? null : (
+          {checklist || readOnly ? null : (
             <Card>
               <CardHeader title="Quick actions" />
               <ul className="divide-y divide-border">

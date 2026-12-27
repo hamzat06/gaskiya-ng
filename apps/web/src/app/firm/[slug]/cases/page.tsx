@@ -13,6 +13,7 @@ import { CaseRow } from '@/components/cases/case-row';
 import { CaseTable } from '@/components/cases/case-table';
 import { errorText, useCourts, useDirectory } from '@/components/cases/data';
 import { ClientPicker } from '@/components/clients/client-picker';
+import { useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import {
@@ -40,6 +41,7 @@ const FILTERS: Key[] = ['status', 'courtId', 'assigneeId', 'clientId'];
 /** Filters live in the address, so Back and shared links keep them. */
 export default function CasesPage() {
   const { get: read, set, clear } = useQueryState();
+  const readOnly = useReadOnly();
   const get = (k: Key) => read(k);
 
   const query = new URLSearchParams();
@@ -92,11 +94,13 @@ export default function CasesPage() {
         title="Cases"
         description="Soonest hearing first. Lawyers and Staff see the cases they're assigned to."
         actions={
-          <Button asChild>
-            <Link href="/cases/new">
-              <Plus aria-hidden /> Add case
-            </Link>
-          </Button>
+          readOnly ? null : (
+            <Button asChild>
+              <Link href="/cases/new">
+                <Plus aria-hidden /> Add case
+              </Link>
+            </Button>
+          )
         }
       />
 
@@ -176,11 +180,13 @@ export default function CasesPage() {
             title="No cases yet"
             hint="Add a case, or ask an Admin to assign you to one."
             action={
-              <Button asChild size="sm">
-                <Link href="/cases/new">
-                  <Plus aria-hidden /> Add case
-                </Link>
-              </Button>
+              readOnly ? null : (
+                <Button asChild size="sm">
+                  <Link href="/cases/new">
+                    <Plus aria-hidden /> Add case
+                  </Link>
+                </Button>
+              )
             }
           />
         )
