@@ -74,3 +74,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Search across words in scanned files waits for OCR (see 1 Jan). Search also can't find trashed items; Admins use Trash for those.
 - Conflict check: export or print the result as a record for the file ("checked on … by …, no matches"). Firms often keep this.
 - Conflict check thresholds (pg_trgm similarity 0.3, word similarity 0.6; "very close" from 0.6) are first guesses. Tune them with testers' real names.
+
+## Bulk trash (asked 27 Dec)
+
+- Admins select several cases (Cases table) or clients (Clients list) and move them to Trash at once; Trash gets bulk Restore. Confirm names the count and lists them; clients with live cases are skipped and named; the toast's Undo restores them all; at most 50 per action. Never bulk permanent delete: the 30-day purge stays the only way. Build with Phase 2 Excel import, where bulk mistakes (a duplicate import) happen.
