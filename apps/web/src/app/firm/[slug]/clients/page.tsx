@@ -59,7 +59,7 @@ export default function ClientsPage() {
           type="search"
           aria-label="Search by name or phone"
           placeholder="Search name or phone"
-          className="rounded-full pl-9"
+          className="pl-9"
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />

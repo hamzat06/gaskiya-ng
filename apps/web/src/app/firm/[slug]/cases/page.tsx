@@ -121,14 +121,14 @@ export default function CasesPage() {
             type="search"
             aria-label="Search by title or suit number"
             placeholder="Search title or suit number"
-            className="rounded-full pl-9"
+            className="pl-9"
             value={q}
             onChange={(e) => setQ(e.target.value)}
           />
         </div>
         <Select
           aria-label="Sort by"
-          className="w-auto rounded-full"
+          className="w-auto"
           value={get('sort') || 'next-hearing'}
           onChange={(e) => set({ sort: e.target.value })}
         >
@@ -137,7 +137,7 @@ export default function CasesPage() {
         </Select>
         <Button
           variant="outline"
-          className="rounded-full"
+
           onClick={() => setSheet(true)}
           aria-haspopup="dialog"
         >
