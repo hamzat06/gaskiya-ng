@@ -25,6 +25,8 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
   documents, search, billing) against the same parts, plus the sign-up and invite pages in detail.
 - Dark sidebar on phones: the drawer is a left sheet. If lawyers find it slow at court, try a bottom tab bar.
 - The Next.js dev indicator (bottom-right "N") overlaps bottom-right buttons in dev only; nothing to do for production.
+- Cases list on laptops: a table view (suit number, client, court, next hearing, assigned) for faster scanning; phones keep rows.
+- Patterns (decided 27 Dec): the brand lattice appears on the sign-in screens and faintly at the top of the sidebar only. Page backgrounds stay plain; no animated patterns in the app. Animated or bolder motion belongs on the landing page.
 
 ## From Day 3 (invites and members)
 
@@ -41,3 +43,11 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - The web app doesn't let a Lawyer take themselves off a case (the API allows it). Decide with testers whether that should be possible.
 - Editing a case replaces its party rows (new ids). Fine until something links to a party id.
 - Firm-added judges: an Admin page to tidy or merge them, if testers add many duplicates by spelling.
+
+## From 31 Dec (hearings, notes, reminders)
+
+- Deleting case notes: not in Phase 1 (decision 2, 27 Dec); authors edit for 24 hours instead. Revisit with testers.
+- Reminders go only by email. SMS and WhatsApp reminders reuse the same job and dedupe keys when Termii is switched on (Phase 2).
+- Per-person reminder timing (for example 48 hours ahead) belongs with notification settings (Phase 2); today it is 24 hours for everyone.
+- Cancelling a hearing that an adjournment created leaves the earlier outcome saying "Adjourned" with no linked next date. Fine for now; maybe offer to set a new date.
+- Recently updated cases on the dashboard: the 1 Jan row.

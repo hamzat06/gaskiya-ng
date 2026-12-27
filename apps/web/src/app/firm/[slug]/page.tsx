@@ -1,28 +1,39 @@
 'use client';
-import { type CasesResponse, PLAN_LABEL, type SubscriptionStatus } from '@gaskiya/shared';
-import { useQuery } from '@tanstack/react-query';
+import {
+  formatDateKey,
+  type HearingListItem,
+  type HearingsResponse,
+  lagosDateKey,
+  PLAN_LABEL,
+  relativeDay,
+  type SubscriptionStatus,
+} from '@gaskiya/shared';
+import { useQuery, type UseQueryResult } from '@tanstack/react-query';
 import {
   ArrowRight,
   Briefcase,
+  CalendarCheck2,
   CalendarClock,
+  FolderOpen,
   type LucideIcon,
+  Sun,
   UserPlus,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { CaseRow } from '@/components/cases/case-row';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
+import { HearingRow } from '@/components/hearings/hearing-row';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, Eyebrow } from '@/components/ui/card';
-import { EmptyState } from '@/components/ui/empty-state';
 import { ListCard } from '@/components/ui/list';
 import { PageHeader } from '@/components/ui/page-header';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
+import { cn } from '@/lib/utils';
 
 const STATUS: Record<SubscriptionStatus, { label: string; tone: BadgeTone }> = {
   TRIAL: { label: 'Free trial', tone: 'info' },
@@ -47,120 +58,274 @@ export default function DashboardPage() {
   const { firm, me } = useFirm();
   const first = me.user.fullName.split(' ')[0];
   const isAdmin = firm.membership.role === 'ADMIN';
-  const upcoming = useQuery({
-    queryKey: ['cases', 'list', 'sort=next-hearing'],
-    queryFn: () => api<CasesResponse>('/cases?sort=next-hearing'),
+  const week = useQuery({
+    queryKey: ['hearings', 'upcoming', 'days=7'],
+    queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=7'),
   });
+  const missing = useQuery({
+    queryKey: ['hearings', 'missing', 'dashboard'],
+    queryFn: () => api<HearingsResponse>('/hearings?view=missing'),
+  });
+  const today = lagosDateKey();
+  const todays = week.data?.hearings.filter((h) => h.date === today) ?? [];
+  const later = week.data?.hearings.filter((h) => h.date !== today) ?? [];
+  const missingCount = missing.data
+    ? `${missing.data.hearings.length}${missing.data.hasMore ? '+' : ''}`
+    : '–';
   const status = STATUS[firm.subscriptionStatus];
-  const cases = upcoming.data?.cases.slice(0, 5) ?? [];
+  const scope = isAdmin ? 'In the firm' : 'On your cases';
 
   return (
     <div className="mx-auto max-w-5xl">
-      <PageHeader title={`${greeting()}, ${first}`} description={firm.name} />
+      <PageHeader
+        title={`${greeting()}, ${first}`}
+        description={`${formatDateKey(today)} · ${firm.name}`}
+        actions={
+          <Button asChild variant="outline">
+            <Link href="/hearings">
+              <CalendarClock aria-hidden /> All hearings
+            </Link>
+          </Button>
+        }
+      />
 
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <QuickAction
-          href="/cases/new"
-          icon={Briefcase}
-          title="Add a case"
-          hint="Open a new matter"
+      <div className="mb-6 grid grid-cols-3 gap-3">
+        <Stat label="Today" value={week.data ? todays.length : '–'} hint={scope} href="/hearings" />
+        <Stat
+          label="Next 7 days"
+          value={week.data ? week.data.hearings.length : '–'}
+          hint={scope}
+          href="/hearings"
         />
-        <QuickAction
-          href="/clients/new"
-          icon={Users}
-          title="Add a client"
-          hint="A person or a company"
+        <Stat
+          label={
+            <>
+              <span className="sm:hidden">Missing</span>
+              <span className="hidden sm:inline">Outcome missing</span>
+            </>
+          }
+          value={missingCount}
+          hint="Past hearings"
+          href="/hearings?view=missing"
+          alert={!!missing.data?.hearings.length}
         />
-        {isAdmin ? (
-          <QuickAction
-            href="/settings/members"
-            icon={UserPlus}
-            title="Invite a colleague"
-            hint="Lawyers and staff"
-          />
-        ) : (
-          <QuickAction
-            href="/cases"
-            icon={CalendarClock}
-            title="Your cases"
-            hint="Soonest hearing first"
-          />
-        )}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <section aria-labelledby="upcoming-heading" className="lg:col-span-2">
-          <Card className="overflow-hidden">
-            <CardHeader
-              id="upcoming-heading"
-              title={isAdmin ? 'Cases by next hearing' : 'Your cases by next hearing'}
-              action={
-                <Button asChild variant="link" size="sm">
-                  <Link href="/cases">
-                    All cases <ArrowRight aria-hidden />
-                  </Link>
-                </Button>
-              }
-            />
-            {upcoming.error ? (
-              <CardContent>
-                <Alert>{errorText(upcoming.error, 'Could not load cases.')}</Alert>
-              </CardContent>
-            ) : null}
-            {upcoming.isLoading ? (
-              <CardContent>
-                <ListSkeleton rows={3} />
-              </CardContent>
-            ) : null}
-            {upcoming.data && cases.length === 0 ? (
-              <CardContent>
-                <EmptyState
-                  icon={Briefcase}
-                  className="border-0 bg-transparent py-8"
-                  title="No cases yet"
-                  hint={
-                    isAdmin
-                      ? 'Add your first case to see it here.'
-                      : 'Cases you are assigned to show up here.'
-                  }
-                />
-              </CardContent>
-            ) : null}
-            {cases.length ? (
-              <ListCard className="rounded-none border-0 shadow-none">
-                {cases.map((c) => (
-                  <CaseRow key={c.id} c={c} />
-                ))}
-              </ListCard>
-            ) : null}
-          </Card>
-        </section>
-
-        <Card className="self-start">
-          <CardHeader
-            title="Subscription"
-            action={<Badge tone={status.tone}>{status.label}</Badge>}
+        <div className="space-y-6 lg:col-span-2">
+          <HearingsCard
+            id="today-heading"
+            title="Today in court"
+            description={
+              todays.length ? 'Record each outcome when you’re back from court.' : undefined
+            }
+            query={week}
+            items={todays}
+            showDate={false}
+            empty={{
+              icon: Sun,
+              title: 'No hearings today',
+              hint: later.length
+                ? `Next: ${relativeDay(later[0]!.date)}.`
+                : 'Nothing in the next 7 days either.',
+            }}
           />
-          <CardContent className="space-y-3 text-sm">
-            <div>
-              <Eyebrow>Plan</Eyebrow>
-              <p className="mt-1 font-medium">
-                {firm.plan ? PLAN_LABEL[firm.plan] : 'Not chosen yet'}
-              </p>
-            </div>
-            {firm.subscriptionStatus === 'TRIAL' ? (
+
+          {missing.data?.hearings.length ? (
+            <HearingsCard
+              id="missing-heading"
+              title="Outcome missing"
+              description="These hearings have passed with nothing recorded."
+              query={missing}
+              items={missing.data.hearings.slice(0, 5)}
+              more={
+                missing.data.hearings.length > 5 || missing.data.hasMore
+                  ? '/hearings?view=missing'
+                  : undefined
+              }
+              tone="danger"
+            />
+          ) : null}
+
+          <HearingsCard
+            id="week-heading"
+            title="Later this week"
+            query={week}
+            items={later.slice(0, 8)}
+            more={later.length > 8 ? '/hearings' : undefined}
+            empty={{
+              icon: CalendarCheck2,
+              title: 'Nothing else this week',
+              hint: 'Add hearings from a case page.',
+            }}
+          />
+        </div>
+
+        <div className="space-y-6">
+          <Card>
+            <CardHeader title="Quick actions" />
+            <ul className="divide-y divide-border">
+              <QuickAction
+                href="/cases/new"
+                icon={Briefcase}
+                title="Add a case"
+                hint="Open a new matter"
+              />
+              <QuickAction
+                href="/clients/new"
+                icon={Users}
+                title="Add a client"
+                hint="A person or a company"
+              />
+              {isAdmin ? (
+                <QuickAction
+                  href="/settings/members"
+                  icon={UserPlus}
+                  title="Invite a colleague"
+                  hint="Lawyers and staff"
+                />
+              ) : (
+                <QuickAction
+                  href="/cases"
+                  icon={FolderOpen}
+                  title="Your cases"
+                  hint="Soonest hearing first"
+                />
+              )}
+            </ul>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Subscription"
+              action={<Badge tone={status.tone}>{status.label}</Badge>}
+            />
+            <CardContent className="space-y-3 text-sm">
               <div>
-                <Eyebrow>Trial ends</Eyebrow>
-                <p className="mt-1 font-medium">{formatDate(firm.trialEndsAt)}</p>
+                <Eyebrow>Plan</Eyebrow>
+                <p className="mt-1 font-medium">
+                  {firm.plan ? PLAN_LABEL[firm.plan] : 'Not chosen yet'}
+                </p>
               </div>
-            ) : null}
-            <p className="text-[0.8125rem] text-muted-foreground">
-              Hearings, reminders and documents arrive in the next steps of the build.
-            </p>
-          </CardContent>
-        </Card>
+              {firm.subscriptionStatus === 'TRIAL' ? (
+                <div>
+                  <Eyebrow>Trial ends</Eyebrow>
+                  <p className="mt-1 font-medium">{formatDate(firm.trialEndsAt)}</p>
+                </div>
+              ) : null}
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </div>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  hint,
+  href,
+  alert,
+}: {
+  label: React.ReactNode;
+  value: number | string;
+  hint: string;
+  href: string;
+  alert?: boolean;
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        'rounded-xl border bg-card p-3 shadow-card transition hover:border-border-strong hover:shadow-lift focus-visible:ring-2 focus-visible:ring-emerald-strong focus-visible:outline-none sm:p-4',
+        alert ? 'border-[#f1b8b2]' : 'border-border',
+      )}
+    >
+      <span className="block text-xs font-medium text-muted-foreground sm:text-[0.8125rem]">
+        {label}
+      </span>
+      <span
+        className={cn(
+          'mt-1 block font-display text-2xl font-semibold sm:text-3xl',
+          alert ? 'text-danger-fg' : 'text-evergreen',
+        )}
+      >
+        {value}
+      </span>
+      <span className="mt-0.5 hidden text-xs text-muted-foreground sm:block">{hint}</span>
+    </Link>
+  );
+}
+
+function HearingsCard({
+  id,
+  title,
+  description,
+  query,
+  items,
+  showDate = true,
+  more,
+  empty,
+  tone,
+}: {
+  id: string;
+  title: string;
+  description?: string;
+  query: UseQueryResult<HearingsResponse>;
+  items: HearingListItem[];
+  showDate?: boolean;
+  more?: string;
+  empty?: { icon: LucideIcon; title: string; hint: string };
+  tone?: 'danger';
+}) {
+  return (
+    <section aria-labelledby={id}>
+      <Card className={cn('overflow-hidden', tone === 'danger' && 'border-[#f1b8b2]')}>
+        <CardHeader
+          id={id}
+          title={title}
+          description={description}
+          action={
+            more ? (
+              <Button asChild variant="link" size="sm">
+                <Link href={more}>
+                  See all <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            ) : null
+          }
+        />
+        {query.error ? (
+          <CardContent>
+            <Alert>{errorText(query.error, 'Could not load hearings.')}</Alert>
+          </CardContent>
+        ) : null}
+        {query.isLoading ? (
+          <CardContent>
+            <ListSkeleton rows={2} />
+          </CardContent>
+        ) : null}
+        {query.data && !items.length && empty ? (
+          <div className="flex items-center gap-3 px-5 py-5 sm:px-6">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-emerald-strong">
+              <empty.icon className="size-4" aria-hidden />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">{empty.title}</p>
+              <p className="text-[0.8125rem] text-muted-foreground">{empty.hint}</p>
+            </div>
+          </div>
+        ) : null}
+        {items.length ? (
+          <ListCard className="rounded-none border-0 shadow-none">
+            {items.map((h) => (
+              <HearingRow key={h.id} h={h} showDate={showDate} />
+            ))}
+          </ListCard>
+        ) : null}
+      </Card>
+    </section>
   );
 }
 
@@ -176,21 +341,23 @@ function QuickAction({
   hint: string;
 }) {
   return (
-    <Link
-      href={href}
-      className="group flex items-center gap-3 rounded-xl border border-border bg-card p-4 shadow-card transition hover:-translate-y-px hover:border-border-strong hover:shadow-lift focus-visible:ring-2 focus-visible:ring-emerald-strong focus-visible:outline-none"
-    >
-      <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-lg bg-evergreen text-champagne">
-        <Icon className="size-5" aria-hidden />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-sm font-semibold">{title}</span>
-        <span className="block text-[0.8125rem] text-muted-foreground">{hint}</span>
-      </span>
-      <ArrowRight
-        className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-emerald-strong"
-        aria-hidden
-      />
-    </Link>
+    <li>
+      <Link
+        href={href}
+        className="group flex items-center gap-3 px-5 py-3.5 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none sm:px-6"
+      >
+        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-evergreen text-champagne">
+          <Icon className="size-4" aria-hidden />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-semibold">{title}</span>
+          <span className="block text-[0.8125rem] text-muted-foreground">{hint}</span>
+        </span>
+        <ArrowRight
+          className="size-4 text-muted-foreground transition group-hover:translate-x-0.5 group-hover:text-emerald-strong"
+          aria-hidden
+        />
+      </Link>
+    </li>
   );
 }

@@ -12,6 +12,8 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AssigneePicker } from '@/components/cases/case-form';
+import { CaseHearings } from '@/components/hearings/case-hearings';
+import { CaseNotes } from '@/components/notes/case-notes';
 import { errorText, isNotFound } from '@/components/cases/data';
 import { StatusBadge } from '@/components/cases/status-badge';
 import { useFirm } from '@/components/firm/firm-context';
@@ -110,10 +112,15 @@ export default function CasePage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          <CaseHearings caseId={c.id} />
+          <CaseNotes caseId={c.id} />
+        </div>
+
+        <div className="space-y-6">
           <Card>
             <CardHeader title="Details" />
             <CardContent>
-              <dl className="grid gap-x-6 gap-y-5 text-sm sm:grid-cols-2">
+              <dl className="grid gap-y-5 text-sm">
                 <Detail icon={User} label="Client">
                   <Link
                     href={`/clients/${c.client.id}`}
@@ -136,9 +143,6 @@ export default function CasePage() {
                 <Detail icon={Gavel} label="Judge">
                   {c.judge?.name ?? <Muted>Not chosen yet</Muted>}
                 </Detail>
-                <Detail icon={CalendarDays} label="Next hearing">
-                  {c.nextHearingAt ? formatDate(c.nextHearingAt) : <Muted>No hearing yet</Muted>}
-                </Detail>
                 <Detail icon={CalendarDays} label="Opened">
                   {formatDate(c.createdAt)}
                   {c.createdByName ? <Muted> by {c.createdByName}</Muted> : null}
@@ -147,8 +151,10 @@ export default function CasePage() {
             </CardContent>
           </Card>
 
+          <Assignees c={c} canEdit={role !== 'STAFF'} />
+
           <Card>
-            <CardHeader id="parties-heading" title="Parties" description="Who is on each side." />
+            <CardHeader id="parties-heading" title="Parties" />
             {c.parties.length ? (
               <ul aria-labelledby="parties-heading" className="divide-y divide-border">
                 {c.parties.map((p) => (
@@ -168,8 +174,6 @@ export default function CasePage() {
             )}
           </Card>
         </div>
-
-        <Assignees c={c} canEdit={role !== 'STAFF'} />
       </div>
     </div>
   );
@@ -191,7 +195,7 @@ function Assignees({ c, canEdit }: { c: CaseDetail; canEdit: boolean }) {
   });
 
   return (
-    <section aria-labelledby="assigned-heading" className="self-start">
+    <section aria-labelledby="assigned-heading">
       <Card>
         <CardHeader
           id="assigned-heading"

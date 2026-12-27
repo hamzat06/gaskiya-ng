@@ -33,7 +33,10 @@ export function AuthCard({
           <Logo surface="dark" size="md" />
         </Link>
         <div className="w-full max-w-md overflow-hidden rounded-2xl border border-border bg-card shadow-lift">
-          <div aria-hidden className="h-1 bg-linear-to-r from-champagne via-[#e2c48a] to-champagne" />
+          <div
+            aria-hidden
+            className="h-1 bg-linear-to-r from-champagne via-[#e2c48a] to-champagne"
+          />
           <div className="p-6 sm:p-8">
             <h1 className="font-display text-2xl font-semibold tracking-[-0.01em] text-evergreen">
               {title}
@@ -87,8 +90,7 @@ function BrandPanel() {
           in court.
         </p>
         <p className="mt-4 text-[0.9375rem] leading-relaxed text-ivory/75">
-          Clients, cases, hearings and notes in one place, shared with the people who work on
-          them.
+          Clients, cases, hearings and notes in one place, shared with the people who work on them.
         </p>
 
         <HearingPreview />
