@@ -6,7 +6,6 @@ import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
-import { Avatar } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -19,6 +18,7 @@ import {
   DialogHeader,
   DialogTrigger,
 } from '@/components/ui/dialog';
+import { PasswordCard, ProfileForm } from '@/components/settings/account-forms';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { goAfterAuth } from '@/lib/after-auth';
@@ -32,13 +32,12 @@ export default function AccountPage() {
   return (
     <div className="space-y-6">
       <Card>
-        <CardHeader title="Profile" />
-        <CardContent className="flex flex-wrap items-center gap-4">
-          <Avatar name={me.user.fullName} size="lg" />
-          <div className="min-w-0">
-            <p className="font-semibold">{me.user.fullName}</p>
-            <p className="text-sm text-muted-foreground">{me.user.email}</p>
-          </div>
+        <CardHeader
+          title="Profile"
+          description="Your name appears on notes, hearings and documents you add."
+        />
+        <CardContent>
+          <ProfileForm />
         </CardContent>
         <CardContent className="border-t border-border">
           <p className="mb-2 text-[0.8125rem] text-muted-foreground">Your firms</p>
@@ -53,6 +52,8 @@ export default function AccountPage() {
           </ul>
         </CardContent>
       </Card>
+
+      <PasswordCard />
 
       <Card>
         <CardHeader

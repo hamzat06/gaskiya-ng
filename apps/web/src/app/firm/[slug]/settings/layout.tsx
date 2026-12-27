@@ -5,15 +5,17 @@ import { useFirm } from '@/components/firm/firm-context';
 import { PageHeader } from '@/components/ui/page-header';
 import { RouteTabs } from '@/components/ui/route-tabs';
 
-/** One Settings area with a tab per page. Firm profile and Notifications join on 2 Jan. */
+/** One Settings area with a tab per page. Firm, Members and Storage are for Admins. */
 export default function SettingsLayout({ children }: { children: ReactNode }) {
   const { firm } = useFirm();
   const active = usePathname().split('/settings/')[1]?.split('/')[0] ?? 'account';
   const tabs = [
     { key: 'account', href: '/settings/account', label: 'Your account' },
     { key: 'sessions', href: '/settings/sessions', label: 'Sessions' },
+    { key: 'notifications', href: '/settings/notifications', label: 'Notifications' },
     ...(firm.membership.role === 'ADMIN'
       ? [
+          { key: 'firm', href: '/settings/firm', label: 'Firm' },
           { key: 'members', href: '/settings/members', label: 'Members' },
           { key: 'storage', href: '/settings/storage', label: 'Storage' },
         ]

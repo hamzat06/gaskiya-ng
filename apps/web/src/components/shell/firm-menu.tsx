@@ -9,6 +9,7 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FirmTile } from '@/components/firm/firm-tile';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
@@ -40,9 +41,7 @@ export function FirmMenu({
   };
 
   const tile = (
-    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-white/10 font-display text-sm font-semibold text-champagne">
-      {name.trim()[0]?.toUpperCase()}
-    </span>
+    <FirmTile name={name} logoUrl={current?.logoUrl} brandColour={current?.brandColour} />
   );
   const body = (
     <>
