@@ -67,3 +67,102 @@ export function formatTime(time: string): string {
   const hour = h % 12 === 0 ? 12 : h % 12;
   return `${hour}:${String(m).padStart(2, '0')} ${suffix}`;
 }
+
+// ───────────── Calendar ranges (hearings filters and month view) ─────────────
+
+/** 1 = Monday … 7 = Sunday, for a calendar date. */
+export function isoWeekday(dateKey: string): number {
+  const d = new Date(`${dateKey}T00:00:00Z`).getUTCDay();
+  return d === 0 ? 7 : d;
+}
+
+/** The Monday of the week holding `dateKey` (Nigerian calendars start the week on Monday). */
+export function startOfWeek(dateKey: string): string {
+  return addDays(dateKey, 1 - isoWeekday(dateKey));
+}
+
+/** "2027-01" for a calendar date. */
+export const monthOf = (dateKey: string) => dateKey.slice(0, 7);
+
+/** First and last calendar dates of a month, "2027-01" → ["2027-01-01", "2027-01-31"]. */
+export function monthRange(month: string): { from: string; to: string } {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const last = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  return { from: `${month}-01`, to: `${month}-${String(last).padStart(2, '0')}` };
+}
+
+/** `month` moved by `n` months, "2027-01" + 1 → "2027-02". */
+export function addMonths(month: string, n: number): string {
+  const [y, m] = month.split('-').map(Number) as [number, number];
+  const d = new Date(Date.UTC(y, m - 1 + n, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+/** "January 2027". */
+export function formatMonth(month: string): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${month}-01T12:00:00Z`));
+}
+
+/** Quick date ranges for the hearings list. */
+export const DATE_RANGES = [
+  'today',
+  'tomorrow',
+  'this-week',
+  'next-week',
+  'this-month',
+  'next-month',
+  'yesterday',
+  'last-week',
+  'last-month',
+] as const;
+export type DateRange = (typeof DATE_RANGES)[number];
+
+export const DATE_RANGE_LABEL: Record<DateRange, string> = {
+  today: 'Today',
+  tomorrow: 'Tomorrow',
+  'this-week': 'This week',
+  'next-week': 'Next week',
+  'this-month': 'This month',
+  'next-month': 'Next month',
+  yesterday: 'Yesterday',
+  'last-week': 'Last week',
+  'last-month': 'Last month',
+};
+
+/** The calendar dates a quick range covers, in Lagos, as of `today`. */
+export function resolveDateRange(range: DateRange, today = lagosDateKey()): { from: string; to: string } {
+  const week = startOfWeek(today);
+  const month = monthOf(today);
+  switch (range) {
+    case 'today':
+      return { from: today, to: today };
+    case 'tomorrow':
+      return { from: addDays(today, 1), to: addDays(today, 1) };
+    case 'yesterday':
+      return { from: addDays(today, -1), to: addDays(today, -1) };
+    case 'this-week':
+      return { from: week, to: addDays(week, 6) };
+    case 'next-week':
+      return { from: addDays(week, 7), to: addDays(week, 13) };
+    case 'last-week':
+      return { from: addDays(week, -7), to: addDays(week, -1) };
+    case 'this-month':
+      return monthRange(month);
+    case 'next-month':
+      return monthRange(addMonths(month, 1));
+    case 'last-month':
+      return monthRange(addMonths(month, -1));
+  }
+}
+
+/** The six Monday-to-Sunday weeks shown for a month (leading and trailing days included). */
+export function monthGrid(month: string): string[][] {
+  const start = startOfWeek(monthRange(month).from);
+  return Array.from({ length: 6 }, (_, w) =>
+    Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)),
+  );
+}

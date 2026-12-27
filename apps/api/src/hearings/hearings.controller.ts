@@ -14,6 +14,8 @@ import {
   type CaseHearingsResponse,
   type Hearing,
   HearingBody,
+  HearingsCalendarQuery,
+  type HearingsCalendarResponse,
   HearingsQuery,
   type HearingsResponse,
   OutcomeBody,
@@ -35,6 +37,13 @@ export class HearingsController {
     @Query(new ZodPipe(HearingsQuery)) query: z.output<typeof HearingsQuery>,
   ): Promise<HearingsResponse> {
     return this.hearings.list(query);
+  }
+
+  @Get('hearings/calendar')
+  calendar(
+    @Query(new ZodPipe(HearingsCalendarQuery)) query: z.output<typeof HearingsCalendarQuery>,
+  ): Promise<HearingsCalendarResponse> {
+    return this.hearings.calendar(query);
   }
 
   @Get('cases/:id/hearings')

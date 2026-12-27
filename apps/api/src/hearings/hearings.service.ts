@@ -8,8 +8,13 @@ import {
   type Hearing,
   HEARING_PURPOSE_LABEL,
   HearingBody,
+  CALENDAR_MAX_HEARINGS,
+  type HearingListItem,
+  HearingsCalendarQuery,
+  type HearingsCalendarResponse,
   HearingsQuery,
   type HearingsResponse,
+  monthRange,
   lagosDateKey,
   lagosInstant,
   OutcomeBody,
@@ -29,6 +34,42 @@ import { dateKey, dateValue, type HearingRow, hearingSelect, toHearing } from '.
 type HearingInput = z.output<typeof HearingBody>;
 type OutcomeInput = z.output<typeof OutcomeBody>;
 type ListQuery = z.output<typeof HearingsQuery>;
+type CalendarQuery = z.output<typeof HearingsCalendarQuery>;
+
+const listSelect = {
+  ...hearingSelect,
+  case: {
+    select: {
+      id: true,
+      title: true,
+      suitNumber: true,
+      status: true,
+      court: { select: { name: true } },
+      assignments: {
+        orderBy: { createdAt: 'asc' },
+        select: { membership: { select: personSelect } },
+      },
+    },
+  },
+} satisfies Prisma.HearingSelect;
+
+function toListItem(
+  h: Prisma.HearingGetPayload<{ select: typeof listSelect }>,
+  me: CurrentMember,
+  now: Date,
+): HearingListItem {
+  return {
+    ...toHearing(h, me, now),
+    case: {
+      id: h.case.id,
+      title: h.case.title,
+      suitNumber: h.case.suitNumber,
+      status: h.case.status,
+      court: h.case.court?.name ?? null,
+      assignees: h.case.assignments.map((a) => personRef(a.membership)),
+    },
+  };
+}
 
 const fieldError = (field: string, message: string) =>
   new AppError('VALIDATION', 400, 'Some fields need attention.', { [field]: [message] });
@@ -49,12 +90,6 @@ export class HearingsService {
     const me = currentMember();
     const now = new Date();
     const today = lagosDateKey(now);
-    const caseWhere: Prisma.CaseWhereInput = {
-      AND: [
-        visibleCases(me),
-        query.mine ? { assignments: { some: { membershipId: me.membershipId } } } : {},
-      ],
-    };
     const byView: Record<ListQuery['view'], Prisma.HearingWhereInput> = {
       upcoming: {
         date: {
@@ -65,45 +100,66 @@ export class HearingsService {
       past: { date: { lt: dateValue(today) } },
       missing: { date: { lt: dateValue(today) }, outcomeRecordedAt: null },
     };
+    // A date range narrows the view: both must hold.
+    const range: Prisma.HearingWhereInput = {
+      date: {
+        ...(query.from ? { gte: dateValue(query.from) } : {}),
+        ...(query.to ? { lte: dateValue(query.to) } : {}),
+      },
+    };
     const rows = await this.prisma.db.hearing.findMany({
-      where: { case: caseWhere, ...byView[query.view] },
+      where: { AND: [{ case: this.caseFilter(me, query) }, byView[query.view], range] },
       orderBy:
         query.view === 'upcoming'
           ? [{ startsAt: 'asc' }, { id: 'asc' }]
           : [{ startsAt: 'desc' }, { id: 'asc' }],
       skip: (query.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE + 1,
-      select: {
-        ...hearingSelect,
-        case: {
-          select: {
-            id: true,
-            title: true,
-            suitNumber: true,
-            status: true,
-            court: { select: { name: true } },
-            assignments: {
-              orderBy: { createdAt: 'asc' },
-              select: { membership: { select: personSelect } },
-            },
-          },
-        },
-      },
+      select: listSelect,
     });
     return {
-      hearings: rows.slice(0, PAGE_SIZE).map((h) => ({
-        ...toHearing(h, me, now),
-        case: {
-          id: h.case.id,
-          title: h.case.title,
-          suitNumber: h.case.suitNumber,
-          status: h.case.status,
-          court: h.case.court?.name ?? null,
-          assignees: h.case.assignments.map((a) => personRef(a.membership)),
-        },
-      })),
+      hearings: rows.slice(0, PAGE_SIZE).map((h) => toListItem(h, me, now)),
       page: query.page,
       hasMore: rows.length > PAGE_SIZE,
+    };
+  }
+
+  /** The month view: every hearing in the month on cases I can see, whatever its state. */
+  async calendar(query: CalendarQuery): Promise<HearingsCalendarResponse> {
+    const me = currentMember();
+    const now = new Date();
+    const { from, to } = monthRange(query.month);
+    const rows = await this.prisma.db.hearing.findMany({
+      where: {
+        case: this.caseFilter(me, query),
+        date: { gte: dateValue(from), lte: dateValue(to) },
+      },
+      orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
+      take: CALENDAR_MAX_HEARINGS + 1,
+      select: listSelect,
+    });
+    return {
+      month: query.month,
+      hearings: rows.slice(0, CALENDAR_MAX_HEARINGS).map((h) => toListItem(h, me, now)),
+      truncated: rows.length > CALENDAR_MAX_HEARINGS,
+    };
+  }
+
+  /**
+   * Which cases' hearings to show: always only cases I can see (`visibleCases`), then narrowed
+   * by "mine", a colleague and a court. Filters never widen what a Lawyer or Staff member sees.
+   */
+  private caseFilter(
+    me: CurrentMember,
+    f: { mine: boolean; assigneeId?: string; courtId?: string },
+  ): Prisma.CaseWhereInput {
+    return {
+      AND: [
+        visibleCases(me),
+        f.mine ? { assignments: { some: { membershipId: me.membershipId } } } : {},
+        f.assigneeId ? { assignments: { some: { membershipId: f.assigneeId } } } : {},
+        f.courtId ? { courtId: f.courtId } : {},
+      ],
     };
   }
 

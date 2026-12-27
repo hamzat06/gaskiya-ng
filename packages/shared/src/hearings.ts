@@ -92,14 +92,38 @@ const Flag = z
   .transform((v) => v === true || v === 'true' || v === '1')
   .default(false);
 
-export const HearingsQuery = z.object({
-  view: HearingView.default('upcoming'),
+const MAX_RANGE_DAYS = 366;
+const daysBetween = (a: string, b: string) =>
+  (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
+
+/** Filters shared by the list and the month view. */
+const hearingFilters = {
   /** Only hearings on cases I'm assigned to (meaningful for Admins). */
   mine: Flag,
-  /** Upcoming only: limit to the next N days, today included. */
-  days: z.coerce.number().int().min(1).max(366).optional(),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
-});
+  /** Only hearings on cases this membership is assigned to. Still within the cases I can see. */
+  assigneeId: z.uuid().optional(),
+  /** Only hearings on cases in this court. */
+  courtId: z.uuid().optional(),
+};
+
+export const HearingsQuery = z
+  .object({
+    view: HearingView.default('upcoming'),
+    ...hearingFilters,
+    /** Upcoming only: limit to the next N days, today included. */
+    days: z.coerce.number().int().min(1).max(366).optional(),
+    /** Calendar dates in Lagos, both included. Narrows the view; doesn't widen it. */
+    from: DateKey.optional(),
+    to: DateKey.optional(),
+    page: z.coerce.number().int().min(1).max(10_000).default(1),
+  })
+  .superRefine((v, ctx) => {
+    if (v.from && v.to && v.from > v.to) {
+      ctx.addIssue({ code: 'custom', path: ['to'], message: 'The end date is before the start date' });
+    } else if (v.from && v.to && daysBetween(v.from, v.to) > MAX_RANGE_DAYS) {
+      ctx.addIssue({ code: 'custom', path: ['to'], message: 'Pick a range of a year or less' });
+    }
+  });
 export type HearingsQuery = z.input<typeof HearingsQuery>;
 
 /**
@@ -165,6 +189,27 @@ export const HearingsResponse = z.object({
   hasMore: z.boolean(),
 });
 export type HearingsResponse = z.infer<typeof HearingsResponse>;
+
+/** The month view: every hearing in a month, whatever its state. */
+export const HearingsCalendarQuery = z.object({
+  /** "2027-01". */
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, 'Pick a month')
+    .refine((v) => v >= '2000-01' && v <= '2100-12', 'Pick a month between 2000 and 2100'),
+  ...hearingFilters,
+});
+export type HearingsCalendarQuery = z.input<typeof HearingsCalendarQuery>;
+
+/** At most this many hearings come back for one month; `truncated` says when there were more. */
+export const CALENDAR_MAX_HEARINGS = 500;
+
+export const HearingsCalendarResponse = z.object({
+  month: z.string(),
+  hearings: z.array(HearingListItem),
+  truncated: z.boolean(),
+});
+export type HearingsCalendarResponse = z.infer<typeof HearingsCalendarResponse>;
 
 export const CaseHearingsResponse = z.object({ hearings: z.array(Hearing) });
 export type CaseHearingsResponse = z.infer<typeof CaseHearingsResponse>;

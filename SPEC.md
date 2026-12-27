@@ -180,6 +180,7 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 - [ ] Record the outcome with an adjournment reason and next date; the next hearing is created automatically.
 - [ ] A past hearing with no outcome is flagged “outcome missing” on the dashboard.
 - [ ] Upcoming-hearings view for the firm, with a “My hearings” filter.
+- [ ] Added 28 Dec 2026: filter hearings by dates (quick ranges or chosen dates), court and, for Admins, any colleague; and a month calendar view with the same filters. Filters never widen what a Lawyer or Staff member can see.
 - [ ] **Email reminders** to assigned lawyers 24 hours before each hearing, plus a 7:00 am Lagos-time digest of the day’s hearings. Sent through the job queue.
 
 ### Case notes

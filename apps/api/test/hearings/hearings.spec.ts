@@ -367,3 +367,97 @@ describe('Email reminders', () => {
     expect(sentTo(adminEmail, 'hearings.daily-digest')).toHaveLength(1);
   });
 });
+
+// ───────────────────────────── Filters and the month view ─────────────────────────────
+
+describe('Hearing filters and the month view', () => {
+  const ids = (r: { body: { hearings: { id: string }[] } }) => r.body.hearings.map((x) => x.id).sort();
+  const newCourt = (name: string) =>
+    unscoped.court.create({
+      data: { state: 'Lagos', courtType: 'HIGH_COURT', division: uniq(name), name: `${name} ${uniq('c')}` },
+    });
+
+  it('dates narrow each view; an impossible or over-long range is refused', async () => {
+    const { admin, kase } = await team();
+    const t = today();
+    const near = await addHearing(admin, kase.id, { date: addDays(t, 2) });
+    const far = await addHearing(admin, kase.id, { date: addDays(t, 20) });
+    const past = await addHearing(admin, kase.id, { date: addDays(t, -5) });
+
+    const r = await admin.get(`/hearings?view=upcoming&from=${t}&to=${addDays(t, 7)}`);
+    expect(ids(r)).toEqual([near.id]);
+    expect(ids(await admin.get(`/hearings?view=upcoming&from=${addDays(t, 10)}`))).toEqual([far.id]);
+    // The range never widens a view: past dates on Upcoming find nothing.
+    expect(ids(await admin.get(`/hearings?view=upcoming&from=${addDays(t, -9)}&to=${addDays(t, -1)}`))).toEqual([]);
+    expect(ids(await admin.get(`/hearings?view=past&from=${addDays(t, -9)}&to=${addDays(t, -1)}`))).toEqual([past.id]);
+
+    expect((await admin.get(`/hearings?from=${addDays(t, 3)}&to=${t}`)).status).toBe(400);
+    expect((await admin.get(`/hearings?from=${t}&to=${addDays(t, 400)}`)).status).toBe(400);
+    expect((await admin.get('/hearings?from=2027-02-30')).status).toBe(400);
+  });
+
+  it('court and colleague filters; "My hearings" still works', async () => {
+    const { admin, lawyer, staff, kase } = await team();
+    const courtA = await newCourt('Ikeja');
+    const courtB = await newCourt('Lafiaji');
+    const inA = await addCase(admin, { courtId: courtA.id, assigneeIds: [lawyer.membershipId] });
+    const inB = await addCase(admin, { courtId: courtB.id, assigneeIds: [staff.membershipId] });
+    const d = addDays(today(), 3);
+    const a = await addHearing(admin, inA.id, { date: d });
+    const b = await addHearing(admin, inB.id, { date: d });
+    const k = await addHearing(admin, kase.id, { date: d }); // lawyer and staff, no court
+
+    const on = `&from=${d}&to=${d}`;
+    expect(ids(await admin.get(`/hearings?courtId=${courtA.id}${on}`))).toEqual([a.id]);
+    expect(ids(await admin.get(`/hearings?assigneeId=${lawyer.membershipId}${on}`))).toEqual([a.id, k.id].sort());
+    expect(ids(await admin.get(`/hearings?assigneeId=${staff.membershipId}&courtId=${courtB.id}${on}`))).toEqual([b.id]);
+    expect(ids(await admin.get(`/hearings?mine=1${on}`))).toEqual([]); // the Admin isn't assigned
+  });
+
+  it("filters never show a Lawyer or Staff member a case they aren't assigned to", async () => {
+    const { admin, lawyer, outsider, outsiderStaff, kase } = await team();
+    const d = addDays(today(), 4);
+    await addHearing(admin, kase.id, { date: d });
+    for (const who of [outsider, outsiderStaff]) {
+      expect(ids(await who.person.get(`/hearings?assigneeId=${lawyer.membershipId}&from=${d}&to=${d}`))).toEqual([]);
+      const cal = await who.person.get(`/hearings/calendar?month=${d.slice(0, 7)}&assigneeId=${lawyer.membershipId}`);
+      expect(cal.status).toBe(200);
+      expect(cal.body.hearings).toEqual([]);
+    }
+  });
+
+  it('the month view lists every hearing in the month, any state, with case details', async () => {
+    const { admin, lawyer, outsider, kase } = await team();
+    const month = today().slice(0, 7);
+    const first = `${month}-01`;
+    const t = today();
+    // A missing outcome earlier this month (or today), one upcoming this month, one next month.
+    const early = await addHearing(admin, kase.id, { date: first });
+    const nextMonthDay = addDays(`${month}-28`, 7);
+    const later = await addHearing(admin, kase.id, { date: nextMonthDay });
+    const upcoming = t < `${month}-28` ? await addHearing(admin, kase.id, { date: `${month}-28` }) : null;
+
+    const res = await lawyer.person.get(`/hearings/calendar?month=${month}`);
+    expect(res.status).toBe(200);
+    expect(res.body.truncated).toBe(false);
+    const got = ids(res);
+    expect(got).toContain(early.id);
+    if (upcoming) expect(got).toContain(upcoming.id);
+    expect(got).not.toContain(later.id);
+    const item = res.body.hearings.find((x: { id: string }) => x.id === early.id);
+    expect(item.case).toMatchObject({ id: kase.id, title: kase.title });
+
+    expect((await outsider.person.get(`/hearings/calendar?month=${month}`)).body.hearings).toEqual([]);
+    expect((await admin.get('/hearings/calendar?month=2027-13')).status).toBe(400);
+    expect((await admin.get('/hearings/calendar')).status).toBe(400);
+  });
+
+  it("another firm sees none of it, even with this firm's ids", async () => {
+    const A = await team();
+    const B = await h.newFirm();
+    const d = addDays(today(), 5);
+    await addHearing(A.admin, A.kase.id, { date: d });
+    expect(ids(await B.admin.get(`/hearings?assigneeId=${A.lawyer.membershipId}&from=${d}&to=${d}`))).toEqual([]);
+    expect((await B.admin.get(`/hearings/calendar?month=${d.slice(0, 7)}`)).body.hearings).toEqual([]);
+  });
+});
