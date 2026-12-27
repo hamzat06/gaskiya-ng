@@ -61,3 +61,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Virus scanning of uploads (for example ClamAV in a job) before a file can be opened.
 - Storage use near the limit: warn Admins by email at 80% and 95%. Today they see it only in Settings → Storage and as an error at the limit.
 - Uploading many files at once runs them one after another. Fine for a handful; consider 2–3 at a time if people upload whole bundles.
+
+## Design notes (27 Dec)
+
+- Stat boxes live on the dashboard only (each answers "what needs me today?" and links to its list). List pages (Cases, Clients, Hearings, Trash, Settings) don't get them. If counts are wanted on Cases, put them in the status filter ("Active 12 · Closed 3") so the number is also the way in. Firm-wide figures belong to Phase 2 analytics.
