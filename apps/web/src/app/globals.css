@@ -1,9 +1,14 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
-/* Gaskiya brand tokens (light theme only for now). */
+/*
+ * Gaskiya brand tokens (light theme only for now).
+ * Neutrals are tinted toward evergreen so white cards sit softly on the ivory page; borders are
+ * evergreen at low strength rather than flat grey. Gold is decoration on evergreen only.
+ */
 @theme inline {
-  --color-evergreen: #0b2f29;
+  --color-evergreen: #012821;
+  --color-evergreen-2: #0a3a31; /* hover / raised surfaces on the sidebar */
   --color-emerald: #0e9f6e;
   --color-emerald-strong: #047857;
   --color-champagne: #c8a05a;
@@ -18,9 +23,18 @@
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
+  --color-success-bg: #e6f4ed;
+  --color-success-fg: #035c42;
+  --color-warning-bg: #fbf1dc;
+  --color-warning-fg: #6b4a07;
+  --color-danger-bg: #fdecea;
+  --color-danger-fg: #a1211a;
+  --color-info-bg: #e7f0f6;
+  --color-info-fg: #154466;
 
   --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-outfit), var(--font-inter), ui-sans-serif, sans-serif;
@@ -28,20 +42,26 @@
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  --shadow-card: 0 1px 2px rgb(1 40 33 / 0.05);
+  --shadow-lift: 0 14px 28px -18px rgb(1 40 33 / 0.45);
+  --shadow-pop: 0 40px 80px -32px rgb(0 0 0 / 0.45), 0 12px 24px -16px rgb(0 0 0 / 0.3);
 }
 
 :root {
-  --radius: 0.5rem;
+  --radius: 0.625rem;
   --background: #f7f5ee;
-  --foreground: #1a1f1d;
+  --foreground: #17201d;
   --card: #ffffff;
-  --card-foreground: #1a1f1d;
+  --card-foreground: #17201d;
   --primary: #047857;
   --primary-foreground: #ffffff;
-  --muted: #eceae1;
+  --muted: #efeee6;
   --muted-foreground: #4b5550;
-  --border: #dedad0;
-  --input: #dedad0;
+  --border: rgb(1 40 33 / 0.11);
+  --border-strong: rgb(1 40 33 / 0.22);
+  --input: rgb(1 40 33 / 0.3);
   --ring: #047857;
   --destructive: #b42318;
 }

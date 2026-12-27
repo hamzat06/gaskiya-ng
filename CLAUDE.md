@@ -100,7 +100,7 @@ gaskiya-ng/
 - No Next.js API routes and no database access. All data comes from the API via TanStack Query.
 - Tailwind CSS v4 + shadcn/ui (Radix). Light theme only for now.
 - Brand tokens:
-  - Deep Evergreen `#0B2F29`: sidebar, headers, dark surfaces
+  - Deep Evergreen `#012821`: sidebar, headers, dark surfaces (matches the logo files; changed from `#0B2F29` on 27 Dec 2026)
   - Emerald `#0E9F6E`: icons, badges, large accents only
   - Emerald Strong `#047857`: buttons, links, any text on light backgrounds
   - Champagne Gold `#C8A05A`: only on evergreen or as decoration, never text on light backgrounds
