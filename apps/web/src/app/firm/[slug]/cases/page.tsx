@@ -11,6 +11,7 @@ import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { CaseRow } from '@/components/cases/case-row';
+import { CaseTable } from '@/components/cases/case-table';
 import { errorText, useCourts, useDirectory } from '@/components/cases/data';
 import { ClientPicker } from '@/components/clients/client-picker';
 import { Alert } from '@/components/ui/alert';
@@ -201,11 +202,18 @@ export default function CasesPage() {
         )
       ) : null}
       {cases.data?.cases.length ? (
-        <ListCard aria-busy={cases.isFetching} aria-label="Cases">
-          {cases.data.cases.map((c) => (
-            <CaseRow key={c.id} c={c} />
-          ))}
-        </ListCard>
+        <>
+          <div className="hidden lg:block">
+            <CaseTable cases={cases.data.cases} label="Cases" busy={cases.isFetching} />
+          </div>
+          <div className="lg:hidden">
+            <ListCard aria-busy={cases.isFetching} aria-label="Cases">
+              {cases.data.cases.map((c) => (
+                <CaseRow key={c.id} c={c} />
+              ))}
+            </ListCard>
+          </div>
+        </>
       ) : null}
       <div className="mt-4">
         <Pager

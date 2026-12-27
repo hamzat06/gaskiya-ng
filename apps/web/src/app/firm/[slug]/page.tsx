@@ -1,5 +1,6 @@
 'use client';
 import {
+  type CasesResponse,
   formatDateKey,
   type HearingListItem,
   type HearingsResponse,
@@ -21,6 +22,7 @@ import {
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
+import { CaseRow } from '@/components/cases/case-row';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
 import { HearingRow } from '@/components/hearings/hearing-row';
@@ -159,6 +161,8 @@ export default function DashboardPage() {
               hint: 'Add hearings from a case page.',
             }}
           />
+
+          <RecentCases />
         </div>
 
         <div className="space-y-6">
@@ -359,5 +363,66 @@ function QuickAction({
         />
       </Link>
     </li>
+  );
+}
+
+/** The five cases touched most recently: a new note, hearing, outcome or document bumps a case. */
+function RecentCases() {
+  const q = useQuery({
+    queryKey: ['cases', 'list', 'sort=recent'],
+    queryFn: () => api<CasesResponse>('/cases?sort=recent'),
+  });
+  const cases = q.data?.cases.slice(0, 5) ?? [];
+  return (
+    <section aria-labelledby="recent-heading">
+      <Card className="overflow-hidden">
+        <CardHeader
+          id="recent-heading"
+          title="Recently updated cases"
+          action={
+            cases.length ? (
+              <Button asChild variant="link" size="sm">
+                <Link href="/cases?sort=recent">
+                  See all <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            ) : null
+          }
+        />
+        {q.error ? (
+          <CardContent>
+            <Alert>{errorText(q.error, 'Could not load cases.')}</Alert>
+          </CardContent>
+        ) : null}
+        {q.isLoading ? (
+          <CardContent>
+            <ListSkeleton rows={2} />
+          </CardContent>
+        ) : null}
+        {q.data && !cases.length ? (
+          <div className="flex items-center gap-3 px-5 py-5 sm:px-6">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-emerald-strong">
+              <Briefcase className="size-4" aria-hidden />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">No cases yet</p>
+              <p className="text-[0.8125rem] text-muted-foreground">
+                Cases you can see show up here.
+              </p>
+            </div>
+          </div>
+        ) : null}
+        {cases.length ? (
+          <ListCard
+            aria-label="Recently updated cases"
+            className="rounded-none border-0 shadow-none"
+          >
+            {cases.map((c) => (
+              <CaseRow key={c.id} c={c} />
+            ))}
+          </ListCard>
+        ) : null}
+      </Card>
+    </section>
   );
 }
