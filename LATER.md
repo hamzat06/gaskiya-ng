@@ -84,3 +84,16 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - No product tour in Phase 1: the onboarding checklist teaches by doing, and empty states say what goes there and offer the button. Explainer cards only where a rule isn't visible on screen (conflict check: trash included, what each match label means).
 - After testers start (5 Jan), note where they get stuck. If a pattern shows, add a small "What's this?" hint on that screen, or a short first-visit tip that can be dismissed for good. Not a step-by-step tour.
 - Before public launch (agreed 27 Dec), in this order: "Show me how" link on each onboarding step (60-second video or short guide); a Help menu in the top bar (guides, contact support, shortcuts); trial welcome emails on day 1, 3 and 7 with one tip each. An optional 5-step tour only if those aren't enough.
+
+## From 3 Jan (subscriptions)
+
+- Real Paystack webhooks need a public address (deploy, or a tunnel while local). Until then the browser's return confirms new payments, and the daily job asks Paystack about renewals it hasn't heard of. Register `https://api.gaskiya.ng/billing/webhook` in the Paystack dashboard at deploy.
+- Paystack's checkout sits behind a Cloudflare bot check, so browser tests use the fake driver. Pay once by hand with Paystack's test card before going live.
+- Enterprise "contact us" has no address yet. Add a sales email or form link to the Billing page.
+- No credit for downgrades or a mid-period interval change: both start at the next billing date, so nothing is refunded. Upgrades charge the difference for the rest of the period.
+- Receipts: Paystack emails them. A list of past payments in Settings → Billing could come later.
+- While read-only, Add/Edit buttons still show; the API refuses with a clear message and the banner explains. Hide or disable them when expired.
+- Seats picked for a scheduled downgrade are deactivated by the system at the renewal; the membership records the person themselves as "deactivated by". Store who scheduled it.
+- If someone joins between choosing a smaller plan and paying, the firm can end up over its seats: adding more is blocked until someone is removed. Consider re-checking at payment.
+- CLAUDE.md lists PAYSTACK_WEBHOOK_SECRET, but Paystack signs webhooks with the secret key itself; that variable isn't used.
+- Plan-only features today: team invites and assigning colleagues (Firm and up). The Pro analytics dashboard isn't built (Phase 2).
