@@ -198,6 +198,10 @@ export const CurrentFirmResponse = z.object({
   plan: Plan.nullable(),
   subscriptionStatus: SubscriptionStatus,
   trialEndsAt: z.iso.datetime(),
+  /** End of the paid period (ACTIVE, CANCELLED, GRACE); null on trial. */
+  currentPeriodEnd: z.iso.datetime().nullable(),
+  /** Last day of grace after a failed renewal (GRACE only). */
+  graceUntil: z.iso.datetime().nullable(),
   onboardingCompleted: z.boolean(),
   membership: z.object({ id: z.string(), role: Role }),
 });
@@ -244,6 +248,10 @@ export const ErrorCode = z.enum([
   'ACCOUNT_EXISTS',
   'REASSIGN_REQUIRED',
   'CONFLICT',
+  'SUBSCRIPTION_EXPIRED',
+  'PLAN_REQUIRED',
+  'SEATS_TO_FREE',
+  'PAYMENT_FAILED',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

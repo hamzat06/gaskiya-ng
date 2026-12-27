@@ -121,7 +121,7 @@ export class InspectorService implements OnModuleInit, OnModuleDestroy {
       }),
       this.prisma.unscoped.inspectorEntry.groupBy({ by: ['type'], _count: { _all: true } }),
     ]);
-    const counts = { REQUEST: 0, QUERY: 0, JOB: 0, NOTIFICATION: 0, EXCEPTION: 0 };
+    const counts = { REQUEST: 0, QUERY: 0, JOB: 0, NOTIFICATION: 0, PAYMENT: 0, EXCEPTION: 0 };
     for (const g of grouped) counts[g.type] = g._count._all;
     return { entries: rows.map(toDto), counts };
   }

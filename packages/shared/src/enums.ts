@@ -22,6 +22,10 @@ export const PLAN_LABEL: Record<Plan, string> = {
 };
 
 export const SubscriptionStatus = z.enum(['TRIAL', 'ACTIVE', 'GRACE', 'EXPIRED', 'CANCELLED']);
+
+export const BillingInterval = z.enum(['MONTHLY', 'ANNUAL']);
+export type BillingInterval = z.infer<typeof BillingInterval>;
+export const INTERVAL_LABEL: Record<BillingInterval, string> = { MONTHLY: 'Monthly', ANNUAL: 'Annual' };
 export type SubscriptionStatus = z.infer<typeof SubscriptionStatus>;
 
 export const ClientType = z.enum(['INDIVIDUAL', 'CORPORATE']);

@@ -38,6 +38,7 @@ export const FIRM_OWNED_MODELS = new Set<string>([
   'InvoiceItem',
   'Payment',
   'Subscription',
+  'BillingCheckout',
   'NotificationPreference',
   'NotificationLog',
   'AuditLog',
@@ -52,7 +53,7 @@ export const SHARED_MODELS = new Set<string>([
 ]);
 
 /** Operational tables the app's firm code must never touch. Only the unscoped client may. */
-export const SYSTEM_MODELS = new Set<string>(['InspectorEntry']);
+export const SYSTEM_MODELS = new Set<string>(['InspectorEntry', 'BillingEvent']);
 
 const INSERT_ONLY_MODELS = new Set<string>(['AuditLog']);
 

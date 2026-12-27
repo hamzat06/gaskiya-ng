@@ -237,6 +237,7 @@ model Firm {
   invoiceItems      InvoiceItem[]
   payments          Payment[]
   subscription      Subscription?
+  billingCheckouts  BillingCheckout[]
   notificationPrefs NotificationPreference[]
   notificationLogs  NotificationLog[]
   auditLogs         AuditLog[]
@@ -586,13 +587,70 @@ model Subscription {
   currentPeriodEnd         DateTime?          @map("current_period_end") @db.Timestamptz(3)
   graceUntil               DateTime?          @map("grace_until") @db.Timestamptz(3)
   pendingPlan              Plan?              @map("pending_plan") // downgrade at next billing date
+  pendingInterval          BillingInterval?   @map("pending_interval")
+  /// Members to deactivate and invites to cancel when the pending plan starts (fewer seats).
+  pendingDeactivateIds     String[]           @default([]) @map("pending_deactivate_ids") @db.Uuid
+  pendingCancelInviteIds   String[]           @default([]) @map("pending_cancel_invite_ids") @db.Uuid
   cancelAtPeriodEnd        Boolean            @default(false) @map("cancel_at_period_end")
+  /// The Paystack customer's email: charges on the saved card must use it.
+  billingEmail             String?            @map("billing_email")
+  /// Paystack's reusable card authorization. Useless without our secret key.
+  authorizationCode        String?            @map("authorization_code")
+  cardBrand                String?            @map("card_brand")
+  cardLast4                String?            @map("card_last4")
+  cardExpires              String?            @map("card_expires") // "12/30"
   createdAt                DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt                DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
 
   @@map("subscriptions")
+}
+
+enum CheckoutStatus {
+  PENDING
+  PAID
+  FAILED
+}
+
+/// One Paystack checkout for a plan: the first payment, or paying again after expiry or grace.
+/// Completed once, by whichever arrives first: the browser's return or the charge.success webhook.
+model BillingCheckout {
+  id                String          @id @default(uuid(7)) @db.Uuid
+  firmId            String          @map("firm_id") @db.Uuid
+  reference         String          @unique
+  plan              Plan
+  interval          BillingInterval
+  amountKobo        Int             @map("amount_kobo")
+  email             String
+  /// Members to deactivate and invites to cancel once paid (the Admin picked them, fewer seats).
+  deactivateIds     String[]        @default([]) @map("deactivate_ids") @db.Uuid
+  cancelInviteIds   String[]        @default([]) @map("cancel_invite_ids") @db.Uuid
+  status            CheckoutStatus  @default(PENDING)
+  createdById       String          @map("created_by_id") @db.Uuid
+  createdByName     String          @map("created_by_name")
+  paidAt            DateTime?       @map("paid_at") @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@index([firmId, createdAt])
+  @@map("billing_checkouts")
+}
+
+/// Every Paystack webhook we accepted, so a repeated delivery is processed once. System table:
+/// written by the unscoped client only (the firm isn't known until the event is read).
+model BillingEvent {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  /// SHA-256 of the raw body: Paystack resends the same bytes.
+  key         String    @unique
+  event       String
+  firmId      String?   @map("firm_id") @db.Uuid
+  receivedAt  DateTime  @default(now()) @map("received_at") @db.Timestamptz(3)
+  processedAt DateTime? @map("processed_at") @db.Timestamptz(3)
+
+  @@index([receivedAt])
+  @@map("billing_events")
 }
 
 /// Phase 2 stub: invoices to the firm's own clients.
@@ -738,6 +796,7 @@ enum InspectorEntryType {
   QUERY
   JOB
   NOTIFICATION
+  PAYMENT
   EXCEPTION
 }
 

@@ -11,3 +11,4 @@ export * from './cases.js';
 export * from './hearings.js';
 export * from './documents.js';
 export * from './search.js';
+export * from './billing.js';

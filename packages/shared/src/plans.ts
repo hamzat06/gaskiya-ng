@@ -34,3 +34,11 @@ export function storageLimit(plan: Plan | null, subscriptionStatus: string): num
   if (subscriptionStatus === 'TRIAL' || !plan) return TRIAL_STORAGE_BYTES;
   return PLAN_STORAGE_BYTES[plan];
 }
+
+/**
+ * SPEC "Plans": inviting a team and assigning colleagues to cases come with Firm and above. The
+ * trial (no plan yet) has everything.
+ */
+export function planHasTeam(plan: Plan | null): boolean {
+  return plan !== 'SOLO';
+}

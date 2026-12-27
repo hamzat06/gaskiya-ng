@@ -69,7 +69,7 @@ export const INSPECTOR_HTML = `<!doctype html>
 
 export const INSPECTOR_JS = `(() => {
   'use strict';
-  const TYPES = [['REQUEST','Requests'],['QUERY','Queries'],['JOB','Jobs'],['NOTIFICATION','Notifications'],['EXCEPTION','Exceptions']];
+  const TYPES = [['REQUEST','Requests'],['QUERY','Queries'],['JOB','Jobs'],['NOTIFICATION','Notifications'],['PAYMENT','Payments'],['EXCEPTION','Exceptions']];
   const state = { type: 'REQUEST', entries: [], selected: null, counts: {}, mail: { enabled: false, messages: [] } };
   const $ = (id) => document.getElementById(id);
   const NOTE = $('note').textContent;
