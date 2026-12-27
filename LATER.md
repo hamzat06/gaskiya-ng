@@ -126,4 +126,3 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Phase 2 notification settings: let people pick SMS/WhatsApp (refused by the API while a channel isn't available), and ask for a phone number when they do. Until then nobody receives SMS or WhatsApp even with Termii on.
 - Delivery reports: Termii can POST delivery status to a webhook signed with `X-Termii-Signature` (HMAC SHA-512). Needs a public address; then move rows from SENT to DELIVERED/FAILED. SPEC asks for "each send logged with delivery status".
 - Termii has no idempotency key. A send that times out is logged "Unknown outcome" and never retried, so a reminder can be lost but never doubled.
-- CLAUDE.md's environment list doesn't yet name TOTP_ENCRYPTION_KEY(_PREVIOUS), TERMII_WHATSAPP_DEVICE_ID or TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER (`.env.example` does).
