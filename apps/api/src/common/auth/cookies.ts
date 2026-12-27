@@ -5,6 +5,10 @@ import { ACCESS_TTL_SECONDS, REFRESH_TTL_SECONDS } from './access-token.js';
 export const ACCESS_COOKIE = 'gsk_access';
 export const REFRESH_COOKIE = 'gsk_refresh';
 export const VERIFY_COOKIE = 'gsk_verify';
+/** The code screen after a right password (two-step login), 5 minutes. */
+export const TWO_STEP_COOKIE = 'gsk_2fa';
+/** "Don't ask again on this device" for 30 days. Survives logout on purpose. */
+export const TRUST_COOKIE = 'gsk_trust';
 
 /** httpOnly, Secure, SameSite=Lax, on the parent domain (CLAUDE.md "Security rules"). */
 function base(): CookieOptions {
@@ -32,7 +36,21 @@ export function setVerifyCookie(res: Response, ticket: string, maxAgeSeconds: nu
 }
 
 export function clearSessionCookies(res: Response) {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, VERIFY_COOKIE]) res.clearCookie(name, base());
+  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, VERIFY_COOKIE, TWO_STEP_COOKIE]) {
+    res.clearCookie(name, base());
+  }
+}
+
+export function setTwoStepCookie(res: Response, ticket: string, maxAgeSeconds: number) {
+  res.cookie(TWO_STEP_COOKIE, ticket, { ...base(), maxAge: maxAgeSeconds * 1000 });
+}
+
+export function clearTwoStepCookie(res: Response) {
+  res.clearCookie(TWO_STEP_COOKIE, base());
+}
+
+export function setTrustCookie(res: Response, token: string, maxAgeSeconds: number) {
+  res.cookie(TRUST_COOKIE, token, { ...base(), maxAge: maxAgeSeconds * 1000 });
 }
 
 export function clearVerifyCookie(res: Response) {

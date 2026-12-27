@@ -48,7 +48,7 @@ export class MembersService {
         status: true,
         createdAt: true,
         deactivatedAt: true,
-        user: { select: { fullName: true, email: true, status: true } },
+        user: { select: { fullName: true, email: true, status: true, totpEnabledAt: true } },
         deactivatedBy: { select: { fullName: true } },
       },
     });
@@ -69,6 +69,7 @@ export class MembersService {
         joinedAt: m.createdAt.toISOString(),
         deactivatedAt: m.deactivatedAt?.toISOString() ?? null,
         deactivatedByName: m.deactivatedBy?.fullName ?? null,
+        twoStepEnabled: !!m.user.totpEnabledAt,
       };
     });
     return { members, seats: await this.seats.seats() };

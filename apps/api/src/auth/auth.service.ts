@@ -29,6 +29,7 @@ import {
   SessionsService,
 } from './sessions.service.js';
 import { TICKET_TTL_SECONDS, TicketsService } from './tickets.service.js';
+import { type LoginProof, TwoStepService } from './two-step.service.js';
 
 const TRIAL_DAYS = 14;
 
@@ -42,6 +43,11 @@ export interface AuthOutcome {
   access?: string;
   ticket?: string;
   clearTicket?: boolean;
+  /** Password was right; the code screen comes next (gsk_2fa cookie). */
+  twoStepTicket?: string;
+  clearTwoStep?: boolean;
+  /** "Don't ask again on this device": set gsk_trust. */
+  trustToken?: string;
 }
 
 const invalidCredentials = () => new AppError('INVALID_CREDENTIALS', 401, LOGIN_ERROR_MESSAGE);
@@ -64,6 +70,7 @@ export class AuthService {
     private readonly tickets: TicketsService,
     private readonly sessions: SessionsService,
     private readonly email: EmailService,
+    private readonly twoStep: TwoStepService,
   ) {}
 
   // ───────────── Slug ─────────────
@@ -93,7 +100,7 @@ export class AuthService {
 
   // ───────────── Sign-up ─────────────
 
-  async signup(body: Signup, meta: ClientMeta): Promise<AuthOutcome> {
+  async signup(body: Signup, meta: ClientMeta, trustToken?: string): Promise<AuthOutcome> {
     const slugCheck = await this.slugAvailability(body.slug);
     if (!slugCheck.available) throw this.slugTaken(slugCheck.message);
 
@@ -112,6 +119,8 @@ export class AuthService {
         const session = await this.sessions.start(existing.id, null, meta);
         return { result: { next: 'verify', firm: null }, session };
       }
+      const challenge = await this.twoStepChallenge(existing, trustToken);
+      if (challenge) return challenge;
       const session = await this.sessions.start(existing.id, firm, meta);
       return { result: { next: 'firm', firm: await this.firmSummary(firm.firmId) }, session };
     }
@@ -290,7 +299,12 @@ export class AuthService {
 
   // ───────────── Login ─────────────
 
-  async login(email: string, password: string, meta: ClientMeta): Promise<AuthOutcome> {
+  async login(
+    email: string,
+    password: string,
+    meta: ClientMeta,
+    trustToken?: string,
+  ): Promise<AuthOutcome> {
     const user = await this.prisma.unscoped.user.findUnique({ where: { email } });
     const ok = await this.passwords.check(
       password,
@@ -304,9 +318,41 @@ export class AuthService {
       return { result: { next: 'verify', firm: null }, session };
     }
 
-    const firm = await this.sessions.landingFirm(user.id);
-    const session = await this.sessions.start(user.id, firm, meta);
-    return { result: await this.landing(user.id, firm), session };
+    const challenge = await this.twoStepChallenge(user, trustToken);
+    if (challenge) return challenge;
+    return this.finishLogin(user.id, meta);
+  }
+
+  private async finishLogin(userId: string, meta: ClientMeta): Promise<AuthOutcome> {
+    const firm = await this.sessions.landingFirm(userId);
+    const session = await this.sessions.start(userId, firm, meta);
+    return { result: await this.landing(userId, firm), session, clearTwoStep: true };
+  }
+
+  /** With two-step login on, and not on a trusted device: no session yet, the code screen. */
+  private async twoStepChallenge(
+    user: { id: string; totpEnabledAt: Date | null },
+    trustToken: string | undefined,
+  ): Promise<AuthOutcome | null> {
+    if (!user.totpEnabledAt) return null;
+    if (await this.twoStep.isTrusted(user.id, trustToken)) return null;
+    return {
+      result: { next: 'two-step', firm: null },
+      twoStepTicket: await this.twoStep.ticketFor(user.id),
+    };
+  }
+
+  /** The code screen: an app code or a backup code, then a full session. */
+  async completeTwoStep(
+    ticketToken: string | undefined,
+    proof: LoginProof,
+    trustDevice: boolean,
+    meta: ClientMeta,
+  ): Promise<AuthOutcome> {
+    const { userId } = await this.twoStep.verifyLogin(ticketToken, proof);
+    const outcome = await this.finishLogin(userId, meta);
+    if (trustDevice) outcome.trustToken = await this.twoStep.trust(userId, meta.userAgent);
+    return outcome;
   }
 
   private async landing(userId: string, firm: ActiveFirm | null): Promise<AuthResult> {
@@ -375,5 +421,7 @@ export class AuthService {
       data: { passwordHash, emailVerifiedAt: user!.emailVerifiedAt ?? new Date() },
     });
     await this.sessions.revokeAllForUser(user!.id);
+    // A reset also means "someone may have my password": trusted devices ask for the code again.
+    await this.twoStep.forgetDevices(user!.id);
   }
 }

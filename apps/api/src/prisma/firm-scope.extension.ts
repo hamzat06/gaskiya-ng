@@ -50,6 +50,8 @@ export const SHARED_MODELS = new Set<string>([
   'Judge',
   'RefreshToken',
   'EmailCode',
+  'BackupCode',
+  'TrustedDevice',
 ]);
 
 /** Operational tables the app's firm code must never touch. Only the unscoped client may. */

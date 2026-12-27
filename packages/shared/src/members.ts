@@ -103,6 +103,8 @@ export const MemberInfo = z.object({
   joinedAt: z.iso.datetime(),
   deactivatedAt: z.iso.datetime().nullable(),
   deactivatedByName: z.string().nullable(),
+  /** Two-step login is on for this person's account (Admins see this to help a member who lost their phone). */
+  twoStepEnabled: z.boolean(),
 });
 export type MemberInfo = z.infer<typeof MemberInfo>;
 

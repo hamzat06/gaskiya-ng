@@ -118,11 +118,15 @@ export class AccountService {
           passwordHash: null,
           phone: null,
           totpSecret: null,
+          totpEnabledAt: null,
+          totpLastStep: null,
           status: 'CLOSED',
           closedAt: new Date(),
         },
       }),
       this.prisma.unscoped.emailCode.deleteMany({ where: { userId } }),
+      this.prisma.unscoped.backupCode.deleteMany({ where: { userId } }),
+      this.prisma.unscoped.trustedDevice.deleteMany({ where: { userId } }),
     ]);
     await this.sessions.revokeAllForUser(userId);
   }

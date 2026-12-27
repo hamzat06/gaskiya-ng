@@ -54,6 +54,27 @@ export class FirmSettingsService {
     };
   }
 
+  async requireTwoStep(required: boolean): Promise<void> {
+    const me = currentMember();
+    if (required) {
+      const user = await this.prisma.unscoped.user.findUniqueOrThrow({
+        where: { id: me.userId },
+        select: { totpEnabledAt: true },
+      });
+      if (!user.totpEnabledAt) {
+        throw new AppError(
+          'CONFLICT',
+          409,
+          'Turn on two-step login for your own account first, in Settings → Your account.',
+        );
+      }
+    }
+    await this.prisma.db.firm.update({
+      where: { id: me.firmId },
+      data: { requireTwoStep: required },
+    });
+  }
+
   /** The web address (slug) never changes here (decision 6, 2 Jan). */
   async update(body: z.output<typeof UpdateFirmBody>): Promise<FirmProfile> {
     const me = currentMember();

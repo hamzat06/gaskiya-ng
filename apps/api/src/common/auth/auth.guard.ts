@@ -37,7 +37,13 @@ export class AuthGuard implements CanActivate {
     const [user, liveSession] = await Promise.all([
       this.prisma.unscoped.user.findUnique({
         where: { id: claims.sub },
-        select: { id: true, fullName: true, status: true, emailVerifiedAt: true },
+        select: {
+          id: true,
+          fullName: true,
+          status: true,
+          emailVerifiedAt: true,
+          totpEnabledAt: true,
+        },
       }),
       this.prisma.unscoped.refreshToken.findFirst({
         where: {
@@ -53,7 +59,12 @@ export class AuthGuard implements CanActivate {
 
     const ctx = RequestContextStore.get();
     if (ctx) {
-      ctx.user = { id: user.id, fullName: user.fullName, emailVerified: !!user.emailVerifiedAt };
+      ctx.user = {
+        id: user.id,
+        fullName: user.fullName,
+        emailVerified: !!user.emailVerifiedAt,
+        twoStepEnabled: !!user.totpEnabledAt,
+      };
       ctx.sessionId = claims.sid;
     }
     return true;

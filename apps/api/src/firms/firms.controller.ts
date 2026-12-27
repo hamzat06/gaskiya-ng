@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  FirmTwoStepBody,
   type CurrentFirmResponse,
   type FirmProfile,
   MAX_LOGO_BYTES,
@@ -55,6 +56,7 @@ export class FirmsController {
       currentPeriodEnd: firm.subscription?.currentPeriodEnd?.toISOString() ?? null,
       graceUntil: firm.subscription?.graceUntil?.toISOString() ?? null,
       onboardingCompleted: firm.onboardingCompleted,
+      requireTwoStep: firm.requireTwoStep,
       membership: ctx.membership!,
     };
   }
@@ -73,6 +75,16 @@ export class FirmsController {
     @Body(new ZodPipe(UpdateFirmBody)) body: z.output<typeof UpdateFirmBody>,
   ): Promise<FirmProfile> {
     return this.settings.update(body);
+  }
+
+  /** Two-step login for every member. The Admin must have it on first. */
+  @Put('firm/two-step')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  requireTwoStep(
+    @Body(new ZodPipe(FirmTwoStepBody)) body: z.output<typeof FirmTwoStepBody>,
+  ): Promise<void> {
+    return this.settings.requireTwoStep(body.required);
   }
 
   @Post('firm/logo')

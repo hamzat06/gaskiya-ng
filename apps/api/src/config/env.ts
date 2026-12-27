@@ -17,6 +17,15 @@ const Env = z.object({
   WEB_ORIGIN_PATTERN: z.string().min(1),
   JWT_ACCESS_SECRET: z.string().min(32),
   JWT_REFRESH_SECRET: z.string().min(32),
+  /**
+   * Encrypts authenticator keys at rest: 32 random bytes, base64 (`openssl rand -base64 32`).
+   * Required on staging and production; local dev and tests derive one from JWT_REFRESH_SECRET.
+   * Changing it makes every saved authenticator key unreadable, so set it once.
+   */
+  TOTP_ENCRYPTION_KEY: z
+    .string()
+    .optional()
+    .refine((v) => !v || Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
   COOKIE_DOMAIN: z.string().min(3),
   /** Secure cookies. Only ever false for a non-Chrome browser on plain-http local dev. */
   COOKIE_SECURE: z
@@ -98,6 +107,12 @@ export function env(): Env {
     (parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging')
   ) {
     throw new Error('Invalid environment variables: BUNNY_SIGNING_KEY');
+  }
+  if (
+    !parsed.data.TOTP_ENCRYPTION_KEY &&
+    (parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging')
+  ) {
+    throw new Error('Invalid environment variables: TOTP_ENCRYPTION_KEY');
   }
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
     throw new Error(

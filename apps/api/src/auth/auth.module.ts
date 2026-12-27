@@ -6,6 +6,7 @@ import { LimitsService } from './limits.service.js';
 import { PasswordsService } from './passwords.service.js';
 import { SessionsService } from './sessions.service.js';
 import { TicketsService } from './tickets.service.js';
+import { TwoStepService } from './two-step.service.js';
 
 @Module({
   controllers: [AuthController],
@@ -16,7 +17,8 @@ import { TicketsService } from './tickets.service.js';
     PasswordsService,
     SessionsService,
     TicketsService,
+    TwoStepService,
   ],
-  exports: [SessionsService, LimitsService, PasswordsService],
+  exports: [SessionsService, LimitsService, PasswordsService, TwoStepService],
 })
 export class AuthModule {}

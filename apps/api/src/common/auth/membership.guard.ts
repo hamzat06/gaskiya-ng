@@ -2,7 +2,7 @@ import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/com
 import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RequestContextStore } from '../context/request-context.js';
-import { Errors } from '../http/app-error.js';
+import { AppError, Errors } from '../http/app-error.js';
 import { IS_PUBLIC, NO_FIRM } from './decorators.js';
 
 /**
@@ -37,9 +37,11 @@ export class MembershipGuard implements CanActivate {
           select: {
             id: true,
             slug: true,
+            name: true,
             subscriptionStatus: true,
             plan: true,
             trialEndsAt: true,
+            requireTwoStep: true,
             subscription: {
               select: {
                 currentPeriodEnd: true,
@@ -55,8 +57,24 @@ export class MembershipGuard implements CanActivate {
     // Same answer whether the firm doesn't exist or the user isn't in it.
     if (!membership) throw Errors.noFirmAccess();
 
+    // The firm requires two-step login and this account hasn't set it up: nothing in the firm
+    // until it has. Setting it up uses account routes (/me/two-step), which skip this guard.
+    if (membership.firm.requireTwoStep && !ctx.user.twoStepEnabled) {
+      throw new AppError(
+        'TWO_STEP_REQUIRED',
+        403,
+        `${membership.firm.name} requires two-step login. Set it up to continue.`,
+      );
+    }
+
     ctx.membership = { id: membership.id, role: membership.role };
-    const { subscription: sub, trialEndsAt, ...firm } = membership.firm;
+    const {
+      subscription: sub,
+      trialEndsAt,
+      requireTwoStep: _r,
+      name: _n,
+      ...firm
+    } = membership.firm;
     ctx.firm = {
       ...firm,
       billing: {

@@ -224,3 +224,87 @@ export function subscriptionEndedTemplate(p: {
     ),
   };
 }
+
+// ───────────── Two-step login ─────────────
+
+const notice = (
+  template: string,
+  subject: string,
+  name: string,
+  lines: string[],
+  warning: string,
+): RenderedEmail => {
+  const first = name.split(' ')[0] ?? name;
+  return {
+    template,
+    subject,
+    text: `Hello ${first},\n\n${lines.join('\n\n')}\n\n${warning}`,
+    html: layout(
+      subject.replace(/^Your Gaskiya /, '').replace(/^./, (c) => c.toUpperCase()),
+      `<p>Hello ${esc(first)},</p>${lines.map((l) => `<p>${esc(l)}</p>`).join('')}<p style="color:#4b5550;font-size:13px">${esc(warning)}</p>`,
+    ),
+  };
+};
+
+const notYou = (resetUrl: string) =>
+  `If this wasn't you, reset your password now (${resetUrl}) and tell your firm's Admin.`;
+
+export function twoStepOnTemplate(name: string, resetUrl: string): RenderedEmail {
+  return notice(
+    'auth.two-step-on',
+    'Two-step login is on for your Gaskiya account',
+    name,
+    [
+      'From now on, logging in asks for a code from your authenticator app after your password.',
+      'Keep your backup codes somewhere safe. Each one works once if you lose your phone.',
+    ],
+    notYou(resetUrl),
+  );
+}
+
+export function twoStepOffTemplate(name: string, resetUrl: string): RenderedEmail {
+  return notice(
+    'auth.two-step-off',
+    'Two-step login is off for your Gaskiya account',
+    name,
+    ['Two-step login was turned off. Logging in now needs only your password.'],
+    notYou(resetUrl),
+  );
+}
+
+export function backupCodeUsedTemplate(
+  name: string,
+  left: number,
+  resetUrl: string,
+): RenderedEmail {
+  return notice(
+    'auth.backup-code-used',
+    'A backup code was used to log in to Gaskiya',
+    name,
+    [
+      `Someone logged in to your account with one of your backup codes. You have ${left} left.`,
+      left <= 3
+        ? 'Make new backup codes in Settings → Your account, so you don’t run out.'
+        : 'You can make new backup codes any time in Settings → Your account.',
+    ],
+    notYou(resetUrl),
+  );
+}
+
+export function twoStepResetTemplate(p: {
+  name: string;
+  adminName: string;
+  firmName: string;
+  resetUrl: string;
+}): RenderedEmail {
+  return notice(
+    'auth.two-step-reset',
+    'Your Gaskiya two-step login was reset',
+    p.name,
+    [
+      `${p.adminName}, an Admin at ${p.firmName}, reset two-step login on your account. Your authenticator app's old code and your backup codes no longer work.`,
+      'Set it up again in Settings → Your account. If your firm requires it, you’ll be asked to set it up the next time you log in.',
+    ],
+    `If you didn't ask for this, reset your password now (${p.resetUrl}) and contact ${p.firmName}.`,
+  );
+}

@@ -5,6 +5,8 @@ export interface ContextUser {
   id: string;
   fullName: string;
   emailVerified: boolean;
+  /** Two-step login is on for the account (firms can require it). */
+  twoStepEnabled: boolean;
 }
 
 export interface ContextMembership {

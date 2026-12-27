@@ -1,9 +1,15 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Post, Put, Res } from '@nestjs/common';
 import {
+  type BackupCodesResponse,
   ChangePasswordBody,
   CloseAccountBody,
+  DisableTwoStepBody,
+  EnableTwoStepBody,
   type MeResponse,
+  NewBackupCodesBody,
   type SessionsResponse,
+  type TwoStepSetupResponse,
+  type TwoStepStatus,
   UpdateProfileBody,
 } from '@gaskiya/shared';
 import type { Response } from 'express';
@@ -15,6 +21,7 @@ import { RequestContextStore } from '../common/context/request-context.js';
 import { AuthRateLimit, NoFirm } from '../common/auth/decorators.js';
 import { Errors } from '../common/http/app-error.js';
 import { SessionsService } from '../auth/sessions.service.js';
+import { TwoStepService } from '../auth/two-step.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { describeDevice } from './device.js';
 
@@ -26,7 +33,50 @@ export class UsersController {
     private readonly prisma: PrismaService,
     private readonly sessions: SessionsService,
     private readonly account: AccountService,
+    private readonly twoStep: TwoStepService,
   ) {}
+
+  // ── Two-step login (Settings → Your account, and the step after sign-up) ──
+
+  @Get('two-step')
+  twoStepStatus(): Promise<TwoStepStatus> {
+    return this.twoStep.status(RequestContextStore.get()!.user!.id);
+  }
+
+  @Post('two-step/setup')
+  @AuthRateLimit()
+  @HttpCode(200)
+  twoStepSetup(): Promise<TwoStepSetupResponse> {
+    return this.twoStep.setup(RequestContextStore.get()!.user!.id);
+  }
+
+  @Post('two-step/enable')
+  @AuthRateLimit()
+  @HttpCode(200)
+  twoStepEnable(
+    @Body(new ZodPipe(EnableTwoStepBody)) body: z.output<typeof EnableTwoStepBody>,
+  ): Promise<BackupCodesResponse> {
+    const ctx = RequestContextStore.get()!;
+    return this.twoStep.enable(ctx.user!.id, ctx.sessionId!, body.code);
+  }
+
+  @Post('two-step/disable')
+  @AuthRateLimit()
+  @HttpCode(204)
+  async twoStepDisable(
+    @Body(new ZodPipe(DisableTwoStepBody)) body: z.output<typeof DisableTwoStepBody>,
+  ): Promise<void> {
+    await this.twoStep.disable(RequestContextStore.get()!.user!.id, body.password, body.code);
+  }
+
+  @Post('two-step/backup-codes')
+  @AuthRateLimit()
+  @HttpCode(200)
+  newBackupCodes(
+    @Body(new ZodPipe(NewBackupCodesBody)) body: z.output<typeof NewBackupCodesBody>,
+  ): Promise<BackupCodesResponse> {
+    return this.twoStep.newBackupCodes(RequestContextStore.get()!.user!.id, body.password);
+  }
 
   /** Asks for the password again. Logs out everywhere. */
   @Post('close')
@@ -69,6 +119,7 @@ export class UsersController {
         fullName: true,
         phone: true,
         emailVerifiedAt: true,
+        totpEnabledAt: true,
         memberships: {
           where: { status: 'ACTIVE' },
           orderBy: { createdAt: 'asc' },
@@ -93,6 +144,7 @@ export class UsersController {
         fullName: user.fullName,
         phone: user.phone,
         emailVerified: !!user.emailVerifiedAt,
+        twoStepEnabled: !!user.totpEnabledAt,
       },
       firms: user.memberships.map((m) => ({
         firmId: m.firm.id,

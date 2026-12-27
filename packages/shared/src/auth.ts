@@ -168,6 +168,7 @@ export const MeResponse = z.object({
     fullName: z.string(),
     phone: z.string().nullable(),
     emailVerified: z.boolean(),
+    twoStepEnabled: z.boolean(),
   }),
   /** Active memberships only. */
   firms: z.array(MyFirm),
@@ -178,12 +179,13 @@ export type MeResponse = z.infer<typeof MeResponse>;
 /**
  * Returned by sign-up, login, verify and switch. `next` tells the web app where to go:
  * - verify: show the code screen
+ * - two-step: show the authenticator-code screen (password was right; no session yet)
  * - firm: go to firm.slug's dashboard
  * - choose-firm: show the firm chooser
  * - no-firm: the account has no active firm (e.g. all memberships deactivated)
  */
 export const AuthResult = z.object({
-  next: z.enum(['verify', 'firm', 'choose-firm', 'no-firm']),
+  next: z.enum(['verify', 'two-step', 'firm', 'choose-firm', 'no-firm']),
   firm: z.object({ id: z.string(), slug: z.string(), name: z.string() }).nullable(),
 });
 export type AuthResult = z.infer<typeof AuthResult>;
@@ -203,6 +205,8 @@ export const CurrentFirmResponse = z.object({
   /** Last day of grace after a failed renewal (GRACE only). */
   graceUntil: z.iso.datetime().nullable(),
   onboardingCompleted: z.boolean(),
+  /** Admins have made two-step login compulsory for every member. */
+  requireTwoStep: z.boolean(),
   membership: z.object({ id: z.string(), role: Role }),
 });
 export type CurrentFirmResponse = z.infer<typeof CurrentFirmResponse>;
@@ -252,6 +256,7 @@ export const ErrorCode = z.enum([
   'PLAN_REQUIRED',
   'SEATS_TO_FREE',
   'PAYMENT_FAILED',
+  'TWO_STEP_REQUIRED',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

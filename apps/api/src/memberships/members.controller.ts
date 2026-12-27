@@ -10,13 +10,25 @@ import {
 import type { z } from 'zod';
 import { Roles } from '../common/auth/decorators.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
+import { TwoStepService } from '../auth/two-step.service.js';
 import { MembersService } from './members.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
 
 @Controller('members')
 export class MembersController {
-  constructor(private readonly members: MembersService) {}
+  constructor(
+    private readonly members: MembersService,
+    private readonly twoStep: TwoStepService,
+  ) {}
+
+  /** Decision A (27 Dec): an Admin resets a member's two-step login; the member is emailed. */
+  @Post(':id/reset-two-step')
+  @Roles('ADMIN')
+  @HttpCode(204)
+  resetTwoStep(@Param('id', uuid) id: string): Promise<void> {
+    return this.twoStep.adminReset(id);
+  }
 
   @Get()
   @Roles('ADMIN')
