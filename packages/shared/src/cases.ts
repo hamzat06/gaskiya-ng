@@ -73,7 +73,7 @@ export const COURT_TYPE_LABEL: Record<CourtType, string> = {
 const Id = z.uuid('Pick from the list');
 
 /** Optional free text: blank becomes null. */
-const optionalText = (max: number) =>
+export const optionalText = (max: number) =>
   z
     .string()
     .trim()
@@ -81,7 +81,7 @@ const optionalText = (max: number) =>
     .nullish()
     .transform((v) => (v ? v : null));
 
-const optionalPhone = z
+export const optionalPhone = z
   .string()
   .trim()
   .max(25)
@@ -96,7 +96,7 @@ const optionalPhone = z
     return parsed.data;
   });
 
-const optionalEmail = z
+export const optionalEmail = z
   .string()
   .trim()
   .nullish()
