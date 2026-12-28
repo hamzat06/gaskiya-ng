@@ -1,7 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { type BillingInterval, PLAN_LABEL, PLAN_PRICE_KOBO, type PaidPlan } from '@gaskiya/shared';
+import { type BillingInterval, planPriceKobo } from '@gaskiya/shared';
 import { AppError } from '../common/http/app-error.js';
 import type { PaymentsDriver, SavedCard, VerifiedCharge } from './payments.types.js';
+import { planCodeOverride } from './plan-code-source.js';
+import { type PlanKey, planName } from './plan-codes.js';
 
 type Call = (method: 'GET' | 'POST', path: string, status: number | 'error', ms: number) => void;
 
@@ -39,8 +41,10 @@ export class PaystackDriver implements PaymentsDriver {
     this.testMode = secretKey.startsWith('sk_test_');
   }
 
-  async planCode(plan: PaidPlan, interval: BillingInterval): Promise<string> {
-    const name = planName(plan, interval);
+  async planCode(k: PlanKey): Promise<string> {
+    const override = planCodeOverride(k);
+    if (override) return override;
+    const name = planName(k);
     const known = await (this.plans ??= this.loadPlans().catch((e: unknown) => {
       this.plans = undefined;
       throw e;
@@ -49,8 +53,8 @@ export class PaystackDriver implements PaymentsDriver {
     if (found) return found;
     const created = await this.call<{ plan_code: string }>('POST', '/plan', {
       name,
-      interval: INTERVAL[interval],
-      amount: PLAN_PRICE_KOBO[plan][interval],
+      interval: INTERVAL[k.interval],
+      amount: planPriceKobo(k.plan, k.interval, k.founding),
       currency: 'NGN',
     });
     known.set(name, created.plan_code);
@@ -190,9 +194,6 @@ export class PaystackDriver implements PaymentsDriver {
     return json.data;
   }
 }
-
-export const planName = (plan: PaidPlan, interval: BillingInterval) =>
-  `Gaskiya ${PLAN_LABEL[plan]} (${interval === 'MONTHLY' ? 'monthly' : 'annual'})`;
 
 const card = (a: PaystackAuthorization): SavedCard => ({
   code: a.authorization_code,

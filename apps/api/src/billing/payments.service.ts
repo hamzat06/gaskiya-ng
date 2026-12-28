@@ -4,6 +4,7 @@ import { InspectorService } from '../inspector/inspector.service.js';
 import { FakePaymentsDriver } from './fake.driver.js';
 import type { PaymentsDriver } from './payments.types.js';
 import { PaystackDriver } from './paystack.driver.js';
+import { logPlanCodeSources } from './plan-code-source.js';
 
 /** Picks the driver from PAYMENTS_DRIVER. Inject this, then use `.driver`. */
 @Injectable()
@@ -31,6 +32,7 @@ export class PaymentsService {
               ),
           )
         : new FakePaymentsDriver();
+    if (e.PAYMENTS_DRIVER === 'paystack' || e.NODE_ENV !== 'test') logPlanCodeSources();
   }
 
   get fake(): FakePaymentsDriver | null {

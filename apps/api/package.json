@@ -19,7 +19,9 @@
     "db:studio": "prisma studio",
     "totp:rekey": "tsx src/cli/totp-rekey.ts",
     "backup:now": "tsx src/cli/backup-now.ts",
-    "backup:restore-check": "tsx src/cli/restore-check.ts"
+    "backup:restore-check": "tsx src/cli/restore-check.ts",
+    "founding:mark": "tsx src/cli/founding.ts mark",
+    "founding:unmark": "tsx src/cli/founding.ts unmark"
   },
   "dependencies": {
     "@gaskiya/shared": "workspace:*",

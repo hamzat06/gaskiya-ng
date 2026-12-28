@@ -2,12 +2,9 @@
 import {
   type BillingInterval,
   CONTACT_EMAIL,
-  PLAN_EXTRAS,
+  PAID_PLANS,
   PLAN_LABEL,
-  PLAN_PRICE_KOBO,
-  PLAN_SEATS,
-  PLAN_STORAGE_BYTES,
-  PaidPlan,
+  PLANS,
   formatNaira,
 } from '@gaskiya/shared';
 import { Check } from 'lucide-react';
@@ -69,10 +66,18 @@ export function PricingTable({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
         </div>
       </fieldset>
 
-      <ul className="grid gap-5 md:grid-cols-3">
-        {PaidPlan.options.map((plan) => {
-          const featured = plan === 'FIRM';
-          const price = PLAN_PRICE_KOBO[plan][interval];
+      <ul className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
+        {PAID_PLANS.map((plan) => {
+          const {
+            badge,
+            priceKobo,
+            seats: n,
+            storageBytes,
+            cardLines,
+            soonLines = [],
+          } = PLANS[plan];
+          const featured = !!badge;
+          const price = priceKobo![interval];
           return (
             <li
               key={plan}
@@ -83,28 +88,36 @@ export function PricingTable({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
             >
               {featured ? (
                 <span className="absolute -top-3 left-6 rounded-full bg-emerald-strong px-3 py-0.5 text-xs font-medium text-white">
-                  For chambers with a team
+                  {badge}
                 </span>
               ) : null}
               <H className="font-display text-xl font-semibold">{PLAN_LABEL[plan]}</H>
               <p className="mt-4">
-                <span className="font-display text-4xl font-semibold">{formatNaira(price)}</span>
-                <span className="text-muted-foreground">{annual ? ' a year' : ' a month'}</span>
+                <span className="font-display text-4xl font-semibold xl:text-3xl">
+                  {formatNaira(price)}
+                </span>{' '}
+                <span className="whitespace-nowrap text-muted-foreground">
+                  {annual ? 'a year' : 'a month'}
+                </span>
               </p>
               <p className="mt-1 min-h-5 text-sm text-muted-foreground">
                 {annual
                   ? `${formatNaira(Math.round(price / 12 / 100) * 100)} a month, paid yearly`
-                  : `or ${formatNaira(PLAN_PRICE_KOBO[plan].ANNUAL)} a year`}
+                  : `or ${formatNaira(priceKobo!.ANNUAL)} a year`}
               </p>
               <ul className="mt-6 flex-1 space-y-3 text-sm">
-                {[
-                  seats(PLAN_SEATS[plan]),
-                  storage(PLAN_STORAGE_BYTES[plan]),
-                  ...PLAN_EXTRAS[plan],
-                ].map((line) => (
+                {[seats(n), storage(storageBytes), ...cardLines].map((line) => (
                   <li key={line} className="flex gap-2.5">
                     <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-strong" />
                     {line}
+                  </li>
+                ))}
+                {soonLines.map((line) => (
+                  <li key={line} className="pl-6.5 text-muted-foreground">
+                    {line}{' '}
+                    <span className="whitespace-nowrap rounded-full bg-muted px-2 py-0.5 text-xs text-foreground">
+                      Coming soon
+                    </span>
                   </li>
                 ))}
               </ul>

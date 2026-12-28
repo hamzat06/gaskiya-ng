@@ -1,13 +1,23 @@
 import { type CanActivate, type ExecutionContext, Injectable } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { planHasTeam } from '@gaskiya/shared';
+import { lowestPlanWith, PLAN_LABEL, type PlanFeature, planHas } from '@gaskiya/shared';
 import { RequestContextStore } from '../context/request-context.js';
 import { AppError } from '../http/app-error.js';
-import { type PlanFeature, REQUIRES_FEATURE } from './decorators.js';
+import { REQUIRES_FEATURE } from './decorators.js';
 
-const MESSAGE: Record<PlanFeature, string> = {
-  TEAM: 'Inviting your team needs the Firm plan or higher. An Admin can change plan in Settings → Billing.',
+const WHAT: Record<PlanFeature, string> = {
+  TEAM: 'Working as a team (inviting people, roles, assigning cases)',
+  ANALYTICS: 'Analytics',
 };
+
+/** "Working as a team … needs the Chambers plan or higher." The plan comes from PLANS. */
+export function planRequired(feature: PlanFeature) {
+  return new AppError(
+    'PLAN_REQUIRED',
+    403,
+    `${WHAT[feature]} needs the ${PLAN_LABEL[lowestPlanWith(feature)]} plan or higher. An Admin can change plan in Settings → Billing.`,
+  );
+}
 
 /** Plan-only features, enforced in the API (SPEC "Plan limits … not only by hiding buttons"). */
 @Injectable()
@@ -22,7 +32,7 @@ export class PlanGuard implements CanActivate {
     if (!feature) return true;
     const firm = RequestContextStore.get()?.firm;
     if (!firm) return true;
-    if (feature === 'TEAM' && planHasTeam(firm.plan)) return true;
-    throw new AppError('PLAN_REQUIRED', 403, MESSAGE[feature]);
+    if (planHas(firm.plan, feature)) return true;
+    throw planRequired(feature);
   }
 }

@@ -9,13 +9,11 @@ import {
   formatDate,
   formatNaira,
   INTERVAL_LABEL,
+  PAID_PLANS,
   type PaidPlan,
-  PLAN_EXTRAS,
   PLAN_LABEL,
-  PLAN_PRICE_KOBO,
-  PLAN_RANK,
-  PLAN_SEATS,
-  PLAN_STORAGE_BYTES,
+  PLANS,
+  planPriceKobo,
   type SubscriptionStatus,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -36,7 +34,6 @@ import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-const PLANS: PaidPlan[] = ['SOLO', 'FIRM', 'PRO'];
 const STATUS: Record<SubscriptionStatus, [string, BadgeTone]> = {
   TRIAL: ['Free trial', 'info'],
   ACTIVE: ['Active', 'success'],
@@ -101,13 +98,13 @@ function Billing() {
               </div>
               <PeriodToggle value={period} onChange={setInterval} />
             </div>
-            <div className="grid gap-4 md:grid-cols-3">
-              {PLANS.map((p) => (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {PAID_PLANS.map((p) => (
                 <PlanCard key={p} plan={p} interval={period} b={b} onDone={refresh} />
               ))}
             </div>
             <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 sm:px-6">
-              <div className="min-w-0 flex-1">
+              <div className="min-w-56 flex-1">
                 <p className="font-semibold">Enterprise</p>
                 <p className="text-sm text-muted-foreground">
                   More than 30 people, unlimited storage, onboarding and a support agreement. Priced
@@ -244,7 +241,9 @@ function useReturnFromCheckout(refresh: () => Promise<unknown>) {
 function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promise<unknown> }) {
   const [label, tone] = STATUS[b.status];
   const price =
-    b.plan && b.plan !== 'ENTERPRISE' && b.interval ? PLAN_PRICE_KOBO[b.plan][b.interval] : null;
+    b.plan && b.plan !== 'ENTERPRISE' && b.interval
+      ? planPriceKobo(b.plan, b.interval, b.foundingMember)
+      : null;
   const act = (path: string, done: string) => async () => {
     await api(path, { method: 'POST' });
     await onChange();
@@ -289,6 +288,7 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
         <p className="font-semibold">
           {b.plan ? PLAN_LABEL[b.plan] : ''} plan
           {price && b.interval ? ` · ${formatNaira(price)} ${per(b.interval)}` : ''}
+          {b.foundingMember ? ' · Founding firm price' : ''}
         </p>
         <p className="text-sm text-muted-foreground">
           {b.status === 'ACTIVE' && b.currentPeriodEnd
@@ -476,10 +476,12 @@ function PlanCard({
     ? b.status === 'GRACE' && isCurrent
       ? `Pay for ${PLAN_LABEL[plan]}`
       : `Choose ${PLAN_LABEL[plan]}`
-    : b.plan && PLAN_RANK[plan] > PLAN_RANK[b.plan]
+    : b.plan && PLANS[plan].rank > PLANS[b.plan].rank
       ? `Upgrade to ${PLAN_LABEL[plan]}`
       : `Switch to ${PLAN_LABEL[plan]}`;
-  const seats = PLAN_SEATS[plan]!;
+  const seats = PLANS[plan].seats!;
+  const price = planPriceKobo(plan, interval, b.foundingMember);
+  const fullPrice = planPriceKobo(plan, interval, false);
 
   const done = (r: ChoosePlanResponse) => {
     if (r.kind === 'CHECKOUT') {
@@ -507,25 +509,43 @@ function PlanCard({
             <Badge tone="success">Your plan</Badge>
           ) : isPending ? (
             <Badge tone="info">From {formatDate(b.pending!.startsOn)}</Badge>
-          ) : plan === 'FIRM' ? (
-            <Badge tone="neutral">Most firms</Badge>
+          ) : PLANS[plan].badge ? (
+            <Badge tone="neutral">{PLANS[plan].badge}</Badge>
           ) : null}
         </div>
-        <p>
-          <span className="font-display text-2xl font-semibold">
-            {formatNaira(PLAN_PRICE_KOBO[plan][interval])}
-          </span>{' '}
-          <span className="text-sm text-muted-foreground">{per(interval)}</span>
-        </p>
+        <div>
+          {b.foundingMember ? (
+            <p className="text-xs font-medium text-emerald-strong">Founding firm</p>
+          ) : null}
+          <p className="flex flex-wrap items-baseline gap-x-2">
+            <span className="font-display text-2xl font-semibold">{formatNaira(price)}</span>
+            {b.foundingMember ? (
+              <s className="text-sm text-muted-foreground">
+                <span className="sr-only">Full price </span>
+                {formatNaira(fullPrice)}
+              </s>
+            ) : null}
+            <span className="whitespace-nowrap text-sm text-muted-foreground">{per(interval)}</span>
+          </p>
+        </div>
         <ul className="space-y-2 text-sm">
           {[
             `${seats} ${seats === 1 ? 'person' : 'people'}`,
-            `${gb(PLAN_STORAGE_BYTES[plan])} of documents`,
-            ...PLAN_EXTRAS[plan],
+            `${gb(PLANS[plan].storageBytes)} of documents`,
+            ...PLANS[plan].cardLines,
           ].map((f) => (
             <li key={f} className="flex gap-2">
               <Check className="mt-0.5 size-4 shrink-0 text-emerald" aria-hidden />
               {f}
+            </li>
+          ))}
+          {(PLANS[plan].soonLines ?? []).map((f) => (
+            <li
+              key={f}
+              className="flex flex-wrap items-center gap-x-2 gap-y-1 pl-6 text-muted-foreground"
+            >
+              {f}
+              <Badge tone="neutral">Coming soon</Badge>
             </li>
           ))}
         </ul>
@@ -538,7 +558,7 @@ function PlanCard({
         ) : (
           <Button
             className="w-full"
-            variant={b.plan && PLAN_RANK[plan] < PLAN_RANK[b.plan] ? 'outline' : 'default'}
+            variant={b.plan && PLANS[plan].rank < PLANS[b.plan].rank ? 'outline' : 'default'}
             onClick={() => setOpen(true)}
             aria-label={`${action}, ${INTERVAL_LABEL[interval].toLowerCase()}`}
           >

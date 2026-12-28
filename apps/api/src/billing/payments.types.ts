@@ -1,4 +1,4 @@
-import type { BillingInterval, PaidPlan } from '@gaskiya/shared';
+import type { PlanKey } from './plan-codes.js';
 
 export interface SavedCard {
   /** Paystack authorization_code: charges this card again. */
@@ -25,8 +25,11 @@ export interface VerifiedCharge {
 export interface PaymentsDriver {
   readonly name: 'paystack' | 'fake';
   readonly testMode: boolean;
-  /** The provider's recurring plan for this plan and interval (created on first use). */
-  planCode(plan: PaidPlan, interval: BillingInterval): Promise<string>;
+  /**
+   * The provider's recurring plan for this plan, interval and price (full or founding): the code
+   * from PAYSTACK_PLAN_* when set, else found by name, else created.
+   */
+  planCode(key: PlanKey): Promise<string>;
   /** Starts a card checkout; returns where to send the person. */
   initialize(p: {
     email: string;

@@ -120,9 +120,12 @@ Plans and prices carry over from the first build. Firms pay Gaskiya through Pays
 | Plan | Monthly | Annual | Max users | Storage | Extras |
 | --- | --- | --- | --- | --- | --- |
 | Solo | ₦15,000 | ₦150,000 | 1 | 5 GB | none |
-| Firm | ₦45,000 | ₦450,000 | 10 | 25 GB | team invites, assigning lawyers to cases |
-| Pro | ₦120,000 | ₦1,200,000 | 30 | 100 GB | + analytics dashboard |
+| Chambers | ₦25,000 | ₦250,000 | 3 | 10 GB | team invites, assigning lawyers to cases |
+| Firm | ₦45,000 | ₦450,000 | 10 | 25 GB | everything in Chambers |
+| Pro | ₦120,000 | ₦1,200,000 | 30 | 100 GB | + analytics |
 | Enterprise | custom | custom | unlimited | unlimited | contact sales only |
+
+Chambers was added on 28 Dec 2026. Every plan number lives in one config object, `PLANS` in `@gaskiya/shared`, read by both the API and the web app. Team invites, role changes and assigning colleagues to cases need Chambers or higher; the trial has everything.
 
 - [x] **Trial:** 14 days, all features unlocked, storage capped at 25 GB.
 - [x] **Trial seats:** “Just me” firms get 1 seat, “My firm” firms get 5.
@@ -133,6 +136,17 @@ Plans and prices carry over from the first build. Firms pay Gaskiya through Pays
 - [x] Plan upgrades take effect at once. Downgrades take effect at the next billing date.
 - [x] Cancellation keeps access until the end of the paid period.
 - [x] Plan limits (seats, storage, plan-only features) are enforced in the API, not only by hiding buttons.
+
+**Founding firms** (added 28 Dec 2026):
+
+- [x] Up to 10 firms are marked by hand with `pnpm --filter api founding:mark <slug>` (and `founding:unmark`). No admin screen. The script refuses an 11th.
+- [x] 50% off every self-serve plan (Solo, Chambers, Firm, Pro), monthly and annual alike. The founding price is derived from the plan price (`PLANS[plan].foundingPriceKobo`), never typed separately.
+- [x] Charged through half-price Paystack plans ("Gaskiya Chambers (monthly, founding)" and so on), found or created by name like the full-price ones, or taken from `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` when set. Marking or unmarking a paying firm moves its next renewal to the matching plan.
+- [x] Lasts while the subscription stays active, through upgrades and downgrades. The flag is cleared only when (a) a cancelled subscription's paid period ends, or (b) the firm has been EXPIRED for 30 days without paying. Grace running out or a trial ending doesn't clear it, and a firm that pays within the 30 days keeps the founding price. Once cleared, a returning firm pays full price.
+- [x] Moving a renewal to another Paystack plan (after founding:mark/unmark, an upgrade or a scheduled change) never edits a Paystack subscription: a new one is created on the saved card starting on the old one's next payment date (nothing charged now), recorded as a switch in progress, then the old one is disabled. The old one covers the firm until then, so there is no gap and only one renewal on the date. A failure at any step keeps the change the firm paid for or chose, is logged, sent to Sentry and shown in the inspector, and the `billing-reprice` job retries from the step that failed.
+- [x] The Plans page shows the founding price, the full price struck through, and a "Founding firm" label.
+
+**Paystack plan codes:** `PAYSTACK_PLAN_<PLAN>_<INTERVAL>` and `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` (for example `PAYSTACK_PLAN_CHAMBERS_MONTHLY`) are used when set; otherwise the plan is found or created by name. The API logs at startup how many come from each source.
 
 The prices are the first build’s. Ask the 6 testers whether ₦15k / ₦45k feel right before the trial ends.
 
@@ -147,7 +161,7 @@ Roles belong to a membership, so the same person can be Admin in one firm and La
 | Edit firm profile, logo, brand colour | Yes | No | No |
 | See all cases | Yes | Assigned only | Assigned only |
 | Create and edit clients and cases | Yes | Yes | Yes |
-| Assign lawyers to cases (Firm plan and up) | Yes | Yes | No |
+| Assign lawyers to cases (Chambers plan and up) | Yes | Yes | No |
 | Record hearings and outcomes, add notes | Yes | Yes | Yes |
 | Upload and download documents | Yes | Yes | Yes |
 | Create and send invoices, record payments | Yes | Yes | No |
@@ -238,6 +252,16 @@ Phase 2 brings back the rest of the first build and adds import and notification
 - [ ] Printable and PDF invoice with the firm’s logo and brand colour.
 - [ ] A daily job marks invoices overdue and emails the client a reminder.
 
+### Case update link for clients (after invoicing)
+
+A Bolt-style link a firm can send a client to follow one case, with no account. Added 28 Dec 2026; the full client portal stays in Phase 3.
+
+- [ ] It never shows hearing outcomes or case notes: those can hold privileged information.
+- [ ] It shows: the case title as the firm labels it for the client, court, current status, next hearing date, and an optional "Client update" text the lawyer writes separately when recording an outcome (empty unless they fill it in).
+- [ ] Off by default per case. A Lawyer or Admin turns it on and can revoke it at any time. It expires after 90 days unless renewed.
+- [ ] Every visit asks for a 6-digit code sent to the client's email on file (phone once SMS is on). The code lasts 10 minutes; 5 wrong tries lock the link for 1 hour.
+- [ ] Every view is written to the audit log.
+
 ### SMS and WhatsApp reminders (Termii)
 
 The Termii plumbing was built early, switched off, on 28 Dec 2026 (CLAUDE.md "Notification channels"): client, SMS and WhatsApp services, logging, staging number list, and hearing reminders for people who chose SMS or WhatsApp. Choosing channels is still Phase 2, so nothing is sent by SMS or WhatsApp until then.
@@ -323,7 +347,7 @@ The main change from the first build: `User` is global (email unique across Gask
 | Model | Key fields | Notes |
 | --- | --- | --- |
 | `User` | id, email (unique), password\_hash, full\_name, phone, email\_verified\_at, totp\_secret, status | status: active, closed |
-| `Firm` | id, name, slug (unique), email, phone, nba\_number, address, city, state, logo\_url, brand\_colour, plan, subscription\_status, trial\_ends\_at, signup\_type, onboarding\_completed | signup\_type: solo, firm |
+| `Firm` | id, name, slug (unique), email, phone, nba\_number, address, city, state, logo\_url, brand\_colour, plan, subscription\_status, trial\_ends\_at, signup\_type, onboarding\_completed, is\_founding\_member, founding\_marked\_at | signup\_type: solo, firm; plan: solo, chambers, firm, pro, enterprise |
 | `Membership` | id, user\_id, firm\_id, role, status, deactivated\_at, deactivated\_by | unique (user\_id, firm\_id); role: admin, lawyer, staff |
 | `Invite` | id, firm\_id, email, role, token\_hash, invited\_by, expires\_at, accepted\_at, cancelled\_at | 7-day expiry |
 | `RefreshToken` | id, user\_id, token\_hash, family\_id, expires\_at, revoked\_at, user\_agent, ip | rotation and reuse detection |
@@ -339,6 +363,7 @@ The main change from the first build: `User` is global (email unique across Gask
 | `Document` | id, firm\_id, case\_id, doc\_type, storage\_key, file\_name, size\_bytes, uploaded\_by, uploaded\_by\_name, deleted\_at | storage\_key is private |
 | `Invoice`, `InvoiceItem`, `Payment` | firm\_id, client\_id, case\_id, number, status, items, totals, paystack\_reference, method | Phase 2 |
 | `Subscription` | firm\_id, paystack\_customer\_code, paystack\_subscription\_code, plan, interval, status, current\_period\_end, grace\_until |  |
+| `CaseShareLink` | id, case\_id, firm\_id, token\_hash, created\_by, expires\_at, revoked\_at, last\_viewed\_at | Phase 2 case update link; 90-day expiry |
 | `NotificationPreference` | membership\_id, channels, timing | Phase 2 |
 | `NotificationLog` | firm\_id, channel, recipient, template, status, provider\_ref |  |
 | `AuditLog` | id, firm\_id, user\_id, user\_name, action, entity, entity\_id, changes, ip, created\_at | insert-only |

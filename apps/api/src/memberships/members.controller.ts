@@ -8,7 +8,7 @@ import {
   RemoveMemberBody,
 } from '@gaskiya/shared';
 import type { z } from 'zod';
-import { Roles } from '../common/auth/decorators.js';
+import { RequiresFeature, Roles } from '../common/auth/decorators.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { TwoStepService } from '../auth/two-step.service.js';
 import { MembersService } from './members.service.js';
@@ -51,6 +51,7 @@ export class MembersController {
 
   @Patch(':id/role')
   @Roles('ADMIN')
+  @RequiresFeature('TEAM')
   @HttpCode(204)
   changeRole(
     @Param('id', uuid) id: string,

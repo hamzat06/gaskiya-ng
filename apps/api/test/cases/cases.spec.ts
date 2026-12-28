@@ -625,7 +625,7 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
     ]);
   });
 
-  it('assigning colleagues needs the Firm plan or higher (the trial has everything)', async () => {
+  it('assigning colleagues needs the Chambers plan or higher (the trial has everything)', async () => {
     const { admin, slug, firm, adminMembershipId } = await h.newFirm();
     const { membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER');
     const client = await addClient(admin);
@@ -636,7 +636,7 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
     });
     const r = await admin.put(`/cases/${kase.id}/assignees`, { membershipIds: [lawyerId] });
     expect(r.status).toBe(403);
-    expect(r.body.error.message).toMatch(/Firm plan/);
+    expect(r.body.error.message).toMatch(/Chambers plan/);
     const self = await admin.put(`/cases/${kase.id}/assignees`, {
       membershipIds: [adminMembershipId],
     });
