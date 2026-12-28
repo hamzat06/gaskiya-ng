@@ -156,6 +156,10 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 3. [x] **Notification settings** (28 Dec): Settings → Notifications. Each person picks when (the day before, the morning of, or both) and how (email; SMS and WhatsApp show "Coming soon" until Termii is on, and the API refuses them). Admins switch "Send updates to clients" and "Staff assigned to the case can send updates" (both off by default, audited). Screens: docs/screens/notification-settings/.
    - [x] **SMS and WhatsApp reminders**: the reminder job follows each person's choices (SMS and WhatsApp only once switched on; falls back to email). WhatsApp also needs its approved template.
    - [x] **Client updates**: a "Tell the client" tick on Add a hearing and on recording an adjournment. Fixed words starting with the firm's name; no notes or reasons. Needs the client's "Agreed to receive updates" (who and when recorded, audited). Queued with retries, sent once per hearing date ("Client told by … " on the hearing); a moved hearing can be sent again.
+3a. [x] **Three small items** (28 Dec):
+   - [x] Web address fills in from the firm name ("Just me": from the practice name, which follows your name) and stops following once edited. Reserved names (www, api, app, admin, staging, test, dev, help, support, mail, email, status, billing, pricing, login, signup, docs, blog, static, assets, cdn, auth) show "Not available" and sign-up refuses them. Screens: docs/screens/signup-web-address/.
+   - [x] **Tell the client** button on an upcoming hearing in the case's list, for when the tick was missed. Same rules; asks first. Screens: docs/screens/tell-client-button/.
+   - [x] Weekend warning on adding, moving or adjourning a hearing to a Saturday or Sunday (Lagos): "Courts don't usually sit on weekends. Keep this date?" with Keep / Change. Never a block; the API accepts weekends. Screens: docs/screens/weekend-warning/.
 4. [ ] **Invoicing the firm's clients**:
    - [ ] Line items, VAT option, due date, linked to a client and optionally a case.
    - [ ] Statuses: draft, sent, part-paid, paid, overdue, cancelled.

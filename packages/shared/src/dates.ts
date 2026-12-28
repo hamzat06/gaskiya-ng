@@ -44,7 +44,9 @@ export const DEFAULT_HEARING_TIME = '09:00';
 /** The UTC instant of a Lagos date and "HH:mm" time. */
 export function lagosInstant(dateKey: string, time: string | null = null): Date {
   const [h, m] = (time ?? DEFAULT_HEARING_TIME).split(':').map(Number);
-  return new Date(Date.parse(`${dateKey}T00:00:00Z`) + ((h ?? 0) * 60 + (m ?? 0)) * 60_000 - LAGOS_OFFSET_MS);
+  return new Date(
+    Date.parse(`${dateKey}T00:00:00Z`) + ((h ?? 0) * 60 + (m ?? 0)) * 60_000 - LAGOS_OFFSET_MS,
+  );
 }
 
 /** "Today", "Tomorrow", "Yesterday" or "Tue 14 Jan 2027" for a Lagos calendar date. */
@@ -134,7 +136,10 @@ export const DATE_RANGE_LABEL: Record<DateRange, string> = {
 };
 
 /** The calendar dates a quick range covers, in Lagos, as of `today`. */
-export function resolveDateRange(range: DateRange, today = lagosDateKey()): { from: string; to: string } {
+export function resolveDateRange(
+  range: DateRange,
+  today = lagosDateKey(),
+): { from: string; to: string } {
   const week = startOfWeek(today);
   const month = monthOf(today);
   switch (range) {
@@ -165,4 +170,13 @@ export function monthGrid(month: string): string[][] {
   return Array.from({ length: 6 }, (_, w) =>
     Array.from({ length: 7 }, (_, d) => addDays(start, w * 7 + d)),
   );
+}
+
+/**
+ * True for a Saturday or Sunday. A date key is already a Lagos calendar date, so its weekday is
+ * the Lagos weekday. Hearing forms warn on these (28 Dec 2026); nothing refuses them.
+ */
+export function isWeekendDateKey(key: string): boolean {
+  const day = new Date(`${key}T00:00:00Z`).getUTCDay();
+  return day === 0 || day === 6;
 }

@@ -18,7 +18,13 @@ import {
   purposeText,
   whenText,
 } from './hearing-bits';
-import { DeleteHearing, HearingFormDialog, OutcomeDialog } from './hearing-dialogs';
+import {
+  DeleteHearing,
+  HearingFormDialog,
+  OutcomeDialog,
+  useRefreshHearings,
+} from './hearing-dialogs';
+import { TellClientButton } from './tell-client';
 
 /**
  * A case's hearings as a timeline, newest first, with the one that needs attention (outcome
@@ -94,6 +100,7 @@ export function CaseHearings({ caseId }: { caseId: string }) {
 /** The hearing that needs attention now, with its main action as a full button. */
 function FocusHearing({ h }: { h: Hearing }) {
   const missing = h.state === 'MISSING';
+  const refresh = useRefreshHearings();
   return (
     <div
       className={cn(
@@ -141,12 +148,14 @@ function FocusHearing({ h }: { h: Hearing }) {
             }
           />
         ) : null}
+        <TellClientButton hearing={h} onDone={() => refresh(h.caseId)} />
       </div>
     </div>
   );
 }
 
 function TimelineItem({ h, last }: { h: Hearing; last: boolean }) {
+  const refresh = useRefreshHearings();
   return (
     <li className="relative flex items-start gap-4 pb-5 last:pb-0">
       {!last ? (
@@ -241,6 +250,7 @@ function TimelineItem({ h, last }: { h: Hearing; last: boolean }) {
                 }
               />
             ) : null}
+            <TellClientButton hearing={h} onDone={() => refresh(h.caseId)} />
           </div>
         ) : null}
       </div>

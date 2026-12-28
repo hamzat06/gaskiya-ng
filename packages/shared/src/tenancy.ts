@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Subdomains that can never be a firm slug. */
+/** Subdomains that can never be a firm slug (list confirmed 28 Dec 2026). */
 export const RESERVED_SLUGS = [
   'www',
   'api',
@@ -21,6 +21,9 @@ export const RESERVED_SLUGS = [
   'blog',
   'billing',
   'staging',
+  'test',
+  'dev',
+  'pricing',
 ] as const;
 
 /** 3–30 characters, a–z, 0–9 and hyphens, not starting or ending with a hyphen. */

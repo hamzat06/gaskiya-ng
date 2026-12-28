@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { addDays, lagosDateKey } from '@gaskiya/shared';
+import { addDays, isWeekendDateKey, lagosDateKey } from '@gaskiya/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
@@ -105,6 +105,22 @@ describe('Scheduling hearings', () => {
     });
     expect(bad.status).toBe(400);
     expect(Object.keys(bad.body.error.fields).sort()).toEqual(['date', 'purposeDetail', 'time']);
+  });
+
+  it('weekends: a warning in the app only; the API accepts Saturday and Sunday dates', async () => {
+    expect(isWeekendDateKey('2027-01-16')).toBe(true); // Saturday
+    expect(isWeekendDateKey('2027-01-17')).toBe(true); // Sunday
+    expect(isWeekendDateKey('2027-01-18')).toBe(false); // Monday
+    expect(isWeekendDateKey('2027-01-15')).toBe(false); // Friday
+    const { admin, kase } = await team();
+    let sat = addDays(today(), 7);
+    while (new Date(`${sat}T00:00:00Z`).getUTCDay() !== 6) sat = addDays(sat, 1);
+    const added = await admin.post(`/cases/${kase.id}/hearings`, { date: sat, purpose: 'MENTION' });
+    expect(added.status).toBe(201);
+    const sun = addDays(sat, 1);
+    const moved = await admin.put(`/hearings/${added.body.id}`, { date: sun, purpose: 'MENTION' });
+    expect(moved.status).toBe(200);
+    expect(moved.body.date).toBe(sun);
   });
 
   it('reschedule or cancel until an outcome is recorded', async () => {

@@ -185,4 +185,3 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 ## From 28 Dec (notification settings)
 - Termii delivery receipts: a webhook that moves SMS and WhatsApp entries in NotificationLog from SENT to DELIVERED or FAILED. Build it once the keys exist, so the signature check can be tested against real Termii requests.
-- A "Tell the client" button on an upcoming hearing, for when the tick was missed while adding it.

@@ -202,6 +202,7 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 - [x] Record the outcome with an adjournment reason and next date; the next hearing is created automatically.
 - [x] A past hearing with no outcome is flagged “outcome missing” on the dashboard.
 - [x] Upcoming-hearings view for the firm, with a “My hearings” filter.
+- [x] Added 28 Dec 2026: adding, moving or adjourning a hearing to a Saturday or Sunday (Lagos) warns “Courts don’t usually sit on weekends. Keep this date?” (Keep / Change). A warning only; the API accepts weekend dates.
 - [x] Added 28 Dec 2026: filter hearings by dates (quick ranges or chosen dates), court and, for Admins, any colleague; and a month calendar view with the same filters. Filters never widen what a Lawyer or Staff member can see.
 - [x] **Email reminders** to assigned lawyers 24 hours before each hearing, plus a 7:00 am Lagos-time digest of the day’s hearings. Sent through the job queue.
 

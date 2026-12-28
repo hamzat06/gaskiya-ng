@@ -11,7 +11,7 @@ import {
   type OutcomeResponse,
 } from '@gaskiya/shared';
 import { useQueryClient } from '@tanstack/react-query';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { type FieldValues, useForm, type UseFormRegister } from 'react-hook-form';
 import type { z } from 'zod';
 import { Alert } from '@/components/ui/alert';
@@ -35,6 +35,7 @@ import { applyApiError } from '@/lib/forms';
 import { cn } from '@/lib/utils';
 import { purposeText, whenText } from './hearing-bits';
 import { TellClientTick, tellClient, useClientUpdate } from './tell-client';
+import { useWeekendCheck } from './weekend-check';
 
 /** Everything that shows hearings, notes or a case's next hearing date. */
 export function useRefreshHearings() {
@@ -69,6 +70,8 @@ export function HearingFormDialog({
   const [formError, setFormError] = useState('');
   const [tell, setTell] = useState(false);
   const clientUpdate = useClientUpdate(caseId, open && !hearing);
+  const weekend = useWeekendCheck();
+  const formRef = useRef<HTMLFormElement>(null);
   const form = useForm<HearingValues>({
     resolver: zodResolver(HearingBody),
     defaultValues: hearing
@@ -81,10 +84,12 @@ export function HearingFormDialog({
       : { date: '', time: '', purpose: 'MENTION', purposeDetail: '' },
     shouldUnregister: true,
   });
-  const { register, handleSubmit, setError, formState, watch, reset } = form;
+  const { register, handleSubmit, setError, formState, watch, reset, setFocus } = form;
 
   const submit = handleSubmit(async (values) => {
     setFormError('');
+    // Only when the date is new: an unchanged weekend date was already kept once.
+    if (values.date !== hearing?.date && weekend.needsAnswer(values.date)) return;
     try {
       const saved = await api<Hearing>(
         hearing ? `/hearings/${hearing.id}` : `/cases/${caseId}/hearings`,
@@ -112,7 +117,10 @@ export function HearingFormDialog({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (!o) setFormError('');
+        if (!o) {
+          setFormError('');
+          weekend.reset();
+        }
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -123,7 +131,7 @@ export function HearingFormDialog({
             hearing ? whenText(hearing) : 'Leave the time blank if the court hasn’t given one.'
           }
         />
-        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+        <form ref={formRef} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogBody className="space-y-4">
             {formError ? <Alert>{formError}</Alert> : null}
             <ScheduleFields
@@ -136,6 +144,10 @@ export function HearingFormDialog({
             {!hearing ? (
               <TellClientTick status={clientUpdate.data} checked={tell} onChange={setTell} />
             ) : null}
+            {weekend.prompt(
+              () => formRef.current?.requestSubmit(),
+              () => setFocus('date'),
+            )}
           </DialogBody>
           <DialogFooter className={cn(hearing && 'sm:justify-between')}>
             {hearing ? (
@@ -340,6 +352,8 @@ export function OutcomeDialog({
   const [tell, setTell] = useState(false);
   const correcting = mode === 'correct';
   const clientUpdate = useClientUpdate(hearing.caseId, open && !correcting);
+  const weekend = useWeekendCheck();
+  const formRef = useRef<HTMLFormElement>(null);
   const defaults = (): OutcomeValues =>
     correcting
       ? {
@@ -371,11 +385,13 @@ export function OutcomeDialog({
     defaultValues: defaults(),
     shouldUnregister: true,
   });
-  const { register, handleSubmit, setError, setValue, formState, watch, reset } = form;
+  const { register, handleSubmit, setError, setValue, formState, watch, reset, setFocus } = form;
   const adjourned = watch('adjourned');
 
   const submit = handleSubmit(async (values) => {
     setFormError('');
+    const nextDate = values.adjourned ? values.next?.date : undefined;
+    if (nextDate !== hearing.nextHearing?.date && weekend.needsAnswer(nextDate)) return;
     try {
       const res = await api<OutcomeResponse>(`/hearings/${hearing.id}/outcome`, {
         method: correcting ? 'PUT' : 'POST',
@@ -408,7 +424,10 @@ export function OutcomeDialog({
         if (o) {
           reset(defaults());
           setTell(false);
-        } else setFormError('');
+        } else {
+          setFormError('');
+          weekend.reset();
+        }
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -417,7 +436,7 @@ export function OutcomeDialog({
           title={correcting ? 'Correct the outcome' : 'Record the outcome'}
           description={`${purposeText(hearing)} · ${whenText(hearing)}`}
         />
-        <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
+        <form ref={formRef} onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
           <DialogBody className="space-y-4">
             {formError ? <Alert>{formError}</Alert> : null}
             {!correcting ? (
@@ -485,6 +504,10 @@ export function OutcomeDialog({
                 {!correcting ? (
                   <TellClientTick status={clientUpdate.data} checked={tell} onChange={setTell} />
                 ) : null}
+                {weekend.prompt(
+                  () => formRef.current?.requestSubmit(),
+                  () => setFocus('next.date'),
+                )}
               </div>
             ) : correcting && hearing.nextHearing ? (
               <p className="text-[0.8125rem] text-muted-foreground">

@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { LOGIN_ERROR_MESSAGE } from '@gaskiya/shared';
+import { LOGIN_ERROR_MESSAGE, RESERVED_SLUGS } from '@gaskiya/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
@@ -159,6 +159,26 @@ describe('Sign-up', () => {
     expect((await c.get(`/auth/slug-available?slug=${uniq('free')}`)).body).toMatchObject({
       available: true,
     });
+
+    // Every reserved name (SPEC list of 28 Dec 2026): "Not available", and sign-up refuses it.
+    const required =
+      'www api app admin staging test dev help support mail email status billing pricing login signup docs blog static assets cdn'.split(
+        ' ',
+      );
+    expect(RESERVED_SLUGS).toEqual(expect.arrayContaining(required));
+    for (const slug of RESERVED_SLUGS) {
+      expect((await c.get(`/auth/slug-available?slug=${slug}`)).body).toMatchObject({
+        available: false,
+        reason: 'reserved',
+      });
+    }
+    for (const slug of ['test', 'pricing', 'dev']) {
+      const res = await c.post('/auth/signup', solo({ slug }));
+      expect(res.status).toBe(400);
+      expect(res.body.error.fields.slug).toEqual(['This name is reserved']);
+    }
+    // Upper case and spaces are read the same way.
+    expect((await c.get('/auth/slug-available?slug=%20Admin%20')).body.reason).toBe('reserved');
 
     const bad = await c.post('/auth/signup', solo({ slug: 'ab' }));
     expect(bad.status).toBe(400);

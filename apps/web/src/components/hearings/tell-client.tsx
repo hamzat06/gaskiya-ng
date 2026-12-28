@@ -3,10 +3,16 @@ import {
   CHANNEL_LABEL,
   CLIENT_UPDATE_BLOCK_TEXT,
   type ClientUpdateStatus,
+  type Hearing,
+  lagosDateKey,
   type TellClientResponse,
 } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
+import { Send } from 'lucide-react';
 import Link from 'next/link';
+import { useReadOnly } from '@/components/firm/firm-context';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { toast } from '@/components/ui/toaster';
 import { api, ApiError } from '@/lib/api';
 
@@ -84,4 +90,60 @@ export async function tellClient(hearingId: string, clientName: string) {
       description: err instanceof ApiError ? err.message : 'Try again from the case.',
     });
   }
+}
+
+/**
+ * "Tell the client" on an upcoming hearing in the case's list, for when the tick was missed
+ * (28 Dec 2026). Same rules as the tick; the API enforces them. Hidden once the client was told
+ * about this date, and when the firm or the person's role can't send.
+ */
+export function TellClientButton({
+  hearing,
+  onDone,
+}: {
+  hearing: Hearing;
+  onDone: () => Promise<unknown>;
+}) {
+  const readOnly = useReadOnly();
+  const upcoming =
+    hearing.state === 'UPCOMING' && hearing.canEdit && hearing.date >= lagosDateKey();
+  const q = useClientUpdate(hearing.caseId, upcoming && !hearing.clientToldAt && !readOnly);
+  const s = q.data;
+  if (!upcoming || hearing.clientToldAt || readOnly || !s) return null;
+  if (s.blocked === 'OFF' || s.blocked === 'NOT_ALLOWED') return null;
+  if (s.blocked)
+    return (
+      <span className="inline-flex min-h-9 items-center text-[0.8125rem] text-muted-foreground">
+        Tell the client: {CLIENT_UPDATE_BLOCK_TEXT[s.blocked].toLowerCase()}.&nbsp;
+        <Link
+          href={`/clients/${s.client.id}`}
+          className="font-medium text-emerald-strong hover:underline"
+        >
+          Open the client
+        </Link>
+      </span>
+    );
+  const by = s.channels.map((c) => CHANNEL_LABEL[c].toLowerCase()).join(' and ');
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button size="sm" variant="ghost" aria-label={`Tell the client about this hearing`}>
+          <Send aria-hidden /> Tell the client
+        </Button>
+      }
+      title={`Tell ${s.client.name} about this hearing?`}
+      description={`They get a message by ${by} with the court, date, time and purpose. Notes and reasons are never sent.`}
+      confirmLabel="Tell the client"
+      pendingLabel="Sending…"
+      onConfirm={async () => {
+        const res = await api<TellClientResponse>(`/hearings/${hearing.id}/tell-client`, {
+          method: 'POST',
+        });
+        await onDone();
+        toast.success(`${s.client.name} will be told`, {
+          description: `By ${res.channels.map((c) => CHANNEL_LABEL[c].toLowerCase()).join(' and ')}.`,
+        });
+      }}
+    />
+  );
 }

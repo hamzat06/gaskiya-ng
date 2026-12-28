@@ -37,8 +37,8 @@ export default function SignupPage() {
   }, []);
   const addFirmNote = addingFirm ? (
     <Alert tone="info" className="mb-5">
-      Use the email and password you already log in with. The new firm is added to your account,
-      and you stay in your other firms. Switch between them from the firm menu.
+      Use the email and password you already log in with. The new firm is added to your account, and
+      you stay in your other firms. Switch between them from the firm menu.
     </Alert>
   ) : null;
 
@@ -202,8 +202,12 @@ function SoloForm({ onBack }: { onBack: () => void }) {
   const emailValue = watch('email');
   useEffect(() => {
     if (!edited.current.firmName) setValue('firmName', fullName ?? '');
-    if (!slugTouched.get(form)) setValue('slug', suggestSlug(fullName ?? ''));
-  }, [fullName, setValue, form]);
+  }, [fullName, setValue]);
+  // The web address follows the practice name (itself your name until you change it), until edited.
+  const practiceName = watch('firmName');
+  useEffect(() => {
+    if (!slugTouched.get(form)) setValue('slug', suggestSlug(practiceName ?? ''));
+  }, [practiceName, setValue, form]);
   useEffect(() => {
     if (!edited.current.firmEmail) setValue('firmEmail', emailValue ?? '');
   }, [emailValue, setValue]);
