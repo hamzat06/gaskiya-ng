@@ -100,7 +100,7 @@ export default function AccountsAndFirmsHelp() {
         <li>
           Open the firm switcher and choose <strong>Add a firm</strong>, then{' '}
           <strong>Sign in with another email</strong>. Or open your account menu (your name, top
-          right) and choose <strong>Add another account</strong>.
+          right) and choose <strong>Sign in with another email</strong>.
         </li>
         <li>Log in with the other email and its password.</li>
         <li>
