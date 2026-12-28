@@ -1,15 +1,9 @@
 'use client';
-import {
-  type BillingInterval,
-  CONTACT_EMAIL,
-  PAID_PLANS,
-  PLAN_LABEL,
-  PLANS,
-  formatNaira,
-} from '@gaskiya/shared';
+import { type BillingInterval, PAID_PLANS, PLAN_LABEL, PLANS, formatNaira } from '@gaskiya/shared';
 import { Check } from 'lucide-react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { EnterpriseBand } from '@/components/billing/enterprise-band';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
@@ -129,19 +123,8 @@ export function PricingTable({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
         })}
       </ul>
 
-      <div className="mt-5 flex flex-col gap-4 rounded-xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <H className="font-display text-xl font-semibold">{PLAN_LABEL.ENTERPRISE}</H>
-          <p className="mt-1 text-muted-foreground">
-            More than 30 people, unlimited storage, and an onboarding and support agreement. Priced
-            for your firm.
-          </p>
-        </div>
-        <Button asChild variant="outline">
-          <a href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Gaskiya Enterprise')}`}>
-            Email {CONTACT_EMAIL}
-          </a>
-        </Button>
+      <div className="mt-5">
+        <EnterpriseBand headingLevel={headingLevel} />
       </div>
     </div>
   );

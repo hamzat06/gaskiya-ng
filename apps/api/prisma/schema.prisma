@@ -802,6 +802,26 @@ model BillingEvent {
   @@map("billing_events")
 }
 
+/// "Talk to us" about Enterprise, from the pricing table or Settings → Billing. Emailed to hello@.
+/// Not firm-owned: most come from people without an account. firm_id/user_id are set when an
+/// Admin sends it from inside a firm.
+model EnterpriseEnquiry {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  name      String
+  firmName  String   @map("firm_name")
+  email     String
+  phone     String?
+  firmSize  String   @map("firm_size")
+  message   String?
+  firmId    String?  @map("firm_id") @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("enterprise_enquiries")
+}
+
 /// Phase 2 stub: invoices to the firm's own clients.
 model Invoice {
   id             String        @id @default(uuid(7)) @db.Uuid

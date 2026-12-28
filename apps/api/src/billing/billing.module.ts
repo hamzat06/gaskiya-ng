@@ -7,14 +7,27 @@ import { MembershipsModule } from '../memberships/memberships.module.js';
 import { BillingController } from './billing.controller.js';
 import { BillingProcessor } from './billing.processor.js';
 import { BillingService } from './billing.service.js';
+import { FirmEnquiriesController, PublicEnquiriesController } from './enquiries.controller.js';
+import { EnquiriesService } from './enquiries.service.js';
 import { PaymentsService } from './payments.service.js';
 import { WebhookController } from './webhook.controller.js';
 import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 @Module({
   imports: [MembershipsModule, BullModule.registerQueue({ name: QUEUES.billing })],
-  controllers: [BillingController, WebhookController],
-  providers: [BillingService, PaymentsService, BillingProcessor, WelcomeEmailsService],
+  controllers: [
+    BillingController,
+    WebhookController,
+    PublicEnquiriesController,
+    FirmEnquiriesController,
+  ],
+  providers: [
+    BillingService,
+    PaymentsService,
+    BillingProcessor,
+    WelcomeEmailsService,
+    EnquiriesService,
+  ],
   exports: [BillingService, PaymentsService],
 })
 export class BillingModule implements OnApplicationBootstrap {

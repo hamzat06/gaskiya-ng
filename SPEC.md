@@ -127,7 +127,7 @@ Plans and prices carry over from the first build. Firms pay Gaskiya through Pays
 | Pro | ₦120,000 | ₦1,200,000 | 30 | 100 GB | + analytics |
 | Enterprise | custom | custom | unlimited | unlimited | contact sales only |
 
-Chambers was added on 28 Dec 2026. Every plan number lives in one config object, `PLANS` in `@gaskiya/shared`, read by both the API and the web app. Team invites, role changes and assigning colleagues to cases need Chambers or higher; the trial has everything.
+Enterprise is shown as a band under the four plans (pricing table and Settings → Billing) with a **Talk to us** form (decided 28 Dec 2026). The API saves each enquiry and emails hello@gaskiya.ng with the enquirer as reply-to; it never emails the address typed in. Limited to 5 an hour per address. Chambers was added on 28 Dec 2026. Every plan number lives in one config object, `PLANS` in `@gaskiya/shared`, read by both the API and the web app. Team invites, role changes and assigning colleagues to cases need Chambers or higher; the trial has everything.
 
 - [x] **Trial:** 14 days, all features unlocked, storage capped at 25 GB.
 - [x] **Trial seats:** “Just me” firms get 1 seat, “My firm” firms get 5.

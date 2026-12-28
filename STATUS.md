@@ -129,6 +129,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] **Renewal guard (new):** a daily check, and the first step of every retry, finds any firm with two Paystack subscriptions that can charge. Within 48 hours of the payment it stops the extra one at once and alerts you (Sentry, inspector, audit log); otherwise it warns and retries the switch.
 - [x] Paystack plan codes from `PAYSTACK_PLAN_*` when set, otherwise found or created by name.
 - [x] Plans page: four cards, "Most firms" on Chambers, founding price with the full price struck through, "Coming soon" lines.
+- [x] **Enterprise band (28 Dec):** under the four plans on the pricing table and Settings → Billing: evergreen band, four lines, **Talk to us** form (name, firm, email, optional phone, size, message) and hello@gaskiya.ng as text. Saved in `enterprise_enquiries` and emailed to hello@ with the enquirer as reply-to; nothing is emailed to the address typed in. 5 an hour per address; hidden bot field. From Billing it records the firm. Screens: docs/screens/enterprise-band/.
 
 ### Website
 - [x] Landing page, pricing page with billing FAQ, privacy and terms (drafts), sitemap, share image.

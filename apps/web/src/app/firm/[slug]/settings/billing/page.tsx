@@ -4,7 +4,6 @@ import {
   type BillingInterval,
   type BillingPaymentsResponse,
   type BillingSummary,
-  CONTACT_EMAIL,
   type ChoosePlanResponse,
   formatDate,
   formatNaira,
@@ -20,6 +19,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, CreditCard } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
+import { EnterpriseBand } from '@/components/billing/enterprise-band';
 import { PlanDialog } from '@/components/billing/plan-dialog';
 import { daysLeft } from '@/components/billing/subscription-banner';
 import { errorText } from '@/components/cases/data';
@@ -54,7 +54,7 @@ export default function BillingPage() {
 }
 
 function Billing() {
-  const { firm } = useFirm();
+  const { firm, me } = useFirm();
   const router = useRouter();
   const isAdmin = firm.membership.role === 'ADMIN';
   useEffect(() => {
@@ -103,22 +103,10 @@ function Billing() {
                 <PlanCard key={p} plan={p} interval={period} b={b} onDone={refresh} />
               ))}
             </div>
-            <Card className="flex flex-wrap items-center gap-x-6 gap-y-2 px-5 py-4 sm:px-6">
-              <div className="min-w-56 flex-1">
-                <p className="font-semibold">Enterprise</p>
-                <p className="text-sm text-muted-foreground">
-                  More than 30 people, unlimited storage, onboarding and a support agreement. Priced
-                  for your firm.
-                </p>
-              </div>
-              <Button asChild variant="outline">
-                <a
-                  href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Gaskiya Enterprise')}`}
-                >
-                  Contact {CONTACT_EMAIL}
-                </a>
-              </Button>
-            </Card>
+            <EnterpriseBand
+              headingLevel={3}
+              prefill={{ name: me.user.fullName, email: me.user.email, firmName: firm.name }}
+            />
           </section>
           <PaymentHistory />
         </>

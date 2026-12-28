@@ -8,6 +8,8 @@ export interface RenderedEmail {
   subject: string;
   text: string;
   html: string;
+  /** Replies go here instead of EMAIL_REPLY_TO (an Enterprise enquiry: reply to the enquirer). */
+  replyTo?: string;
 }
 
 const esc = (s: string) =>
@@ -542,4 +544,44 @@ export function firmReopenedTemplate(p: {
     `${p.adminName} has reopened ${p.firmName}. Nothing was deleted: its clients, cases, hearings, notes and documents are back as they were.`,
     `Open it here: ${p.firmUrl}`,
   ]);
+}
+
+export function enterpriseEnquiryTemplate(p: {
+  name: string;
+  firmName: string;
+  email: string;
+  phone: string | null;
+  firmSize: string;
+  message: string | null;
+  /** Set when an Admin sent it from inside an existing firm. */
+  fromFirm: { name: string; slug: string } | null;
+}): RenderedEmail {
+  const rows: [string, string][] = [
+    ['Name', p.name],
+    ['Firm', p.firmName],
+    ['Email', p.email],
+    ['Phone', p.phone ?? 'Not given'],
+    ['Size', p.firmSize],
+    ...(p.fromFirm
+      ? ([['Gaskiya firm', `${p.fromFirm.name} (${p.fromFirm.slug})`]] as [string, string][])
+      : []),
+  ];
+  const message = p.message ?? 'No message.';
+  return {
+    template: 'enterprise-enquiry',
+    subject: `Enterprise enquiry: ${p.firmName}`,
+    replyTo: p.email,
+    text: `${rows.map(([k, v]) => `${k}: ${v}`).join('\n')}\n\n${message}\n\nReply to this email to answer ${p.name}.`,
+    html: layout(
+      'New Enterprise enquiry',
+      `<table role="presentation" style="font-size:15px;line-height:1.6">${rows
+        .map(
+          ([k, v]) =>
+            `<tr><td style="padding-right:16px;color:#4b5550">${esc(k)}</td><td>${esc(v)}</td></tr>`,
+        )
+        .join(
+          '',
+        )}</table><p style="white-space:pre-wrap;margin-top:16px">${esc(message)}</p><p style="color:#4b5550">Reply to this email to answer ${esc(p.name)}.</p>`,
+    ),
+  };
 }
