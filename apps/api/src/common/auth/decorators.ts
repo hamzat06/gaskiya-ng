@@ -45,3 +45,11 @@ export type PlanFeature = 'TEAM';
 
 /** Only firms whose plan includes this feature (SPEC "Plans": Firm adds team invites). */
 export const RequiresFeature = (feature: PlanFeature) => SetMetadata(REQUIRES_FEATURE, feature);
+
+export const ALLOW_CLOSED_FIRM = 'gaskiya:allow-closed-firm';
+
+/**
+ * Still reachable while the firm is closed: what the closed screen needs (the current firm) and
+ * reopening it. Everything else in a closed firm is refused with FIRM_CLOSED.
+ */
+export const AllowClosedFirm = () => SetMetadata(ALLOW_CLOSED_FIRM, true);

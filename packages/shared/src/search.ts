@@ -165,6 +165,23 @@ export const UpdateFirmBody = z.object({
 });
 export type UpdateFirmBody = z.input<typeof UpdateFirmBody>;
 
+// ───────────── Closing a firm ─────────────
+
+/** Days a closed firm can still be reopened before its records are deleted for good. */
+export const FIRM_CLOSE_DAYS = 30;
+
+export const CloseFirmBody = z.object({
+  /** The firm's name, typed out, so it can't be closed by a slip. Compared ignoring case and spaces. */
+  firmName: z.string().trim().min(1, 'Type the firm’s name'),
+  password: z.string().min(1, 'Enter your password'),
+});
+export type CloseFirmBody = z.input<typeof CloseFirmBody>;
+
+export const ReopenFirmBody = z.object({
+  password: z.string().min(1, 'Enter your password'),
+});
+export type ReopenFirmBody = z.input<typeof ReopenFirmBody>;
+
 export const MAX_LOGO_BYTES = 1024 * 1024;
 export const LOGO_ACCEPT = 'image/png,image/jpeg,image/webp';
 

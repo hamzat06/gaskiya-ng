@@ -566,10 +566,13 @@ export class BillingService {
   }
 
   /** Stop renewals. Access lasts to the end of the paid period (SPEC "Cancellation"). */
-  async cancel(): Promise<void> {
+  async cancel(opts: { firmClosing?: boolean } = {}): Promise<void> {
     const me = currentMember();
     const { sub, firm } = await this.load();
-    if (firm.subscriptionStatus !== 'ACTIVE' || !sub) {
+    if (opts.firmClosing) {
+      // Closing the firm: stop any renewal (also one still being retried); nothing to do otherwise.
+      if (!sub || !['ACTIVE', 'GRACE'].includes(firm.subscriptionStatus)) return;
+    } else if (firm.subscriptionStatus !== 'ACTIVE' || !sub) {
       throw Errors.conflict('Only an active plan can be cancelled.');
     }
     if (sub.paystackSubscriptionCode && sub.paystackEmailToken) {
@@ -596,7 +599,10 @@ export class BillingService {
         },
       });
       await tx.firm.update({ where: { id: me.firmId }, data: { subscriptionStatus: 'CANCELLED' } });
-      await this.audit(tx, 'billing.cancelled', { until: sub.currentPeriodEnd?.toISOString() });
+      await this.audit(tx, 'billing.cancelled', {
+        until: sub.currentPeriodEnd?.toISOString(),
+        ...(opts.firmClosing ? { because: 'firm closed' } : {}),
+      });
     });
     this.syncContext(firm.plan, 'CANCELLED');
   }

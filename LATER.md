@@ -29,7 +29,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 ## From Day 3 (invites and members)
 
-- Firms left with no members (their only member closed the account): decide whether to export, then delete, their data after a grace period. Today they stay, untouched.
+- Firms left with no members (their only member closed the account): built 28 Dec. They are closed automatically and deleted for good after 30 days, the same as an Admin closing a firm. Before deleting, an Excel export (Phase 2) could be emailed to the closer.
 - Invite sending: per-invite resend pace (1 a minute), seat limits, and a per-firm cap of 30 invite emails an hour (built 28 Dec).
 - Email a member when they are removed or reactivated ("You no longer have access to X"). Built 27 Dec (Phase 1 extras).
 - Members list for case assignment pickers (Lawyers need to see colleagues' names on 30 Dec); `GET /members` is Admin-only today.
@@ -103,7 +103,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Business address and registration (CAC) number: not shown anywhere yet. Add to the footer, terms and privacy once settled; the NDPA expects a controller to say who it is.
 - VAT: prices are shown without any VAT statement. Confirm with an accountant whether Gaskiya charges VAT and say "prices include/exclude VAT" on the pricing page and receipts.
 - Data locations: the privacy policy says some providers store data outside Nigeria. Name the regions (Railway, Bunny, Resend, Sentry) once the hosting regions are chosen at deploy, and check NDPA transfer rules.
-- Privacy promises to make good on: database backups kept 14 days (built in the 4 Jan row); a way to export and delete a leaving firm's records (today by request to support).
+- Privacy promises to make good on: database backups kept 14 days (built in the 4 Jan row); deleting a leaving firm's records is built (Settings → Firm → Close this firm, 28 Dec); exporting them comes with Phase 2 Excel export. Note in the privacy policy that backups holding a closed firm's data expire within 14 days of its deletion.
 - Price-change notice: the terms promise 30 days' email notice before a price change. There's no tooling for that yet; do it by hand if prices change.
 - Dark mode (app and website): light only for now (CLAUDE.md). Needs dark brand tokens that still pass 4.5:1, dark screenshots, and checks in both modes. Revisit if testers ask.
 - Marketing screenshots come from a demo firm with made-up names (script kept outside the repo). Retake them when the screens change.
@@ -150,3 +150,20 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Later, if asked for: several accounts (different emails) signed in at once in one browser, Slack
   style. Needs per-account cookie pairs, an account picker, per-tab account choice and refresh
   rotation per account. Until then, firms are asked to invite the email a person already uses.
+
+## Closing a firm (28 Dec)
+
+- Built: an Admin closes the firm (types its name and their password). Everyone loses access at
+  once, members are emailed, invites are cancelled, a paid plan stops renewing, reminders stop.
+  Admins can reopen it for 30 days; then a daily job (02:30 Lagos) deletes its records and files.
+  The firm row stays as a stub ("Closed firm", web address freed) because the audit log can't be
+  deleted and Gaskiya keeps its own subscription payment records.
+- Later: offer the Phase 2 Excel export in the close dialog ("download everything first").
+- Later: a support tool to reopen a firm that closed itself when its last member left.
+
+## API docs (28 Dec)
+
+- Not needed while the web app is the API's only caller: the contract lives once, in the Zod
+  schemas of @gaskiya/shared. When a mobile app, a partner integration or a public API arrives,
+  generate OpenAPI from those schemas (Zod 4 `toJSONSchema`) and serve a viewer behind login or in
+  development only, never as a public map of the API.

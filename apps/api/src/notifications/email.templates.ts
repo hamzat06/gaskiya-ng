@@ -512,3 +512,34 @@ export function welcomeTipTemplate(p: {
     footer,
   ]);
 }
+
+/** To every active member when an Admin closes the firm. */
+export function firmClosedTemplate(p: {
+  name: string;
+  firmName: string;
+  adminName: string;
+  purgeOn: string;
+  isAdmin: boolean;
+  firmUrl: string;
+}): RenderedEmail {
+  return notice('firm.closed', `${p.firmName} has been closed on Gaskiya`, p.name, [
+    `${p.adminName} has closed ${p.firmName} on Gaskiya. Its clients, cases, hearings, notes and documents can no longer be opened, and no more reminders will be sent.`,
+    `Everything will be deleted for good on ${p.purgeOn}.`,
+    p.isAdmin
+      ? `As an Admin, you can reopen it before then and everything comes back as it was: ${p.firmUrl}`
+      : `If this was a mistake, ask an Admin of ${p.firmName} to reopen it before then.`,
+  ]);
+}
+
+/** To every active member when an Admin reopens a closed firm. */
+export function firmReopenedTemplate(p: {
+  name: string;
+  firmName: string;
+  adminName: string;
+  firmUrl: string;
+}): RenderedEmail {
+  return notice('firm.reopened', `${p.firmName} is open again on Gaskiya`, p.name, [
+    `${p.adminName} has reopened ${p.firmName}. Nothing was deleted: its clients, cases, hearings, notes and documents are back as they were.`,
+    `Open it here: ${p.firmUrl}`,
+  ]);
+}

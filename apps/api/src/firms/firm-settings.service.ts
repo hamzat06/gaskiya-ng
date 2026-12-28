@@ -26,7 +26,7 @@ const LOGO_TYPES: Record<string, string> = {
 
 /** `/logos/{firmId}/{version}.{ext}`: a new version on every upload, so it can be cached forever. */
 export const LOGO_PATH = /^\/logos\/([0-9a-f-]{36})\/([0-9a-f]{12})\.(png|jpg|webp)$/;
-const logoKey = (firmId: string, file: string) => `${firmId}/branding/${file}`;
+export const logoKey = (firmId: string, file: string) => `${firmId}/branding/${file}`;
 
 export interface LogoFile {
   originalname: string;

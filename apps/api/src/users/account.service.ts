@@ -1,7 +1,13 @@
-import { LimitsService, MAX_CODE_ATTEMPTS } from '../auth/limits.service.js';
-import { accountEntry, auditAccount, changedFields } from '../audit/audit.js';
+import { LimitsService } from '../auth/limits.service.js';
+import { confirmPassword } from '../auth/confirm-password.js';
+import { accountEntry, auditAccount, auditFirm, changedFields } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
-import type { ChangeEmailBody, ChangePasswordBody, UpdateProfileBody } from '@gaskiya/shared';
+import {
+  type ChangeEmailBody,
+  type ChangePasswordBody,
+  FIRM_CLOSE_DAYS,
+  type UpdateProfileBody,
+} from '@gaskiya/shared';
 import type { z } from 'zod';
 import { env } from '../config/env.js';
 import {
@@ -16,7 +22,7 @@ import { EmailService } from '../notifications/email.service.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { SessionsService } from '../auth/sessions.service.js';
 import { runAsFirm } from '../common/context/request-context.js';
-import { AppError, Errors } from '../common/http/app-error.js';
+import { Errors } from '../common/http/app-error.js';
 import { MembersService } from '../memberships/members.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -37,30 +43,49 @@ export class AccountService {
     private readonly limits: LimitsService,
   ) {}
 
-  /**
-   * The password check behind changing email or password and closing the account: 5 wrong
-   * tries in 15 minutes pause it, so a stolen session can't be used to guess the password.
-   */
-  private async confirmPassword(
+  private confirmPassword(
     user: { id: string; passwordHash: string | null },
     password: string,
     field: string,
   ): Promise<void> {
-    const key = `confirm-password:${user.id}`;
-    if ((await this.limits.attempts(key)) >= MAX_CODE_ATTEMPTS) {
-      throw new AppError(
-        'RATE_LIMITED',
-        429,
-        'Too many wrong passwords. Wait 15 minutes, then try again.',
-      );
-    }
-    if (!(await this.passwords.check(password, user.passwordHash))) {
-      await this.limits.failAttempt(key, 15 * 60);
-      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
-        [field]: ['That password is not right.'],
+    return confirmPassword(
+      { limits: this.limits, passwords: this.passwords },
+      user,
+      password,
+      field,
+    );
+  }
+
+  /**
+   * A firm left with no active members (its only member closed their account) is closed, as if
+   * an Admin had closed it: deleted for good after FIRM_CLOSE_DAYS unless support reopens it.
+   */
+  private async closeIfEmpty(firmId: string, user: { id: string; fullName: string }) {
+    await this.prisma.db.$transaction(async (tx) => {
+      const left = await tx.membership.count({ where: { status: 'ACTIVE' } });
+      const firm = await tx.firm.findFirstOrThrow({ select: { closedAt: true } });
+      if (left || firm.closedAt) return;
+      const now = new Date();
+      const purgeAfter = new Date(now.getTime() + FIRM_CLOSE_DAYS * 864e5);
+      await tx.firm.update({
+        where: { id: firmId },
+        data: { closedAt: now, closedById: user.id, closedByName: user.fullName, purgeAfter },
       });
-    }
-    await this.limits.resetAttempts(key);
+      await tx.invite.updateMany({
+        where: { acceptedAt: null, cancelledAt: null },
+        data: { cancelledAt: now },
+      });
+      await auditFirm(
+        tx,
+        {
+          action: 'firm.closed',
+          entity: 'firm',
+          entityId: firmId,
+          changes: { purgeAfter: purgeAfter.toISOString(), because: 'last member closed account' },
+        },
+        { id: user.id, name: user.fullName },
+      );
+    });
   }
 
   /** Name and phone. Notes, hearings and documents keep the name they were written under. */
@@ -225,6 +250,7 @@ export class AccountService {
     // Each firm under its own lock (re-checks the last-Admin rule), then the account itself.
     for (const m of memberships) {
       await runAsFirm(m.firm, () => this.members.depart(m.id, userId, { soleMemberMayGo: true }));
+      await runAsFirm(m.firm, () => this.closeIfEmpty(m.firm.id, user));
     }
     await this.prisma.unscoped.$transaction([
       this.prisma.unscoped.user.update({

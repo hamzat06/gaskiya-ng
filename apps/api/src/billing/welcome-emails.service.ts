@@ -34,6 +34,7 @@ export class WelcomeEmailsService {
     const firms = await this.prisma.unscoped.firm.findMany({
       where: {
         subscriptionStatus: 'TRIAL',
+        closedAt: null,
         createdAt: { gte: new Date(now.getTime() - 9 * DAY_MS) },
       },
       select: {

@@ -3,7 +3,7 @@ import { Reflector } from '@nestjs/core';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { RequestContextStore } from '../context/request-context.js';
 import { AppError, Errors } from '../http/app-error.js';
-import { IS_PUBLIC, NO_FIRM } from './decorators.js';
+import { ALLOW_CLOSED_FIRM, IS_PUBLIC, NO_FIRM } from './decorators.js';
 
 /**
  * The subdomain decides the firm (decision A, 26 Dec 2026). On every firm request this looks up
@@ -42,6 +42,8 @@ export class MembershipGuard implements CanActivate {
             plan: true,
             trialEndsAt: true,
             requireTwoStep: true,
+            closedAt: true,
+            purgedAt: true,
             subscription: {
               select: {
                 currentPeriodEnd: true,
@@ -55,7 +57,15 @@ export class MembershipGuard implements CanActivate {
       },
     });
     // Same answer whether the firm doesn't exist or the user isn't in it.
-    if (!membership) throw Errors.noFirmAccess();
+    if (!membership || membership.firm.purgedAt) throw Errors.noFirmAccess();
+
+    // A closed firm: only the closed screen and reopening, until its records are deleted.
+    if (
+      membership.firm.closedAt &&
+      !this.reflector.getAllAndOverride<boolean>(ALLOW_CLOSED_FIRM, targets)
+    ) {
+      throw new AppError('FIRM_CLOSED', 403, `${membership.firm.name} has been closed.`);
+    }
 
     // The firm requires two-step login and this account hasn't set it up: nothing in the firm
     // until it has. Setting it up uses account routes (/me/two-step), which skip this guard.
@@ -73,6 +83,8 @@ export class MembershipGuard implements CanActivate {
       trialEndsAt,
       requireTwoStep: _r,
       name: _n,
+      closedAt: _c,
+      purgedAt: _p,
       ...firm
     } = membership.firm;
     ctx.firm = {

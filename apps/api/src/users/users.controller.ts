@@ -39,7 +39,7 @@ import { AccountService } from './account.service.js';
 import { RequestContextStore } from '../common/context/request-context.js';
 import { AuthRateLimit, NoFirm } from '../common/auth/decorators.js';
 import { Errors } from '../common/http/app-error.js';
-import { SessionsService } from '../auth/sessions.service.js';
+import { openToMember, SessionsService } from '../auth/sessions.service.js';
 import { TwoStepService } from '../auth/two-step.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { describeDevice } from './device.js';
@@ -162,13 +162,21 @@ export class UsersController {
         totpEnabledAt: true,
         twoStepResetAt: true,
         memberships: {
-          where: { status: 'ACTIVE' },
+          // A closed firm stays listed (marked) only for its Admins, who can reopen it.
+          where: openToMember,
           orderBy: { createdAt: 'asc' },
           select: {
             id: true,
             role: true,
             firm: {
-              select: { id: true, name: true, slug: true, logoUrl: true, brandColour: true },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                logoUrl: true,
+                brandColour: true,
+                closedAt: true,
+              },
             },
           },
         },
@@ -196,6 +204,7 @@ export class UsersController {
         role: m.role,
         logoUrl: m.firm.logoUrl,
         brandColour: m.firm.brandColour,
+        closed: !!m.firm.closedAt,
       })),
       activeFirmId: session?.activeFirmId ?? null,
     };

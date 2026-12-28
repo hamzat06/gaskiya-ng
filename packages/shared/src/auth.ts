@@ -158,6 +158,8 @@ export const MyFirm = z.object({
   role: Role,
   logoUrl: z.string().nullable(),
   brandColour: z.string().nullable(),
+  /** Closed by an Admin: only its Admins can open it, to reopen it. */
+  closed: z.boolean(),
 });
 export type MyFirm = z.infer<typeof MyFirm>;
 
@@ -210,6 +212,15 @@ export const CurrentFirmResponse = z.object({
   /** Admins have made two-step login compulsory for every member. */
   requireTwoStep: z.boolean(),
   membership: z.object({ id: z.string(), role: Role }),
+  /** Set while the firm is closed: the app shows the closed screen instead of the firm. */
+  closed: z
+    .object({
+      closedAt: z.iso.datetime(),
+      closedByName: z.string().nullable(),
+      /** Records and files are deleted for good after this. */
+      purgeAfter: z.iso.datetime(),
+    })
+    .nullable(),
 });
 export type CurrentFirmResponse = z.infer<typeof CurrentFirmResponse>;
 
@@ -273,6 +284,7 @@ export const ErrorCode = z.enum([
   'SEATS_TO_FREE',
   'PAYMENT_FAILED',
   'TWO_STEP_REQUIRED',
+  'FIRM_CLOSED',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { AuthCard } from '@/components/auth/auth-card';
 import { TwoStepSetup } from '@/components/auth/two-step-setup';
+import { FirmClosedScreen } from '@/components/firm/close-firm';
 import { FirmContext } from '@/components/firm/firm-context';
 import { AppShell, logout } from '@/components/shell/app-shell';
 import { Button } from '@/components/ui/button';
@@ -57,6 +58,8 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
       </div>
     );
   }
+
+  if (firm.data.closed) return <FirmClosedScreen firm={firm.data} me={me.data} />;
 
   return (
     <FirmContext.Provider value={{ firm: firm.data, me: me.data }}>

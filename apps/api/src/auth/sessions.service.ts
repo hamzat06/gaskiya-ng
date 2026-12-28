@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Role } from '@gaskiya/shared';
 import { auditAccount } from '../audit/audit.js';
+import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   REFRESH_TTL_SECONDS,
@@ -42,7 +43,7 @@ export class SessionsService {
   /** The user's active membership to land in, or null (none, or several to choose from). */
   async landingFirm(userId: string, preferredFirmId?: string | null): Promise<ActiveFirm | null> {
     const memberships = await this.prisma.unscoped.membership.findMany({
-      where: { userId, status: 'ACTIVE' },
+      where: { userId, ...openToMember },
       select: { id: true, firmId: true, role: true },
     });
     const preferred = preferredFirmId && memberships.find((m) => m.firmId === preferredFirmId);
@@ -52,7 +53,7 @@ export class SessionsService {
 
   async activeMembership(userId: string, firmId: string): Promise<ActiveFirm | null> {
     const m = await this.prisma.unscoped.membership.findFirst({
-      where: { userId, firmId, status: 'ACTIVE' },
+      where: { userId, firmId, ...openToMember },
       select: { id: true, firmId: true, role: true },
     });
     return m ? { firmId: m.firmId, membershipId: m.id, role: m.role } : null;
@@ -228,3 +229,10 @@ const SESSION_END_ACTION = {
   reuse: 'account.refresh_reuse_detected',
   race: 'account.session_ended_race',
 } as const;
+
+/** An active membership of a firm that isn't closed, or that the person can reopen (Admin). */
+export const openToMember = {
+  status: 'ACTIVE',
+  firm: { purgedAt: null },
+  OR: [{ firm: { closedAt: null } }, { role: 'ADMIN' }],
+} satisfies Prisma.MembershipWhereInput;

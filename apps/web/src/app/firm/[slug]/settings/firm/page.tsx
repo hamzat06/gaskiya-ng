@@ -18,6 +18,7 @@ import type { z } from 'zod';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
 import { WriteArea } from '@/components/firm/write-area';
+import { CloseFirmCard } from '@/components/firm/close-firm';
 import { FirmTile } from '@/components/firm/firm-tile';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -61,13 +62,17 @@ export default function FirmSettingsPage() {
   if (q.error) return <Alert>{errorText(q.error, 'Could not load firm settings.')}</Alert>;
   if (!q.data) return <ListSkeleton rows={4} />;
   return (
-    <WriteArea>
-      <div className="space-y-6">
-        <BrandCard profile={q.data} />
-        <DetailsForm profile={q.data} />
-        <RequireTwoStepCard />
-      </div>
-    </WriteArea>
+    <div className="space-y-6">
+      <WriteArea>
+        <div className="space-y-6">
+          <BrandCard profile={q.data} />
+          <DetailsForm profile={q.data} />
+          <RequireTwoStepCard />
+        </div>
+      </WriteArea>
+      {/* Outside WriteArea: closing must work even when the plan has ended. */}
+      <CloseFirmCard firmName={q.data.name} />
+    </div>
   );
 }
 

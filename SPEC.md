@@ -92,6 +92,11 @@ A person has one `User` account and a `Membership` in each firm they belong to, 
 - [x] Closing a whole account erases email, password and phone; the firms’ records keep the stored name as “Name (account closed)”.
 - [x] An Admin cannot leave or be removed if they are the firm’s last Admin.
 
+Added 28 Dec 2026 (beyond the Phase 1 boxes): an Admin can close the whole firm from Settings →
+Firm, with the firm's name typed and their password. Nobody can open it while closed; Admins can
+reopen it for 30 days, then its records and files are deleted for good. A firm whose last member
+closes their account is closed the same way.
+
 ### Sessions
 
 - [x] Access JWT valid 15 minutes: `{sub, active_firm_id, membership_id, role}`. Switching firms issues a new one after checking the membership is active.

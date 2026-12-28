@@ -267,6 +267,14 @@ model Firm {
   storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
   /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
   storageWarnLevel    Int                @default(0) @map("storage_warn_level")
+  /// An Admin closed the firm (or its last member left). Only reopening works until purgeAfter.
+  closedAt            DateTime?          @map("closed_at") @db.Timestamptz(3)
+  closedById          String?            @map("closed_by_id") @db.Uuid
+  closedByName        String?            @map("closed_by_name")
+  /// When the daily job deletes the firm's records and files for good.
+  purgeAfter          DateTime?          @map("purge_after") @db.Timestamptz(3)
+  /// Set once deleted: the row stays as a stub so the audit log and Gaskiya's billing records keep their firm.
+  purgedAt            DateTime?          @map("purged_at") @db.Timestamptz(3)
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
@@ -291,6 +299,7 @@ model Firm {
   auditLogs            AuditLog[]
   judgesAdded          Judge[]
 
+  @@index([purgeAfter])
   @@map("firms")
 }
 

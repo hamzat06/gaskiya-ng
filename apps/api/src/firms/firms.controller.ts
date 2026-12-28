@@ -13,7 +13,9 @@ import {
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import {
+  CloseFirmBody,
   FirmTwoStepBody,
+  ReopenFirmBody,
   type CurrentFirmResponse,
   type FirmProfile,
   MAX_LOGO_BYTES,
@@ -22,11 +24,18 @@ import {
 } from '@gaskiya/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
-import { Public, Roles } from '../common/auth/decorators.js';
+import {
+  AllowClosedFirm,
+  AllowWhenExpired,
+  AuthRateLimit,
+  Public,
+  Roles,
+} from '../common/auth/decorators.js';
 import { RequestContextStore } from '../common/context/request-context.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { LogoUploadErrorInterceptor } from '../documents/upload-error.interceptor.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { FirmClosureService } from './firm-closure.service.js';
 import { FirmSettingsService, type LogoFile } from './firm-settings.service.js';
 
 @Controller()
@@ -34,10 +43,12 @@ export class FirmsController {
   constructor(
     private readonly prisma: PrismaService,
     private readonly settings: FirmSettingsService,
+    private readonly closure: FirmClosureService,
   ) {}
 
   /** The subdomain's firm, for the app shell. Firm-scoped: only reachable by its members. */
   @Get('firms/current')
+  @AllowClosedFirm()
   async current(): Promise<CurrentFirmResponse> {
     const ctx = RequestContextStore.get()!;
     const firm = await this.prisma.db.firm.findFirstOrThrow({
@@ -58,7 +69,41 @@ export class FirmsController {
       onboardingCompleted: firm.onboardingCompleted,
       requireTwoStep: firm.requireTwoStep,
       membership: ctx.membership!,
+      closed:
+        firm.closedAt && firm.purgeAfter
+          ? {
+              closedAt: firm.closedAt.toISOString(),
+              closedByName: firm.closedByName,
+              purgeAfter: firm.purgeAfter.toISOString(),
+            }
+          : null,
     };
+  }
+
+  // ── Closing the firm (Admins; the password and the firm's name, typed) ──
+
+  /** Also when the plan has ended: closing must never need paying first. */
+  @Post('firm/close')
+  @Roles('ADMIN')
+  @AllowWhenExpired()
+  @AuthRateLimit()
+  @HttpCode(204)
+  async close(
+    @Body(new ZodPipe(CloseFirmBody)) body: z.output<typeof CloseFirmBody>,
+  ): Promise<void> {
+    await this.closure.close(body);
+  }
+
+  @Post('firm/reopen')
+  @Roles('ADMIN')
+  @AllowClosedFirm()
+  @AllowWhenExpired()
+  @AuthRateLimit()
+  @HttpCode(204)
+  async reopen(
+    @Body(new ZodPipe(ReopenFirmBody)) body: z.output<typeof ReopenFirmBody>,
+  ): Promise<void> {
+    await this.closure.reopen(body);
   }
 
   // ── Settings → Firm (SPEC roles: Admins only) ──

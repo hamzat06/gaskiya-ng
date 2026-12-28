@@ -20,7 +20,11 @@ const DAY_MS = 86_400_000;
 
 /** Firms whose access has ended get no reminders. */
 // CANCELLED firms keep full access until their paid period ends, reminders included.
-const liveFirm = { subscriptionStatus: { not: 'EXPIRED' } } satisfies Prisma.FirmWhereInput;
+/** Firms that still get reminders and digests: plan not ended, and not closed. */
+const liveFirm = {
+  subscriptionStatus: { not: 'EXPIRED' },
+  closedAt: null,
+} satisfies Prisma.FirmWhereInput;
 
 /** Someone who can receive firm email: active in the firm, account open, email confirmed. */
 const reachable = {
