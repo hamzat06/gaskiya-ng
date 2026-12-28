@@ -248,6 +248,11 @@ export const AuthResult = z.object({
   firm: z.object({ id: z.string(), slug: z.string(), name: z.string() }).nullable(),
   /** Which signed-in account (0–4) this is, when the browser holds more than one. */
   account: z.number().int().min(0).optional(),
+  /**
+   * The account that just signed in, when the browser holds more than one: the firm's address
+   * opens as this account (`?as=`), not the one used there before.
+   */
+  userId: z.string().optional(),
 });
 export type AuthResult = z.infer<typeof AuthResult>;
 

@@ -33,7 +33,7 @@ async function addAccount(browser: Client, email: string) {
   const res = await browser.post('/auth/login', { email, password: PASSWORD });
   delete browser.headers['x-gsk-add-account'];
   expect(res.status, JSON.stringify(res.body)).toBe(200);
-  return res.body as { account?: number };
+  return res.body as { account?: number; userId?: string };
 }
 const whoOn = async (browser: Client, slug: string | undefined) => {
   browser.forFirm(slug);
@@ -184,6 +184,23 @@ describe('several accounts in one browser', () => {
     // A choice that isn't a signed-in member of this firm is ignored.
     browser.headers['x-gsk-as'] = 'not-a-user';
     expect(await whoOn(browser, a.slug)).toBe(a.adminEmail);
+    delete browser.headers['x-gsk-as'];
+  });
+
+  it('signing in with another account names it, so the firm opens as the one just signed in', async () => {
+    const a = await h.newFirm();
+    const other = await h.join(a.admin, a.slug, 'LAWYER', 'Second Account');
+    const browser = new Client(app);
+    const first = await browser.post('/auth/login', { email: a.adminEmail, password: PASSWORD });
+    expect(first.body.userId).toBeUndefined(); // one account: nothing to choose between
+    const added = await addAccount(browser, other.email);
+    const second = (await browser.get('/auth/accounts')).body.accounts.find(
+      (x: { email: string }) => x.email === other.email,
+    );
+    expect(added).toMatchObject({ next: 'firm', account: 1, userId: second.userId });
+    // The web app opens the firm with ?as=<that id>, which it sends as x-gsk-as.
+    browser.headers['x-gsk-as'] = added.userId!;
+    expect(await whoOn(browser, a.slug)).toBe(other.email);
     delete browser.headers['x-gsk-as'];
   });
 });

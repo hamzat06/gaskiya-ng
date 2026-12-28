@@ -18,6 +18,16 @@ function accountQuery(result: AuthResult): string[] {
   return parts;
 }
 
+/**
+ * A firm page opened as a given account (`?as=`). The firm's address keeps that choice, so the
+ * account that just signed in is the one in use there (the others stay signed in).
+ */
+export function openAs(firmPageUrl: string, userId: string): string {
+  const url = new URL(firmPageUrl);
+  url.searchParams.set('as', userId);
+  return url.toString();
+}
+
 const withQuery = (path: string, parts: string[]) =>
   parts.length ? `${path}${path.includes('?') ? '&' : '?'}${parts.join('&')}` : path;
 
@@ -25,7 +35,8 @@ const withQuery = (path: string, parts: string[]) =>
 export function destinationAfterAuth(result: AuthResult, next?: string | null): string {
   if (result.next === 'firm' && result.firm) {
     // Only a page on the firm we're landing in (e.g. a reminder's link); anything else is ignored.
-    return firmRedirect(next, result.firm.slug, WEB_URL) ?? firmUrl(result.firm.slug);
+    const to = firmRedirect(next, result.firm.slug, WEB_URL) ?? firmUrl(result.firm.slug);
+    return result.userId ? openAs(to, result.userId) : to;
   }
   const parts = accountQuery(result);
   if (result.next === 'choose-firm') {

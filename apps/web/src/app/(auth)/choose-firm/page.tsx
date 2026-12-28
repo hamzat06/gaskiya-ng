@@ -5,7 +5,7 @@ import { useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { AuthCard } from '@/components/auth/auth-card';
 import { Alert } from '@/components/ui/alert';
-import { goAfterAuth } from '@/lib/after-auth';
+import { goAfterAuth, openAs } from '@/lib/after-auth';
 import { api, ApiError, goToLogin } from '@/lib/api';
 import { firmUrl, WEB_URL } from '@/lib/urls';
 
@@ -26,7 +26,8 @@ function Chooser() {
     } catch (err) {
       // The one free pick after login is used up (or expired): that firm asks to sign in.
       if (err instanceof ApiError && err.code === 'FIRM_SIGN_IN_REQUIRED') {
-        window.location.assign(firmRedirect(next, firm.slug, WEB_URL) ?? firmUrl(firm.slug));
+        const to = firmRedirect(next, firm.slug, WEB_URL) ?? firmUrl(firm.slug);
+        window.location.assign(me.data ? openAs(to, me.data.user.id) : to);
         return;
       }
       setError(err instanceof ApiError ? err.message : 'Something went wrong. Try again.');

@@ -87,7 +87,14 @@ export class AuthController {
       setTrustCookie(res, outcome.trustToken, TRUSTED_DEVICE_DAYS * 24 * 3600);
     }
     // Named only when it isn't the main account, so single-account answers stay as they were.
-    return account ? { ...outcome.result, account } : outcome.result;
+    const result = account ? { ...outcome.result, account } : outcome.result;
+    // Several accounts in this browser: say which one just signed in, so landing on a firm both
+    // belong to opens as this one (it becomes the one in use there).
+    const userId =
+      outcome.session?.userId ?? (outcome.access ? RequestContextStore.get()?.user?.id : undefined);
+    if (userId && (account || (await signedInSlots(req)).some((s) => s.userId !== userId)))
+      return { ...result, userId };
+    return result;
   }
 
   @Get('slug-available')

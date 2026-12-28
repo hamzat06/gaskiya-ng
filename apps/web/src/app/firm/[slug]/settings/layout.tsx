@@ -28,7 +28,11 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
     <div className="mx-auto max-w-4xl">
       <PageHeader
         title="Settings"
-        description={`Your account, and ${firm.name} if you're an Admin.`}
+        description={
+          firm.membership.role === 'ADMIN'
+            ? `Your account, and ${firm.name}’s settings.`
+            : 'Your account, sessions and notifications.'
+        }
         className="mb-4 lg:mb-5"
       />
       <RouteTabs tabs={tabs} active={active} label="Settings" />
