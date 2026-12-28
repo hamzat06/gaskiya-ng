@@ -392,3 +392,37 @@ export function twoStepRequiredTemplate(p: {
     `The next time you open Gaskiya, you will be asked to set it up before you carry on. Or do it now: ${p.setupUrl}`,
   ]);
 }
+
+/** Sent to the NEW address. */
+export function changeEmailCodeTemplate(name: string, code: string): RenderedEmail {
+  const first = name.split(' ')[0] ?? name;
+  return {
+    template: 'auth.change-email',
+    subject: `${code} is your Gaskiya code`,
+    text: `Hello ${first},\n\nEnter ${code} in Gaskiya to make this your sign-in email. It expires in 1 hour.\n\nIf you didn't ask for this, ignore this email. Nothing changes without the code.`,
+    html: layout(
+      'Confirm your new email',
+      `<p>Hello ${esc(first)},</p><p>Enter this code in Gaskiya to make this your sign-in email. It expires in 1 hour.</p>${codeBlock(code)}<p style="color:#4b5550;font-size:13px">If you didn't ask for this, ignore this email. Nothing changes without the code.</p>`,
+    ),
+  };
+}
+
+/** Sent to the new address when it already has an account: no code, and the asker isn't told. */
+export function changeEmailInUseTemplate(): RenderedEmail {
+  return notice('auth.change-email-in-use', 'Someone tried to use this email on Gaskiya', 'there', [
+    'Someone asked to move their Gaskiya sign-in to this email address. This address already has a Gaskiya account, so nothing changed.',
+    'If it was you, use a different address, or sign in to the account that already uses this one.',
+  ]);
+}
+
+/** Sent to the OLD address once the change is done. */
+export function emailChangedTemplate(
+  name: string,
+  newEmail: string,
+  resetUrl: string,
+): RenderedEmail {
+  return notice('auth.email-changed', 'Your Gaskiya sign-in email was changed', name, [
+    `Your Gaskiya sign-in email is now ${newEmail}. Use it the next time you log in. Your other devices have been signed out.`,
+    `If you didn't do this, someone may have your password. Contact your firm's Admin straight away, or reset your password from the new address: ${resetUrl}`,
+  ]);
+}

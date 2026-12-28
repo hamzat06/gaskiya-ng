@@ -68,7 +68,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 ## From 2 Jan (search, conflict check, onboarding, settings)
 
 - Changing a firm's web address (slug): needs redirects from the old address and new links in emails (decision 6). Today the name changes, the address stays.
-- Changing your sign-in email: needs a code sent to the new address before it switches. Today it's read-only in Settings.
+- Changing your sign-in email: built 28 Dec (Phase 1 extras). Password, then a code to the new address; the old address is told and other devices are signed out. An address that already has an account gets a notice, never a code, and the answer is the same.
 - Notification choices per person (channels, timing) and the firm-wide client-notification switch: Phase 2. Settings → Notifications shows what's sent today, and "Looks good" ticks the onboarding step.
 - Search across words in scanned files waits for OCR (see 1 Jan). Search also can't find trashed items; Admins use Trash for those.
 - Conflict check: "Print record" for the file (name, who, when in Lagos time, matches or "No matches found"). Built 28 Dec (Phase 1 extras). Not stored on the server; a saved history of checks could come later.

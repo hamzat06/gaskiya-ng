@@ -51,7 +51,7 @@ export interface AuthOutcome {
 }
 
 const invalidCredentials = () => new AppError('INVALID_CREDENTIALS', 401, LOGIN_ERROR_MESSAGE);
-const codeError = (c: Exclude<CodeCheck, 'ok'>) =>
+export const codeError = (c: Exclude<CodeCheck, 'ok'>) =>
   c === 'locked'
     ? new AppError('CODE_LOCKED', 400, 'Too many wrong codes. Ask for a new code.')
     : c === 'expired'

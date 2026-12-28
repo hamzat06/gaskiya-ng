@@ -12,7 +12,9 @@ import {
 } from '@nestjs/common';
 import {
   type BackupCodesResponse,
+  ChangeEmailBody,
   ChangePasswordBody,
+  ConfirmEmailChangeBody,
   CloseAccountBody,
   DisableTwoStepBody,
   EnableTwoStepBody,
@@ -112,6 +114,26 @@ export class UsersController {
     @Body(new ZodPipe(UpdateProfileBody)) body: z.output<typeof UpdateProfileBody>,
   ): Promise<void> {
     await this.account.updateProfile(RequestContextStore.get()!.user!.id, body);
+  }
+
+  // ── Changing the sign-in email (a code to the new address) ──
+
+  @Post('email')
+  @AuthRateLimit()
+  @HttpCode(204)
+  async requestEmailChange(
+    @Body(new ZodPipe(ChangeEmailBody)) body: z.output<typeof ChangeEmailBody>,
+  ): Promise<void> {
+    await this.account.requestEmailChange(RequestContextStore.get()!.user!.id, body);
+  }
+
+  @Post('email/confirm')
+  @AuthRateLimit()
+  async confirmEmailChange(
+    @Body(new ZodPipe(ConfirmEmailChangeBody)) body: z.output<typeof ConfirmEmailChangeBody>,
+  ): Promise<{ email: string }> {
+    const ctx = RequestContextStore.get()!;
+    return { email: await this.account.confirmEmailChange(ctx.user!.id, ctx.sessionId, body.code) };
   }
 
   @Post('password')

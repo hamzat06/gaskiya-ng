@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import type { z } from 'zod';
 import { useFirm } from '@/components/firm/firm-context';
+import { ChangeEmailDialog } from '@/components/settings/change-email-dialog';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -70,8 +71,17 @@ export function ProfileForm() {
           />
         </Field>
       </div>
-      <Field id="email" label="Email" hint="Your sign-in email can’t be changed here yet.">
-        <Input id="email" value={me.user.email} readOnly disabled aria-describedby="email-hint" />
+      <Field id="email" label="Sign-in email">
+        <div className="flex gap-2">
+          <Input id="email" value={me.user.email} readOnly disabled className="flex-1" />
+          <ChangeEmailDialog
+            trigger={
+              <Button type="button" variant="outline">
+                Change
+              </Button>
+            }
+          />
+        </div>
       </Field>
       <div className="flex justify-end">
         <Button type="submit" disabled={isSubmitting || !isDirty}>

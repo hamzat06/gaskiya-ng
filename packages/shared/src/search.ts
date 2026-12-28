@@ -174,6 +174,17 @@ export const ChangePasswordBody = z.object({
 });
 export type ChangePasswordBody = z.input<typeof ChangePasswordBody>;
 
+/** Step 1: a code goes to the new address. Step 2: the code switches the sign-in email. */
+export const ChangeEmailBody = z.object({ newEmail: Email, password: AnyPassword });
+export type ChangeEmailBody = z.input<typeof ChangeEmailBody>;
+export const ConfirmEmailChangeBody = z.object({
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+export type ConfirmEmailChangeBody = z.input<typeof ConfirmEmailChangeBody>;
+
 /**
  * Text on a brand-coloured surface: white or Deep Evergreen, whichever reads better
  * (WCAG relative luminance). Keeps any colour an Admin picks legible.

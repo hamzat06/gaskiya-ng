@@ -19,6 +19,6 @@ import { TwoStepService } from './two-step.service.js';
     TicketsService,
     TwoStepService,
   ],
-  exports: [SessionsService, LimitsService, PasswordsService, TwoStepService],
+  exports: [SessionsService, LimitsService, PasswordsService, TwoStepService, CodesService],
 })
 export class AuthModule {}

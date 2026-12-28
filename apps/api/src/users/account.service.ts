@@ -1,8 +1,15 @@
 import { Injectable } from '@nestjs/common';
-import type { ChangePasswordBody, UpdateProfileBody } from '@gaskiya/shared';
+import type { ChangeEmailBody, ChangePasswordBody, UpdateProfileBody } from '@gaskiya/shared';
 import type { z } from 'zod';
 import { env } from '../config/env.js';
-import { passwordChangedTemplate } from '../notifications/email.templates.js';
+import {
+  changeEmailCodeTemplate,
+  changeEmailInUseTemplate,
+  emailChangedTemplate,
+  passwordChangedTemplate,
+} from '../notifications/email.templates.js';
+import { codeError } from '../auth/auth.service.js';
+import { CodesService } from '../auth/codes.service.js';
 import { EmailService } from '../notifications/email.service.js';
 import { PasswordsService } from '../auth/passwords.service.js';
 import { SessionsService } from '../auth/sessions.service.js';
@@ -24,6 +31,7 @@ export class AccountService {
     private readonly sessions: SessionsService,
     private readonly members: MembersService,
     private readonly email: EmailService,
+    private readonly codes: CodesService,
   ) {}
 
   /** Name and phone. Notes, hearings and documents keep the name they were written under. */
@@ -32,6 +40,78 @@ export class AccountService {
       where: { id: userId },
       data: { fullName: body.fullName, phone: body.phone },
     });
+  }
+
+  /**
+   * Changing the sign-in email, step 1. Needs the password; a code goes to the new address.
+   * If that address already has an account, it gets a notice instead of a code, and the answer
+   * here is the same either way (no endpoint reveals whether an email has an account).
+   */
+  async requestEmailChange(userId: string, body: z.output<typeof ChangeEmailBody>): Promise<void> {
+    const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
+    if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
+    if (!(await this.passwords.check(body.password, user.passwordHash))) {
+      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
+        password: ['That password is not right.'],
+      });
+    }
+    if (body.newEmail === user.email) {
+      throw Errors.validation({ newEmail: ['This is already your sign-in email.'] });
+    }
+    const taken = await this.prisma.unscoped.user.findUnique({
+      where: { email: body.newEmail },
+      select: { id: true },
+    });
+    if (taken) {
+      this.email.sendInBackground({ to: body.newEmail, email: changeEmailInUseTemplate() });
+      return;
+    }
+    const code = await this.codes.issue(userId, 'CHANGE_EMAIL', body.newEmail);
+    this.email.sendInBackground({
+      to: body.newEmail,
+      email: changeEmailCodeTemplate(user.fullName, code),
+    });
+  }
+
+  /**
+   * Step 2: the code switches the sign-in email (now verified), signs out every other session,
+   * and tells the old address. Returns the new email.
+   */
+  async confirmEmailChange(
+    userId: string,
+    sessionId: string | undefined,
+    code: string,
+  ): Promise<string> {
+    const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
+    if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
+    const { result, target } = await this.codes.checkWithTarget(userId, 'CHANGE_EMAIL', code);
+    if (result !== 'ok' || !target) throw codeError(result === 'ok' ? 'invalid' : result);
+    try {
+      await this.prisma.unscoped.$transaction([
+        this.prisma.unscoped.user.update({
+          where: { id: userId },
+          data: { email: target, emailVerifiedAt: new Date() },
+        }),
+        this.prisma.unscoped.refreshToken.updateMany({
+          where: {
+            userId,
+            revokedAt: null,
+            ...(sessionId ? { familyId: { not: sessionId } } : {}),
+          },
+          data: { revokedAt: new Date() },
+        }),
+      ]);
+    } catch {
+      // Someone signed up with that address in the meantime.
+      throw Errors.conflict('This email can no longer be used. Choose another address.');
+    }
+    if (user.email) {
+      this.email.sendInBackground({
+        to: user.email,
+        email: emailChangedTemplate(user.fullName, target, `${env().WEB_BASE_URL}/forgot-password`),
+      });
+    }
+    return target;
   }
 
   /**
