@@ -408,7 +408,7 @@ These depend on other companies and take days regardless of how fast the code mo
 - [ ] **Resend:** `gaskiya.ng` domain verified (SPF, DKIM) so codes and reminders don’t land in spam.
 - [ ] **Termii:** SMS sender ID “Gaskiya” registered.
 - [ ] **Termii / WhatsApp:** business account and message templates submitted for approval (hearing reminder, client update, invoice reminder).
-- [ ] **Paystack:** business verification for live mode; recurring plans created for Solo, Firm and Pro, monthly and annual.
+- [ ] **Paystack:** business verification for live mode; recurring plans for Solo, Chambers, Firm and Pro, monthly and annual, plus the half-price founding plans (found or created by name on first use, or set with `PAYSTACK_PLAN_*`).
 - [ ] **Bunny:** private storage zone and token authentication set up.
 - [ ] **Legal pages:** terms of service and privacy policy reviewed by one of your tester lawyers before live payments.
 

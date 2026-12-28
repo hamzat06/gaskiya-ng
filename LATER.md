@@ -95,7 +95,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Seats picked for a scheduled downgrade are deactivated at the renewal and recorded as deactivated by the Admin who scheduled it (built 28 Dec); Billing shows "Scheduled by …".
 - If someone is added between choosing a smaller plan and paying, seats are re-checked at payment (built 28 Dec): the newest pending invites are cancelled; if still over, Admins are emailed how many to remove. Nobody is deactivated automatically.
 - CLAUDE.md lists PAYSTACK_WEBHOOK_SECRET, but Paystack signs webhooks with the secret key itself; that variable isn't used.
-- Plan-only features today: team invites and assigning colleagues (Firm and up). The Pro analytics dashboard isn't built (Phase 2).
+- Plan-only features today: team invites, role changes and assigning colleagues (Chambers and up, 28 Dec). The Pro analytics dashboard isn't built (Phase 2).
 
 ## From the marketing pages (27 Dec)
 
