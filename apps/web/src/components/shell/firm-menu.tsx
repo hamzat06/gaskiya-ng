@@ -11,10 +11,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FirmTile } from '@/components/firm/firm-tile';
+import { useAccounts } from './accounts';
 import { AddFirmDialog } from './add-firm-dialog';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
+import { firmUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
 /** Current firm at the top of the sidebar: switch to another of the person's firms, or add one. */
@@ -31,6 +33,11 @@ export function FirmMenu({
 }) {
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  // Firms of the other accounts signed in on this browser, grouped by their email.
+  const accounts = useAccounts();
+  const otherAccounts = (accounts.data?.accounts ?? []).filter(
+    (a) => a.email !== email && a.firms.length,
+  );
   const current = firms.find((f) => f.firmId === currentFirmId);
   const others = firms.filter((f) => f.firmId !== currentFirmId);
   const name = current?.name ?? 'Your firm';
@@ -94,6 +101,27 @@ export function FirmMenu({
               <span className="truncate">{f.name}</span>
               <span className="text-xs text-muted-foreground">{ROLE_LABEL[f.role]}</span>
             </DropdownMenuItem>
+          ))}
+          {otherAccounts.map((a) => (
+            <div key={a.account}>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="truncate text-xs font-medium text-muted-foreground">
+                {a.email}
+              </DropdownMenuLabel>
+              {a.firms.map((f) => (
+                <DropdownMenuItem
+                  key={f.firmId}
+                  // The firm's address picks the account that belongs to it: no switch needed.
+                  onSelect={() => window.location.assign(firmUrl(f.slug))}
+                  className="justify-between"
+                >
+                  <span className="truncate">{f.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {f.closed ? 'Closed' : ROLE_LABEL[f.role]}
+                  </span>
+                </DropdownMenuItem>
+              ))}
+            </div>
           ))}
           <DropdownMenuSeparator />
           <DropdownMenuItem onSelect={() => setAdding(true)}>

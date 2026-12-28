@@ -19,7 +19,10 @@ import { applyApiError } from '@/lib/forms';
 type Values = z.input<typeof LoginBody>;
 
 function LoginForm() {
-  const next = useSearchParams().get('next');
+  const params = useSearchParams();
+  const next = params.get('next');
+  // From "Add another account": the accounts already signed in stay signed in.
+  const adding = params.get('add-account') === '1';
   const [formError, setFormError] = useState('');
   const { register, handleSubmit, setError, formState } = useForm<Values>({
     resolver: zodResolver(LoginBody),
@@ -38,15 +41,29 @@ function LoginForm() {
 
   return (
     <AuthCard
-      title="Log in"
-      subtitle="Welcome back."
+      title={adding ? 'Add another account' : 'Log in'}
+      subtitle={
+        adding
+          ? 'Sign in with the other email. You stay signed in to your current account and can switch between them.'
+          : 'Welcome back.'
+      }
       footer={
-        <>
-          New to Gaskiya?{' '}
-          <Link href="/signup" className="font-medium text-emerald-strong hover:underline">
-            Start a free trial
-          </Link>
-        </>
+        adding ? (
+          <button
+            type="button"
+            onClick={() => window.history.back()}
+            className="font-medium text-emerald-strong hover:underline"
+          >
+            Cancel
+          </button>
+        ) : (
+          <>
+            New to Gaskiya?{' '}
+            <Link href="/signup" className="font-medium text-emerald-strong hover:underline">
+              Start a free trial
+            </Link>
+          </>
+        )
       }
     >
       <form onSubmit={onSubmit} noValidate className="space-y-4">
@@ -72,7 +89,7 @@ function LoginForm() {
           />
         </Field>
         <Button type="submit" className="w-full" disabled={isSubmitting}>
-          {isSubmitting ? 'Logging in…' : 'Log in'}
+          {isSubmitting ? 'Logging in…' : adding ? 'Add account' : 'Log in'}
         </Button>
         <p className="text-center text-sm">
           <Link href="/forgot-password" className="text-emerald-strong hover:underline">

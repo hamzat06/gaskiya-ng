@@ -104,27 +104,16 @@ export default function InvitePage() {
   if (!invite.accountExists) return <NewAccount token={token} title={title} subtitle={subtitle} />;
   if (me && me.user.email === invite.email)
     return <JoinAsMe token={token} title={title} subtitle={subtitle} />;
-  if (me) {
+  if (me)
     return (
-      <AuthCard title={title} subtitle={subtitle}>
-        <Alert tone="info">
-          You&apos;re logged in as {me.user.email}. This invite is for {invite.email}.
-        </Alert>
-        <Button
-          className="mt-4 w-full"
-          onClick={async () => {
-            await api('/auth/logout', { method: 'POST', noRefresh: true }).catch(() => undefined);
-            window.location.reload();
-          }}
-        >
-          Log out
-        </Button>
-        <p className="mt-3 text-sm text-muted-foreground">
-          After logging out, open the invite link from the email again.
-        </p>
-      </AuthCard>
+      <OtherAccount
+        token={token}
+        title={title}
+        subtitle={subtitle}
+        email={invite.email}
+        myEmail={me.user.email}
+      />
     );
-  }
   return <LoginToAccept token={token} email={invite.email} title={title} subtitle={subtitle} />;
 }
 
@@ -219,6 +208,45 @@ function JoinAsMe({ token, title, subtitle }: CardProps) {
   );
 }
 
+/**
+ * Signed in, but as someone else. The invited account can be added alongside (Slack style), so
+ * nobody has to log out of the firm they're in to accept.
+ */
+function OtherAccount({ myEmail, ...props }: CardProps & { email: string; myEmail: string }) {
+  const [adding, setAdding] = useState(false);
+  if (adding) return <LoginToAccept {...props} />;
+  return (
+    <AuthCard title={props.title} subtitle={props.subtitle}>
+      <Alert tone="info">
+        You&apos;re logged in as {myEmail}. This invite is for {props.email}.
+      </Alert>
+      <Button
+        className="mt-4 w-full"
+        onClick={() => {
+          // The login below adds an account instead of replacing the one signed in.
+          history.replaceState(null, '', `${window.location.pathname}?add-account=1`);
+          setAdding(true);
+        }}
+      >
+        Log in as {props.email} too
+      </Button>
+      <Button
+        variant="outline"
+        className="mt-3 w-full"
+        onClick={async () => {
+          await api('/auth/logout', { method: 'POST', noRefresh: true }).catch(() => undefined);
+          window.location.reload();
+        }}
+      >
+        Log out of {myEmail}
+      </Button>
+      <p className="mt-3 text-sm text-muted-foreground">
+        If you log out, open the invite link from the email again.
+      </p>
+    </AuthCard>
+  );
+}
+
 const LoginForm = z.object({ password: AnyPassword });
 type LoginValues = z.input<typeof LoginForm>;
 
@@ -231,7 +259,13 @@ function LoginToAccept({ token, email, title, subtitle }: CardProps & { email: s
   const onSubmit = handleSubmit(async ({ password }) => {
     setFormError('');
     try {
-      await api<AuthResult>('/auth/login', { body: { email, password }, noRefresh: true });
+      const login = await api<AuthResult>('/auth/login', {
+        body: { email, password },
+        noRefresh: true,
+      });
+      // Added as another account: accept the invite as that account.
+      if (login.account !== undefined)
+        history.replaceState(null, '', `${window.location.pathname}?account=${login.account}`);
       await accept(token);
     } catch (err) {
       setFormError(applyApiError(err, setError));

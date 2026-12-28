@@ -5,7 +5,8 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 import { RequestContextStore } from '../context/request-context.js';
 import { Errors } from '../http/app-error.js';
 import { verifyAccessToken } from './access-token.js';
-import { ACCESS_COOKIE, readCookie } from './cookies.js';
+import { accessCookie, requestSlot } from './account-slots.js';
+import { readCookie } from './cookies.js';
 import { IS_PUBLIC } from './decorators.js';
 
 /**
@@ -30,7 +31,9 @@ export class AuthGuard implements CanActivate {
       return true;
     }
     const req = context.switchToHttp().getRequest<Request>();
-    const token = readCookie(req, ACCESS_COOKIE);
+    // Which of this browser's signed-in accounts the request acts as (account-slots.ts).
+    const slot = await requestSlot(req, this.prisma);
+    const token = readCookie(req, accessCookie(slot));
     const claims = token ? await verifyAccessToken(token) : null;
     if (!claims) throw Errors.unauthenticated();
 
@@ -66,6 +69,7 @@ export class AuthGuard implements CanActivate {
         twoStepEnabled: !!user.totpEnabledAt,
       };
       ctx.sessionId = claims.sid;
+      ctx.accountSlot = slot;
     }
     return true;
   }

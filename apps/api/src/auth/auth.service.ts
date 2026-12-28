@@ -454,7 +454,8 @@ export class AuthService {
     this.email.sendInBackground({ to: email, email: resetPasswordTemplate(user.fullName, code) });
   }
 
-  async resetPassword(email: string, code: string, password: string): Promise<void> {
+  /** Returns the account's id, so the browser can drop that account's cookies. */
+  async resetPassword(email: string, code: string, password: string): Promise<string> {
     const key = `reset:${email}`;
     if ((await this.limits.attempts(key)) >= MAX_CODE_ATTEMPTS) throw codeError('locked');
 
@@ -482,6 +483,7 @@ export class AuthService {
     );
     // A reset also means "someone may have my password": trusted devices ask for the code again.
     await this.twoStep.forgetDevices(user!.id);
+    return user!.id;
   }
 }
 

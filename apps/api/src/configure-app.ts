@@ -16,7 +16,14 @@ export function configureApp(app: INestApplication): void {
       cb(null, !origin || allowed.test(origin)),
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE'],
-    allowedHeaders: ['content-type', 'x-firm-slug', 'x-request-id', 'x-gaskiya-upload'],
+    allowedHeaders: [
+      'content-type',
+      'x-firm-slug',
+      'x-request-id',
+      'x-gaskiya-upload',
+      'x-gsk-account',
+      'x-gsk-add-account',
+    ],
     exposedHeaders: ['x-request-id'],
     maxAge: 600,
   });

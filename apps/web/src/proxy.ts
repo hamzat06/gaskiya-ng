@@ -41,7 +41,10 @@ export function proxy(request: NextRequest) {
     return NextResponse.next({ request: { headers } });
   }
 
-  const hasSession = request.cookies.has('gsk_refresh') || request.cookies.has('gsk_access');
+  // Any signed-in account counts (gsk_refresh, gsk_refresh_1 …): the API picks the one for this firm.
+  const hasSession = request.cookies
+    .getAll()
+    .some((c) => /^gsk_(access|refresh)(_\d)?$/.test(c.name));
   if (!hasSession) {
     const here = `${request.nextUrl.protocol}//${host}${pathname}${search}`;
     const login = new URL('/login', WEB_URL);

@@ -12,6 +12,7 @@ import {
   PanelLeftOpen,
   UserRound,
   UsersRound,
+  UserPlus,
 } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -27,20 +28,17 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { api } from '@/lib/api';
-import { apexUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 import { SearchPalette } from '@/components/search/search-palette';
 import { HelpMenu } from './help-menu';
+import { addAccountUrl, logout, logoutAll, useAccounts } from './accounts';
 import { FirmMenu } from './firm-menu';
 import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
 
-const COLLAPSE_KEY = 'gsk-sidebar';
+/** Kept for existing imports (`logout` from app-shell). */
+export { logout };
 
-export async function logout() {
-  await api('/auth/logout', { method: 'POST', noRefresh: true }).catch(() => undefined);
-  window.location.assign(apexUrl('/login'));
-}
+const COLLAPSE_KEY = 'gsk-sidebar';
 
 /** Sidebar + top bar around every firm page. Sidebar: full or an icon rail on laptops, a drawer on phones. */
 export function AppShell({
@@ -160,7 +158,12 @@ function Sidebar({
         </Link>
       </div>
       <div className={cn('px-3 pt-4', collapsed && 'px-2')}>
-        <FirmMenu firms={me.firms} currentFirmId={firm.id} collapsed={collapsed} email={me.user.email} />
+        <FirmMenu
+          firms={me.firms}
+          currentFirmId={firm.id}
+          collapsed={collapsed}
+          email={me.user.email}
+        />
       </div>
       <nav
         aria-label="Main"
@@ -257,6 +260,8 @@ function NavLink({
 function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAdmin: boolean }) {
   const router = useRouter();
   const first = me.user.fullName.split(' ')[0];
+  const accounts = useAccounts();
+  const several = (accounts.data?.accounts.length ?? 0) > 1;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -291,9 +296,17 @@ function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAd
           </DropdownMenuItem>
         ) : null}
         <DropdownMenuSeparator />
-        <DropdownMenuItem destructive onSelect={() => void logout()}>
-          <LogOut aria-hidden /> Log out
+        <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
+          <UserPlus aria-hidden /> Add another account
         </DropdownMenuItem>
+        <DropdownMenuItem destructive onSelect={() => void logout()}>
+          <LogOut aria-hidden /> {several ? 'Log out of this account' : 'Log out'}
+        </DropdownMenuItem>
+        {several ? (
+          <DropdownMenuItem destructive onSelect={() => void logoutAll()}>
+            <LogOut aria-hidden /> Log out of all accounts
+          </DropdownMenuItem>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
 import {
+  type AccountsResponse,
   type AuthResult,
   ForgotPasswordBody,
   LoginBody,
@@ -16,14 +17,20 @@ import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { RequestContextStore } from '../common/context/request-context.js';
 import {
-  ACCESS_COOKIE,
-  clearSessionCookies,
+  accessCookie,
+  clearAllSlots,
+  clearSlot,
+  refreshCookie,
+  requestSlot,
+  setSlotAccess,
+  setSlotSession,
+  signedInSlots,
+} from '../common/auth/account-slots.js';
+import {
+  clearPendingCookies,
   clearTwoStepCookie,
   clearVerifyCookie,
   readCookie,
-  REFRESH_COOKIE,
-  setAccessCookie,
-  setSessionCookies,
   setTrustCookie,
   setTwoStepCookie,
   setVerifyCookie,
@@ -33,6 +40,8 @@ import {
 } from '../common/auth/cookies.js';
 import { AllowUnverified, AuthRateLimit, NoFirm, Public } from '../common/auth/decorators.js';
 import { AppError, Errors } from '../common/http/app-error.js';
+import { PrismaService } from '../prisma/prisma.service.js';
+import { myFirms } from './my-firms.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { type AuthOutcome, AuthService } from './auth.service.js';
 import { startBrowserSession } from './browser-session.js';
@@ -47,12 +56,23 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     private readonly sessions: SessionsService,
+    private readonly prisma: PrismaService,
   ) {}
+
+  /** The access cookie of the account this request acts as. */
+  private async access(req: Request) {
+    return readCookie(req, accessCookie(await requestSlot(req, this.prisma)));
+  }
 
   /** Writes the outcome's cookies. */
   private async apply(req: Request, res: Response, outcome: AuthOutcome): Promise<AuthResult> {
-    if (outcome.session) await startBrowserSession(this.sessions, req, res, outcome.session);
-    if (outcome.access) setAccessCookie(res, outcome.access);
+    let account: number | undefined;
+    if (outcome.session)
+      account = await startBrowserSession(this.sessions, this.prisma, req, res, outcome.session);
+    if (outcome.access) {
+      account = await requestSlot(req, this.prisma);
+      setSlotAccess(res, account, outcome.access);
+    }
     if (outcome.ticket) setVerifyCookie(res, outcome.ticket, this.auth.ticketMaxAge());
     if (outcome.clearTicket) clearVerifyCookie(res);
     if (outcome.twoStepTicket) {
@@ -63,7 +83,8 @@ export class AuthController {
     if (outcome.trustToken) {
       setTrustCookie(res, outcome.trustToken, TRUSTED_DEVICE_DAYS * 24 * 3600);
     }
-    return outcome.result;
+    // Named only when it isn't the main account, so single-account answers stay as they were.
+    return account ? { ...outcome.result, account } : outcome.result;
   }
 
   @Get('slug-available')
@@ -102,7 +123,7 @@ export class AuthController {
   ): Promise<AuthResult> {
     const outcome = await this.auth.verify(
       body.code,
-      readCookie(req, ACCESS_COOKIE),
+      await this.access(req),
       readCookie(req, VERIFY_COOKIE),
       meta(req),
     );
@@ -115,7 +136,7 @@ export class AuthController {
   @AuthRateLimit()
   @HttpCode(204)
   async resendCode(@Req() req: Request): Promise<void> {
-    await this.auth.resendCode(readCookie(req, ACCESS_COOKIE), readCookie(req, VERIFY_COOKIE));
+    await this.auth.resendCode(await this.access(req), readCookie(req, VERIFY_COOKIE));
   }
 
   @Post('login')
@@ -169,13 +190,14 @@ export class AuthController {
   @Public()
   @HttpCode(204)
   async refresh(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const token = readCookie(req, REFRESH_COOKIE);
+    const slot = await requestSlot(req, this.prisma);
+    const token = readCookie(req, refreshCookie(slot));
     const next = token ? await this.sessions.rotate(token, meta(req)) : null;
     if (!next) {
-      clearSessionCookies(res);
+      clearSlot(res, slot);
       throw Errors.unauthenticated();
     }
-    setSessionCookies(res, next.access, next.refresh);
+    setSlotSession(res, slot, next.access, next.refresh);
   }
 
   @Post('logout')
@@ -183,9 +205,57 @@ export class AuthController {
   @AllowUnverified()
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    const family = await this.sessions.familyOf(readCookie(req, REFRESH_COOKIE));
+    const slot = await requestSlot(req, this.prisma);
+    const family = await this.sessions.familyOf(readCookie(req, refreshCookie(slot)));
     if (family) await this.sessions.revokeFamily(family, 'logout');
-    clearSessionCookies(res);
+    clearSlot(res, slot);
+    clearPendingCookies(res);
+  }
+
+  /** Every account signed in on this browser. */
+  @Post('logout-all')
+  @Public()
+  @AllowUnverified()
+  @HttpCode(204)
+  async logoutAll(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
+    for (const s of await signedInSlots(req)) await this.sessions.revokeFamily(s.sessionId, 'logout');
+    clearAllSlots(res, req);
+    clearPendingCookies(res);
+  }
+
+  /**
+   * The accounts signed in on this browser, each with its firms, for the firm switcher. Public:
+   * it answers only from this browser's own cookies, and only for sessions still live.
+   */
+  @Get('accounts')
+  @Public()
+  async accounts(@Req() req: Request): Promise<AccountsResponse> {
+    const slots = await signedInSlots(req);
+    if (!slots.length) return { accounts: [] };
+    // Unscoped on purpose: the browser's own accounts and their firms.
+    const live = await this.prisma.unscoped.refreshToken.findMany({
+      where: {
+        familyId: { in: slots.map((s) => s.sessionId) },
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+        user: { status: 'ACTIVE' },
+      },
+      distinct: ['familyId'],
+      select: { familyId: true, user: { select: { id: true, fullName: true, email: true } } },
+    });
+    const accounts: AccountsResponse['accounts'] = [];
+    for (const s of slots) {
+      const row = live.find((l) => l.familyId === s.sessionId && l.user.id === s.userId);
+      if (!row) continue;
+      accounts.push({
+        account: s.slot,
+        userId: row.user.id,
+        fullName: row.user.fullName,
+        email: row.user.email ?? '',
+        firms: await myFirms(this.prisma, row.user.id),
+      });
+    }
+    return { accounts };
   }
 
   @Post('switch-firm')
@@ -193,6 +263,7 @@ export class AuthController {
   @HttpCode(200)
   async switchFirm(
     @Body(new ZodPipe(SwitchFirmBody)) body: z.output<typeof SwitchFirmBody>,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthResult> {
     const ctx = RequestContextStore.get()!;
@@ -201,7 +272,7 @@ export class AuthController {
       ctx.sessionId!,
       body.firmId,
     );
-    setAccessCookie(res, access);
+    setSlotAccess(res, await requestSlot(req, this.prisma), access);
     return result;
   }
 
@@ -221,9 +292,12 @@ export class AuthController {
   @HttpCode(204)
   async reset(
     @Body(new ZodPipe(ResetPasswordBody)) body: z.output<typeof ResetPasswordBody>,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
-    await this.auth.resetPassword(body.email, body.code, body.password);
-    clearSessionCookies(res);
+    const userId = await this.auth.resetPassword(body.email, body.code, body.password);
+    // Every session of that account has ended; this browser's other accounts stay signed in.
+    for (const s of await signedInSlots(req)) if (s.userId === userId) clearSlot(res, s.slot);
+    clearPendingCookies(res);
   }
 }

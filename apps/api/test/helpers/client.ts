@@ -28,6 +28,8 @@ export class Client {
   readonly ip = `10.${(ipCounter >> 16) & 255}.${(ipCounter >> 8) & 255}.${ipCounter++ & 255}`;
   slug?: string;
   last?: Response;
+  /** Extra headers on every request (e.g. x-gsk-account). */
+  readonly headers: Record<string, string> = {};
 
   constructor(private readonly app: INestApplication) {}
 
@@ -49,6 +51,7 @@ export class Client {
       );
     }
     if (this.slug) r = r.set('x-firm-slug', this.slug);
+    for (const [k, v] of Object.entries(this.headers)) r = r.set(k, v);
     const res = body ? await r.send(body) : await r;
     this.absorb(res);
     this.last = res;
@@ -56,13 +59,20 @@ export class Client {
   }
 
   /** A multipart upload: text fields plus one file under "file" (or none). */
-  async upload(path: string, fields: Record<string, string>, file?: { name: string; data: Buffer }): Promise<Response> {
+  async upload(
+    path: string,
+    fields: Record<string, string>,
+    file?: { name: string; data: Buffer },
+  ): Promise<Response> {
     let r = request(this.app.getHttpServer())
       .post(path)
       .set('X-Forwarded-For', this.ip)
       .set('x-gaskiya-upload', '1');
     if (this.cookies.size)
-      r = r.set('Cookie', [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '));
+      r = r.set(
+        'Cookie',
+        [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '),
+      );
     if (this.slug) r = r.set('x-firm-slug', this.slug);
     for (const [k, v] of Object.entries(fields)) r = r.field(k, v);
     if (file) r = r.attach('file', file.data, file.name);

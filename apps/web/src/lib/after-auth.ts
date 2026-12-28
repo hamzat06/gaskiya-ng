@@ -3,6 +3,24 @@ import { apexUrl, firmUrl, safeNext } from './urls';
 
 export const PENDING_EMAIL_KEY = 'gaskiya:pending-email';
 
+/**
+ * Query for the next page on the main site: which signed-in account it is for (`account`), and
+ * whether a login in progress is adding an account (`add-account`, kept until the session exists,
+ * e.g. through the two-step code screen). Firm pages need neither: the firm decides.
+ */
+function accountQuery(result: AuthResult): string[] {
+  const parts: string[] = [];
+  if (result.account) parts.push(`account=${result.account}`);
+  if (result.next === 'two-step' && typeof window !== 'undefined') {
+    if (new URLSearchParams(window.location.search).get('add-account') === '1')
+      parts.push('add-account=1');
+  }
+  return parts;
+}
+
+const withQuery = (path: string, parts: string[]) =>
+  parts.length ? `${path}${path.includes('?') ? '&' : '?'}${parts.join('&')}` : path;
+
 /** Where a finished login, sign-up or switch lands: a firm, the firm chooser or "no firm". */
 export function destinationAfterAuth(result: AuthResult, next?: string | null): string {
   if (result.next === 'firm' && result.firm) {
@@ -12,11 +30,12 @@ export function destinationAfterAuth(result: AuthResult, next?: string | null): 
       ? safe
       : firmUrl(result.firm.slug);
   }
+  const parts = accountQuery(result);
   if (result.next === 'choose-firm') {
-    const q = next ? `?next=${encodeURIComponent(next)}` : '';
-    return apexUrl(`/choose-firm${q}`);
+    if (next) parts.unshift(`next=${encodeURIComponent(next)}`);
+    return apexUrl(withQuery('/choose-firm', parts));
   }
-  return apexUrl('/no-firm');
+  return apexUrl(withQuery('/no-firm', parts));
 }
 
 /**
@@ -28,20 +47,25 @@ export function goAfterAuth(
   result: AuthResult,
   opts: { email?: string; next?: string | null; offerTwoStep?: boolean } = {},
 ) {
-  const q = opts.next ? `?next=${encodeURIComponent(opts.next)}` : '';
+  const parts = accountQuery(result);
+  if (opts.next) parts.unshift(`next=${encodeURIComponent(opts.next)}`);
   if (result.next === 'verify') {
     if (opts.email) sessionStorage.setItem(PENDING_EMAIL_KEY, opts.email);
-    window.location.assign(apexUrl(`/verify${q}`));
+    window.location.assign(apexUrl(withQuery('/verify', parts)));
     return;
   }
   if (result.next === 'two-step') {
-    window.location.assign(apexUrl(`/two-step${q}`));
+    window.location.assign(apexUrl(withQuery('/two-step', parts)));
     return;
   }
   sessionStorage.removeItem(PENDING_EMAIL_KEY);
   const target = destinationAfterAuth(result, opts.next);
   if (opts.offerTwoStep) {
-    window.location.assign(apexUrl(`/two-step/setup?then=${encodeURIComponent(target)}`));
+    window.location.assign(
+      apexUrl(
+        withQuery(`/two-step/setup?then=${encodeURIComponent(target)}`, accountQuery(result)),
+      ),
+    );
     return;
   }
   window.location.assign(target);

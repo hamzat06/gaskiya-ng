@@ -163,6 +163,25 @@ export const MyFirm = z.object({
 });
 export type MyFirm = z.infer<typeof MyFirm>;
 
+/** Accounts one browser can be signed in to at once (Slack style), each with its own session. */
+export const MAX_ACCOUNTS = 5;
+/** Header naming the account a request acts as (0–4). Without it, the firm decides. */
+export const ACCOUNT_HEADER = 'x-gsk-account';
+/** Header asking a login, sign-up or invite to add an account instead of replacing the main one. */
+export const ADD_ACCOUNT_HEADER = 'x-gsk-add-account';
+
+export const SignedInAccount = z.object({
+  account: z.number().int(),
+  userId: z.string(),
+  fullName: z.string(),
+  email: z.string(),
+  firms: z.array(MyFirm),
+});
+export type SignedInAccount = z.infer<typeof SignedInAccount>;
+
+export const AccountsResponse = z.object({ accounts: z.array(SignedInAccount) });
+export type AccountsResponse = z.infer<typeof AccountsResponse>;
+
 export const MeResponse = z.object({
   user: z.object({
     id: z.string(),
@@ -191,6 +210,8 @@ export type MeResponse = z.infer<typeof MeResponse>;
 export const AuthResult = z.object({
   next: z.enum(['verify', 'two-step', 'firm', 'choose-firm', 'no-firm']),
   firm: z.object({ id: z.string(), slug: z.string(), name: z.string() }).nullable(),
+  /** Which signed-in account (0–4) this is, when the browser holds more than one. */
+  account: z.number().int().min(0).optional(),
 });
 export type AuthResult = z.infer<typeof AuthResult>;
 
@@ -285,6 +306,7 @@ export const ErrorCode = z.enum([
   'PAYMENT_FAILED',
   'TWO_STEP_REQUIRED',
   'FIRM_CLOSED',
+  'TOO_MANY_ACCOUNTS',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

@@ -26,6 +26,7 @@ export interface IssuedTokens {
   access: string;
   refresh: string;
   sessionId: string;
+  userId: string;
 }
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
@@ -76,6 +77,7 @@ export class SessionsService {
       access: await this.accessFor(userId, sessionId, firm),
       refresh: refresh.token,
       sessionId,
+      userId,
     };
   }
 
@@ -145,6 +147,7 @@ export class SessionsService {
       access: await this.accessFor(row.userId, row.familyId, firm),
       refresh: next.token,
       sessionId: row.familyId,
+      userId: row.userId,
     };
   }
 

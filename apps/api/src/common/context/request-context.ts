@@ -46,6 +46,8 @@ export interface RequestContext {
   user?: ContextUser;
   /** Refresh-token family of the current login, from the access token's `sid`. */
   sessionId?: string;
+  /** Which of the browser's signed-in accounts (0–4) this request acts as. */
+  accountSlot?: number;
   membership?: ContextMembership;
   /** Set only after the membership for this firm has been checked. Prisma scopes by this. */
   firm?: ContextFirm;

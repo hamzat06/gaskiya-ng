@@ -1,4 +1,9 @@
-import { ApiError as ApiErrorSchema, type ErrorCode } from '@gaskiya/shared';
+import {
+  ACCOUNT_HEADER,
+  ADD_ACCOUNT_HEADER,
+  ApiError as ApiErrorSchema,
+  type ErrorCode,
+} from '@gaskiya/shared';
 import { API_URL, apexUrl, currentSlug } from './urls';
 
 export class ApiError extends Error {
@@ -12,6 +17,23 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Which signed-in account a request is for. On a firm's address the API works it out from the
+ * firm; pages on the main site (verify, two-step, choose a firm) carry `?account=n`, and the
+ * login page carries `?add-account=1` to add an account instead of replacing the main one.
+ */
+function accountHeaders(): Record<string, string> {
+  if (typeof window === 'undefined') return {};
+  const q = new URLSearchParams(window.location.search);
+  const headers: Record<string, string> = {};
+  const account = q.get('account');
+  if (account && /^\d$/.test(account)) headers[ACCOUNT_HEADER] = account;
+  if (q.get('add-account') === '1') headers[ADD_ACCOUNT_HEADER] = '1';
+  const slug = currentSlug();
+  if (slug) headers['x-firm-slug'] = slug;
+  return headers;
+}
+
 let refreshing: Promise<boolean> | null = null;
 
 /**
@@ -21,9 +43,11 @@ let refreshing: Promise<boolean> | null = null;
 async function refreshOnce(): Promise<boolean> {
   refreshing ??= (async () => {
     const run = async () => {
+      // The firm (or ?account) tells the API which account's session to refresh.
       const res = await fetch(`${API_URL}/auth/refresh`, {
         method: 'POST',
         credentials: 'include',
+        headers: accountHeaders(),
       });
       return res.ok;
     };
@@ -57,10 +81,8 @@ export interface ApiOptions {
 /** Calls the API with cookies and the current firm. Throws ApiError on failure. */
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
   const doFetch = () => {
-    const headers: Record<string, string> = {};
+    const headers = accountHeaders();
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
-    const slug = currentSlug();
-    if (slug) headers['x-firm-slug'] = slug;
     return fetch(`${API_URL}${path}`, {
       method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
       credentials: 'include',

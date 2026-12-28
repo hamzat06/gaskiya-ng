@@ -1,19 +1,31 @@
 import type { Request, Response } from 'express';
-import { readCookie, REFRESH_COOKIE, setSessionCookies } from '../common/auth/cookies.js';
+import { setSlotSession, slotForNewSession } from '../common/auth/account-slots.js';
+import type { PrismaService } from '../prisma/prisma.service.js';
 import type { IssuedTokens, SessionsService } from './sessions.service.js';
 
 /**
- * Puts a new session in the browser. If the browser already had one (log in again, sign up for a
- * second firm, accept an invite), that one is ended: its cookie is about to be overwritten and it
- * would otherwise linger in the sessions list until it expired.
+ * Puts a new session in the browser, in the account slot it belongs to (account-slots.ts). If
+ * that slot already held a session (log in again, sign up for a second firm, accept an invite),
+ * that one is ended: its cookie is about to be overwritten and it would otherwise linger in the
+ * sessions list until it expired. Returns the slot, so the web app can name it on the next page.
  */
 export async function startBrowserSession(
   sessions: SessionsService,
+  prisma: PrismaService,
   req: Request,
   res: Response,
   tokens: IssuedTokens,
-): Promise<void> {
-  const previous = await sessions.familyOf(readCookie(req, REFRESH_COOKIE));
-  if (previous && previous !== tokens.sessionId) await sessions.revokeFamily(previous, 'logout');
-  setSessionCookies(res, tokens.access, tokens.refresh);
+): Promise<number> {
+  let place: Awaited<ReturnType<typeof slotForNewSession>>;
+  try {
+    place = await slotForNewSession(req, prisma, tokens.userId);
+  } catch (e) {
+    // No room for another account: the session just made must not linger.
+    await sessions.revokeFamily(tokens.sessionId, 'ended');
+    throw e;
+  }
+  if (place.replaces && place.replaces !== tokens.sessionId)
+    await sessions.revokeFamily(place.replaces, 'logout');
+  setSlotSession(res, place.slot, tokens.access, tokens.refresh);
+  return place.slot;
 }

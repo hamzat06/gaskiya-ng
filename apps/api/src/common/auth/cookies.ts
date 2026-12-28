@@ -22,23 +22,33 @@ function base(): CookieOptions {
   };
 }
 
-export function setSessionCookies(res: Response, access: string, refresh: string) {
-  res.cookie(ACCESS_COOKIE, access, { ...base(), maxAge: ACCESS_TTL_SECONDS * 1000 });
-  res.cookie(REFRESH_COOKIE, refresh, { ...base(), maxAge: REFRESH_TTL_SECONDS * 1000 });
+/** An account's pair (names from account-slots.ts: gsk_access, gsk_access_1 …). */
+export function setSessionCookiesNamed(
+  res: Response,
+  accessName: string,
+  refreshName: string,
+  access: string,
+  refresh: string,
+) {
+  res.cookie(accessName, access, { ...base(), maxAge: ACCESS_TTL_SECONDS * 1000 });
+  res.cookie(refreshName, refresh, { ...base(), maxAge: REFRESH_TTL_SECONDS * 1000 });
 }
 
-export function setAccessCookie(res: Response, access: string) {
-  res.cookie(ACCESS_COOKIE, access, { ...base(), maxAge: ACCESS_TTL_SECONDS * 1000 });
+export function setAccessCookieNamed(res: Response, accessName: string, access: string) {
+  res.cookie(accessName, access, { ...base(), maxAge: ACCESS_TTL_SECONDS * 1000 });
+}
+
+export function clearCookie(res: Response, name: string) {
+  res.clearCookie(name, base());
 }
 
 export function setVerifyCookie(res: Response, ticket: string, maxAgeSeconds: number) {
   res.cookie(VERIFY_COOKIE, ticket, { ...base(), maxAge: maxAgeSeconds * 1000 });
 }
 
-export function clearSessionCookies(res: Response) {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, VERIFY_COOKIE, TWO_STEP_COOKIE]) {
-    res.clearCookie(name, base());
-  }
+/** The pending sign-in steps (verify, two-step) that belong to no account yet. */
+export function clearPendingCookies(res: Response) {
+  for (const name of [VERIFY_COOKIE, TWO_STEP_COOKIE]) res.clearCookie(name, base());
 }
 
 export function setTwoStepCookie(res: Response, ticket: string, maxAgeSeconds: number) {

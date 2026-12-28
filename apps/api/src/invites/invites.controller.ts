@@ -10,6 +10,7 @@ import {
   Req,
   Res,
 } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service.js';
 import {
   AcceptInviteNewBody,
   type AuthResult,
@@ -23,7 +24,7 @@ import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { startBrowserSession } from '../auth/browser-session.js';
 import { SessionsService } from '../auth/sessions.service.js';
-import { setAccessCookie } from '../common/auth/cookies.js';
+import { setSlotAccess } from '../common/auth/account-slots.js';
 import {
   AllowUnverified,
   AuthRateLimit,
@@ -43,6 +44,7 @@ export class InvitesController {
   constructor(
     private readonly invites: InvitesService,
     private readonly sessions: SessionsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   // ───────────── Admins of the subdomain's firm ─────────────
@@ -106,8 +108,8 @@ export class InvitesController {
         userAgent: req.header('user-agent'),
       },
     );
-    await startBrowserSession(this.sessions, req, res, session);
-    return result;
+    const account = await startBrowserSession(this.sessions, this.prisma, req, res, session);
+    return account ? { ...result, account } : result;
   }
 
   /** Logged in (verified or not: the link proves the inbox), no firm needed yet. */
@@ -126,7 +128,8 @@ export class InvitesController {
       ctx.user!.id,
       ctx.sessionId!,
     );
-    setAccessCookie(res, access);
-    return result;
+    const account = RequestContextStore.get()!.accountSlot ?? 0;
+    setSlotAccess(res, account, access);
+    return account ? { ...result, account } : result;
   }
 }

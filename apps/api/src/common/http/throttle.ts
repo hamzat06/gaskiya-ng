@@ -1,7 +1,8 @@
 import type { ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import { verifyAccessToken } from '../auth/access-token.js';
-import { ACCESS_COOKIE, readCookie } from '../auth/cookies.js';
+import { accessCookie, headerSlot } from '../auth/account-slots.js';
+import { readCookie } from '../auth/cookies.js';
 import { AUTH_LIMITED } from '../auth/decorators.js';
 
 /**
@@ -19,7 +20,8 @@ type Tagged = Request & { [USER]?: Promise<string | null> };
 /** The signed-in user id, from a valid access cookie. Checked once per request. */
 function userOf(req: Tagged): Promise<string | null> {
   req[USER] ??= (async () => {
-    const token = readCookie(req, ACCESS_COOKIE);
+    // Runs before the auth guard, so no database here: the named account, else the main one.
+    const token = readCookie(req, accessCookie(headerSlot(req) ?? 0));
     const claims = token ? await verifyAccessToken(token) : null;
     return claims?.sub ?? null;
   })();

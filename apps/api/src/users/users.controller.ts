@@ -28,8 +28,8 @@ import {
 } from '@gaskiya/shared';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
+import { clearSlot, requestSlot } from '../common/auth/account-slots.js';
 import {
-  clearSessionCookies,
   clearTrustCookie,
   readCookie,
   TRUST_COOKIE,
@@ -39,7 +39,8 @@ import { AccountService } from './account.service.js';
 import { RequestContextStore } from '../common/context/request-context.js';
 import { AuthRateLimit, NoFirm } from '../common/auth/decorators.js';
 import { Errors } from '../common/http/app-error.js';
-import { openToMember, SessionsService } from '../auth/sessions.service.js';
+import { myFirms } from '../auth/my-firms.js';
+import { SessionsService } from '../auth/sessions.service.js';
 import { TwoStepService } from '../auth/two-step.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { describeDevice } from './device.js';
@@ -103,10 +104,12 @@ export class UsersController {
   @HttpCode(204)
   async close(
     @Body(new ZodPipe(CloseAccountBody)) body: z.output<typeof CloseAccountBody>,
+    @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<void> {
     await this.account.close(RequestContextStore.get()!.user!.id, body.password);
-    clearSessionCookies(res);
+    // Only this account's cookies: other accounts on this browser stay signed in.
+    clearSlot(res, await requestSlot(req, this.prisma));
   }
 
   @Put()
@@ -161,25 +164,6 @@ export class UsersController {
         emailVerifiedAt: true,
         totpEnabledAt: true,
         twoStepResetAt: true,
-        memberships: {
-          // A closed firm stays listed (marked) only for its Admins, who can reopen it.
-          where: openToMember,
-          orderBy: { createdAt: 'asc' },
-          select: {
-            id: true,
-            role: true,
-            firm: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                logoUrl: true,
-                brandColour: true,
-                closedAt: true,
-              },
-            },
-          },
-        },
       },
     });
     const session = await this.prisma.unscoped.refreshToken.findFirst({
@@ -196,16 +180,7 @@ export class UsersController {
         twoStepEnabled: !!user.totpEnabledAt,
         twoStepWasReset: !!user.twoStepResetAt && !user.totpEnabledAt,
       },
-      firms: user.memberships.map((m) => ({
-        firmId: m.firm.id,
-        membershipId: m.id,
-        name: m.firm.name,
-        slug: m.firm.slug,
-        role: m.role,
-        logoUrl: m.firm.logoUrl,
-        brandColour: m.firm.brandColour,
-        closed: !!m.firm.closedAt,
-      })),
+      firms: await myFirms(this.prisma, user.id),
       activeFirmId: session?.activeFirmId ?? null,
     };
   }
