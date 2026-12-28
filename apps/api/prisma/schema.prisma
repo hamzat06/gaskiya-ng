@@ -342,6 +342,9 @@ model Membership {
   deactivatedById         String?          @map("deactivated_by") @db.Uuid
   /// Onboarding step "choose notification settings" (decision 1, 2 Jan).
   notificationsReviewedAt DateTime?        @map("notifications_reviewed_at") @db.Timestamptz(3)
+  /// Staff only (decided 28 Dec 2026): sees every sent invoice in the firm and records payments.
+  /// Granted by an Admin on the Members page; cleared when the role changes.
+  billingAccess           Boolean          @default(false) @map("billing_access")
   createdAt               DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt               DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 

@@ -7,13 +7,21 @@ import { AppError } from '../common/http/app-error.js';
  * Who sees invoices (decided 28 Dec 2026):
  * - Admins: every invoice in the firm.
  * - Lawyers: invoices on cases they're assigned to, plus invoices with no case that they created.
- * - Staff: none, unless an Admin turns on "Staff can view invoices and record payments"; then
- *   sent invoices on cases they're assigned to. Staff never create, send or cancel.
+ * - Staff with Billing access (given per person by an Admin): every sent invoice in the firm.
+ * - Other Staff: none, unless an Admin turns on "Staff can view invoices and record payments";
+ *   then sent invoices on cases they're assigned to.
+ * Staff record payments; they never create, send or cancel. "Sent" = any invoice that has been
+ * sent (part-paid, paid, overdue, cancelled too), never drafts.
  * Firm isolation is separate: the scoped Prisma client adds firm_id.
  */
-export function invoiceAccess(me: CurrentMember, staffInvoices: boolean): InvoiceAccess {
+export function invoiceAccess(
+  me: Pick<CurrentMember, 'role'>,
+  firm: { staffInvoices: boolean },
+  member: { billingAccess: boolean },
+): InvoiceAccess {
   if (me.role !== 'STAFF') return 'FULL';
-  return staffInvoices ? 'PAYMENTS' : 'NONE';
+  if (member.billingAccess) return 'BILLING';
+  return firm.staffInvoices ? 'PAYMENTS' : 'NONE';
 }
 
 export function visibleInvoices(
@@ -30,6 +38,7 @@ export function visibleInvoices(
       deletedAt: null,
       OR: [{ case: assignedCase }, { caseId: null, createdById: me.userId }],
     };
+  if (access === 'BILLING') return { deletedAt: null, status: { not: 'DRAFT' } };
   if (access === 'PAYMENTS')
     return { deletedAt: null, status: { not: 'DRAFT' }, case: assignedCase };
   return { id: { in: [] } };

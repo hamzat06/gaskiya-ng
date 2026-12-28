@@ -167,7 +167,7 @@ Roles belong to a membership, so the same person can be Admin in one firm and La
 | Assign lawyers to cases (Chambers plan and up) | Yes | Yes | No |
 | Record hearings and outcomes, add notes | Yes | Yes | Yes |
 | Upload and download documents | Yes | Yes | Yes |
-| Create and send invoices, record payments | Yes | Yes | No |
+| Create and send invoices, record payments | Yes | Yes | Record payments only, when allowed (below) |
 | Delete (to trash) and restore | Yes | No | No |
 | Run a conflict check | Yes | Yes | Yes |
 | View audit log and analytics | Yes | No | No |
@@ -253,8 +253,8 @@ Phase 2 brings back the rest of the first build and adds import and notification
 - [x] Invoices with line items, VAT option, due date, linked to a client and optionally a case.
 - [x] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
 - [ ] Clients pay through a Paystack payment link (4b: a Paystack subaccount per firm, Gaskiya takes 0%; waits for Paystack to enable split payments).
-- [x] Staff can record manual payments (cash, bank transfer, USSD, withholding tax deducted with its receipt number). Staff only when an Admin allows it (decided 28 Dec 2026).
-- [x] Printable and PDF invoice with the firm’s logo and brand colour.
+- [x] Staff can record manual payments (cash, bank transfer, USSD, withholding tax deducted with its receipt number). Staff only when an Admin allows it (decided 28 Dec 2026): either the firm-wide switch (sent invoices on their own cases) or **Billing access** given to one person on the Members page (every sent invoice in the firm; audited). Staff never create, send or cancel.
+- [x] Printable and PDF invoice with the firm’s logo and brand colour. Logos are stored as PNG whatever was uploaded (PNG, JPG, WebP), so the PDF always draws them.
 - [x] A daily job marks invoices overdue and emails the client a reminder (day 1, 8 and 15 overdue; at most 3).
 
 ### Case update link for clients (after invoicing)

@@ -121,6 +121,8 @@ export const MemberInfo = z.object({
   deactivatedByName: z.string().nullable(),
   /** Two-step login is on for this person's account (Admins see this to help a member who lost their phone). */
   twoStepEnabled: z.boolean(),
+  /** Staff only: sees every sent invoice and records payments. Always false for other roles. */
+  billingAccess: z.boolean(),
 });
 export type MemberInfo = z.infer<typeof MemberInfo>;
 
@@ -129,6 +131,10 @@ export type MembersResponse = z.infer<typeof MembersResponse>;
 
 export const ChangeRoleBody = z.object({ role: Role });
 export type ChangeRoleBody = z.input<typeof ChangeRoleBody>;
+
+/** An Admin gives a Staff member Billing access, or takes it away. */
+export const BillingAccessBody = z.object({ on: z.boolean() });
+export type BillingAccessBody = z.input<typeof BillingAccessBody>;
 
 /** Everything the Admin must hand over before removing someone. */
 export const RemovalPreview = z.object({

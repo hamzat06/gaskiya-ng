@@ -65,11 +65,13 @@ export default function InvoicesPage() {
       <PageHeader
         title="Invoices"
         description={
-          firm.invoiceAccess === 'PAYMENTS'
-            ? 'Sent invoices on cases you’re assigned to. You can record payments.'
-            : firm.membership.role === 'ADMIN'
-              ? 'Every invoice in the firm. Clients pay into your bank account; record payments here.'
-              : 'Invoices on your cases, and ones you wrote without a case.'
+          firm.invoiceAccess === 'BILLING'
+            ? 'Every sent invoice in the firm (you have Billing access). You can record payments.'
+            : firm.invoiceAccess === 'PAYMENTS'
+              ? 'Sent invoices on cases you’re assigned to. You can record payments.'
+              : firm.membership.role === 'ADMIN'
+                ? 'Every invoice in the firm. Clients pay into your bank account; record payments here.'
+                : 'Invoices on your cases, and ones you wrote without a case.'
         }
         actions={
           canCreate ? (

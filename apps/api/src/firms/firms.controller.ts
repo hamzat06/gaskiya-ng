@@ -34,6 +34,7 @@ import {
 import { RequestContextStore } from '../common/context/request-context.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { LogoUploadErrorInterceptor } from '../documents/upload-error.interceptor.js';
+import { invoiceAccess } from '../invoices/invoice-access.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { FirmClosureService } from './firm-closure.service.js';
 import { FirmSettingsService, type LogoFile } from './firm-settings.service.js';
@@ -69,8 +70,14 @@ export class FirmsController {
       onboardingCompleted: firm.onboardingCompleted,
       requireTwoStep: firm.requireTwoStep,
       membership: ctx.membership!,
-      invoiceAccess:
-        ctx.membership!.role !== 'STAFF' ? 'FULL' : firm.staffInvoices ? 'PAYMENTS' : 'NONE',
+      invoiceAccess: invoiceAccess(
+        ctx.membership!,
+        firm,
+        await this.prisma.db.membership.findFirstOrThrow({
+          where: { id: ctx.membership!.id },
+          select: { billingAccess: true },
+        }),
+      ),
       closed:
         firm.closedAt && firm.purgeAfter
           ? {

@@ -1,6 +1,50 @@
 'use client';
 import { cn } from '@/lib/utils';
 
+/** The on/off switch itself. Pair it with a visible <label htmlFor={id}> and a hint. */
+export function Switch({
+  id,
+  checked,
+  disabled,
+  describedBy,
+  onChange,
+}: {
+  id: string;
+  checked: boolean;
+  disabled: boolean;
+  describedBy?: string;
+  onChange: (v: boolean) => void;
+}) {
+  return (
+    <>
+      <span className="text-sm font-medium text-muted-foreground" aria-hidden>
+        {checked ? 'On' : 'Off'}
+      </span>
+      <button
+        id={id}
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-describedby={describedBy}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={cn(
+          'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
+          checked ? 'bg-emerald-strong' : 'bg-border-strong',
+        )}
+      >
+        <span
+          aria-hidden
+          className={cn(
+            'inline-block size-5 rounded-full bg-white shadow transition-transform',
+            checked ? 'translate-x-6' : 'translate-x-1',
+          )}
+        />
+      </button>
+    </>
+  );
+}
+
 /** An on/off setting in a list: a labelled switch that also says On or Off in words. */
 export function SwitchRow({
   id,
@@ -27,30 +71,13 @@ export function SwitchRow({
           {hint}
         </p>
       </div>
-      <span className="text-sm font-medium text-muted-foreground" aria-hidden>
-        {checked ? 'On' : 'Off'}
-      </span>
-      <button
+      <Switch
         id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-describedby={`${id}-hint`}
+        checked={checked}
         disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-          checked ? 'bg-emerald-strong' : 'bg-border-strong',
-        )}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'inline-block size-5 rounded-full bg-white shadow transition-transform',
-            checked ? 'translate-x-6' : 'translate-x-1',
-          )}
-        />
-      </button>
+        describedBy={`${id}-hint`}
+        onChange={onChange}
+      />
     </li>
   );
 }

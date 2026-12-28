@@ -176,12 +176,17 @@ export default function InvoicePage() {
             >
               {d.client.name}
             </Link>
-            {d.case ? (
+            {d.case && can.openCase ? (
               <>
                 {' · '}
                 <Link href={`/cases/${d.case.id}`} className="text-emerald-strong hover:underline">
                   {d.case.title}
                 </Link>
+              </>
+            ) : d.case ? (
+              <>
+                {' · '}
+                {d.case.title}
                 {d.case.trashed ? ' (in trash)' : ''}
               </>
             ) : d.caseTitle ? (

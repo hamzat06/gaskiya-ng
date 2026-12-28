@@ -65,8 +65,14 @@ export class InvoicesService {
 
   async ctx(): Promise<InvoiceCtx> {
     const me = currentMember();
-    const firm = await this.prisma.db.firm.findFirstOrThrow({ select: { staffInvoices: true } });
-    const access = invoiceAccess(me, firm.staffInvoices);
+    const [firm, member] = await Promise.all([
+      this.prisma.db.firm.findFirstOrThrow({ select: { staffInvoices: true } }),
+      this.prisma.db.membership.findFirstOrThrow({
+        where: { id: me.membershipId },
+        select: { billingAccess: true },
+      }),
+    ]);
+    const access = invoiceAccess(me, firm, member);
     if (access === 'NONE') throw noInvoiceAccess();
     return { me, access, where: visibleInvoices(me, access) };
   }
@@ -155,13 +161,18 @@ export class InvoicesService {
       this.prisma.db.firm.findFirstOrThrow({ select: issuerSelect }),
     ]);
     if (!row) throw Errors.notFound();
+    const openCase =
+      !!row.caseId &&
+      (await this.prisma.db.case.count({
+        where: { AND: [visibleCases(c.me), { id: row.caseId }] },
+      })) > 0;
     const label = await authorLabels(this.prisma.db, [
       row.createdById,
       row.sentById,
       row.cancelledById,
       ...row.payments.flatMap((p) => [p.recordedById, p.reversedById]),
     ]);
-    return toDetail(row, { ...c, firm, label });
+    return toDetail(row, { ...c, firm, label, openCase });
   }
 
   async create(body: Body): Promise<InvoiceDetail> {

@@ -1,6 +1,17 @@
-import { Body, Controller, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+} from '@nestjs/common';
 import {
   type AuthResult,
+  BillingAccessBody,
   ChangeRoleBody,
   type DirectoryResponse,
   type MembersResponse,
@@ -58,6 +69,17 @@ export class MembersController {
     @Body(new ZodPipe(ChangeRoleBody)) body: z.output<typeof ChangeRoleBody>,
   ): Promise<void> {
     return this.members.changeRole(id, body.role);
+  }
+
+  @Put(':id/billing-access')
+  @Roles('ADMIN')
+  @RequiresFeature('TEAM')
+  @HttpCode(204)
+  billingAccess(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(BillingAccessBody)) body: z.output<typeof BillingAccessBody>,
+  ): Promise<void> {
+    return this.members.setBillingAccess(id, body.on);
   }
 
   @Get(':id/removal')

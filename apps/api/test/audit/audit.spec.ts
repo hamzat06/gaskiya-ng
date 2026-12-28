@@ -29,7 +29,15 @@ afterAll(async () => {
 
 const settle = () => new Promise((r) => setTimeout(r, 80));
 const entries = (where: object) =>
-  unscoped.auditLog.findMany({ where, orderBy: { createdAt: 'asc' } });
+  unscoped.auditLog.findMany({ where, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] });
+/** Polls until `count` is above 0 (background writes), for up to 5 seconds. */
+async function until(count: () => Promise<number>) {
+  for (let i = 0; i < 100; i++) {
+    if ((await count()) > 0) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('the background write never arrived');
+}
 
 describe('audit log recording', () => {
   it('records firm work with who, where and what changed, never the client text', async () => {
@@ -139,6 +147,11 @@ describe('audit log recording', () => {
     expect(
       (await c.post('/auth/login', { email: a.adminEmail, password: 'wrong one!!' })).status,
     ).toBe(401);
+    // That failure is written in the background (so the response's timing never says whether an
+    // account exists): wait for it before counting, or a busy full run counts it afterwards.
+    await until(() =>
+      unscoped.auditLog.count({ where: { action: 'account.sign_in_failed', userId: user.id } }),
+    );
     const before = await unscoped.auditLog.count({ where: { action: 'account.sign_in_failed' } });
     expect(
       (await c.post('/auth/login', { email: `${uniq('nobody')}@example.ng`, password: PASSWORD }))

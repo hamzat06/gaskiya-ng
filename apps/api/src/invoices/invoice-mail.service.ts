@@ -56,7 +56,13 @@ export class InvoiceMailService {
       }),
     ]);
     if (!row) return null;
-    const inv = toDetail(row, { me: SYSTEM_READER, access: 'FULL', firm, label: asStored });
+    const inv = toDetail(row, {
+      me: SYSTEM_READER,
+      access: 'FULL',
+      firm,
+      label: asStored,
+      openCase: false,
+    });
     return {
       inv,
       brand: { logo: await this.logo(firm.logoUrl), colour: firm.brandColour },
@@ -116,10 +122,10 @@ export class InvoiceMailService {
 
   private async logo(url: string | null): Promise<PdfBrand['logo']> {
     const m = url ? LOGO_PATH.exec(url) : null;
-    if (!m || m[3] === 'webp') return null;
+    if (!m) return null;
     try {
       const body = await this.storage.get(logoKey(m[1]!, `${m[2]}.${m[3]}`));
-      return { body, mime: m[3] === 'png' ? 'image/png' : 'image/jpeg' };
+      return { body, mime: m[3] === 'jpg' ? 'image/jpeg' : `image/${m[3]}` };
     } catch {
       return null;
     }

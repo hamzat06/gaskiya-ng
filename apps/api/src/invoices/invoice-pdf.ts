@@ -26,7 +26,7 @@ const MUTED = '#4b5550';
 const LINE = '#e7e4da';
 
 export interface PdfBrand {
-  /** PNG or JPEG bytes. WebP logos aren't supported by the PDF library: the name is used. */
+  /** Logos are stored as PNG. Anything the PDF library can't draw falls back to the firm's name. */
   logo: { body: Buffer; mime: string } | null;
   /** "#0E9F6E"; falls back to Gaskiya evergreen. */
   colour: string | null;

@@ -45,8 +45,13 @@ export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   PAYSTACK: 'Paid online (Paystack)',
 };
 
-/** Who may do what with invoices, for the app (the API enforces the same rules). */
-export const InvoiceAccess = z.enum(['FULL', 'PAYMENTS', 'NONE']);
+/**
+ * Who may do what with invoices, for the app (the API enforces the same rules).
+ * FULL: Admins and Lawyers. BILLING: Staff with Billing access (every sent invoice in the firm,
+ * record payments). PAYMENTS: other Staff when the firm allows it (sent invoices on their cases,
+ * record payments). NONE: other Staff.
+ */
+export const InvoiceAccess = z.enum(['FULL', 'BILLING', 'PAYMENTS', 'NONE']);
 export type InvoiceAccess = z.infer<typeof InvoiceAccess>;
 
 // ───────────── Money ─────────────
@@ -359,6 +364,8 @@ export const InvoiceDetail = InvoiceSummary.extend({
     duplicate: z.boolean(),
     delete: z.boolean(),
     stopReminders: z.boolean(),
+    /** The case link works for this person (Billing access doesn't open cases). */
+    openCase: z.boolean(),
   }),
 });
 export type InvoiceDetail = z.infer<typeof InvoiceDetail>;

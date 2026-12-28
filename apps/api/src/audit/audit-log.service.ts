@@ -53,6 +53,26 @@ type Row = {
 export class AuditLogService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * One record's history. A case's includes its hearings, notes and documents (they carry
+   * `caseId`). A case's and a client's include their invoices (decided 28 Dec 2026), trashed
+   * ones too: everything that happened to each invoice, from draft to paid.
+   */
+  private async recordWhere(
+    kind: 'case' | 'client' | 'document',
+    id: string,
+  ): Promise<Prisma.AuditLogWhereInput> {
+    const own = { entity: kind, entityId: id };
+    if (kind === 'document') return own;
+    const invoices = await this.prisma.db.invoice.findMany({
+      where: kind === 'case' ? { caseId: id } : { clientId: id },
+      select: { id: true },
+    });
+    const ofInvoices = { entity: 'invoice', entityId: { in: invoices.map((i) => i.id) } };
+    if (kind === 'client') return { OR: [own, ofInvoices] };
+    return { OR: [own, { changes: { path: ['caseId'], equals: id } }, ofInvoices] };
+  }
+
   async list(q: Query): Promise<AuditResponse> {
     const where: Prisma.AuditLogWhereInput[] = [];
     if (q.from) where.push({ createdAt: { gte: lagosInstant(q.from, '00:00') } });
@@ -70,7 +90,7 @@ export class AuditLogService {
       if (q.area === 'firm')
         where.push({ action: { notIn: auditActionPrefixes('security').exact } });
     }
-    if (q.record && q.recordId) where.push(recordWhere(q.record, q.recordId));
+    if (q.record && q.recordId) where.push(await this.recordWhere(q.record, q.recordId));
     const cursor = q.cursor ? readCursor(q.cursor) : null;
     if (q.cursor && !cursor)
       throw Errors.validation({ cursor: ['This page link is out of date.'] });
@@ -267,13 +287,6 @@ export class AuditLogService {
       ip: r.ip,
     }));
   }
-}
-
-/** A case's history includes its hearings, notes and documents (they carry `caseId`). */
-function recordWhere(kind: 'case' | 'client' | 'document', id: string): Prisma.AuditLogWhereInput {
-  const own = { entity: kind, entityId: id };
-  if (kind !== 'case') return own;
-  return { OR: [own, { changes: { path: ['caseId'], equals: id } }] };
 }
 
 const writeCursor = (r: Row) =>

@@ -6,7 +6,10 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
+import sharp from 'sharp';
+import { FirmSettingsService } from '../../src/firms/firm-settings.service.js';
 import { EmailService } from '../../src/notifications/email.service.js';
+import { StorageService } from '../../src/storage/storage.service.js';
 import { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, PASSWORD } from '../helpers/firms.js';
@@ -198,6 +201,69 @@ describe('Firm settings', () => {
     const removed = await admin.delete('/firm/logo');
     expect(removed.body.logoUrl).toBeNull();
     expect((await request(app.getHttpServer()).get(again.body.logoUrl)).status).toBe(404);
+  });
+
+  it('logo: JPG and WebP are stored as PNG (so invoice PDFs can draw them); large ones shrink', async () => {
+    const { admin } = await h.newFirm();
+    const big = sharp({
+      create: { width: 2000, height: 1000, channels: 4, background: '#0E9F6E80' },
+    });
+    for (const [name, data] of [
+      ['logo.webp', await big.clone().webp().toBuffer()],
+      ['logo.jpg', await big.clone().jpeg().toBuffer()],
+    ] as const) {
+      const up = await admin.upload('/firm/logo', {}, { name, data });
+      expect(up.status, name).toBe(201);
+      expect(up.body.logoUrl).toMatch(/\.png$/);
+      const served = await request(app.getHttpServer())
+        .get(up.body.logoUrl)
+        .buffer(true)
+        .parse((res, cb) => {
+          const chunks: Buffer[] = [];
+          res.on('data', (c: Buffer) => chunks.push(c));
+          res.on('end', () => cb(null, Buffer.concat(chunks)));
+        });
+      expect(served.headers['content-type']).toBe('image/png');
+      const meta = await sharp(served.body as Buffer).metadata();
+      expect([meta.format, meta.width, meta.height], name).toEqual(['png', 800, 400]);
+    }
+    // Looks like an image by its first bytes but isn't one: refused, nothing stored.
+    const broken = png.data.subarray(0, Math.floor(png.data.length / 2));
+    expect((await admin.upload('/firm/logo', {}, { name: 'x.png', data: broken })).status).toBe(
+      400,
+    );
+  });
+
+  it('logos stored before the change are converted once; a logo changed meanwhile is left alone', async () => {
+    const storage = app.get(StorageService);
+    const settings = app.get(FirmSettingsService);
+    const a = await h.newFirm();
+    const b = await h.newFirm();
+    const webp = await sharp(png.data).webp().toBuffer();
+    // An old-style WebP logo, as stored before 28 Dec 2026.
+    await storage.put(`${a.firm.id}/branding/aaaaaaaaaaaa.webp`, webp, 'image/webp');
+    await unscoped.firm.update({
+      where: { id: a.firm.id },
+      data: { logoUrl: `/logos/${a.firm.id}/aaaaaaaaaaaa.webp` },
+    });
+    // A logo whose file has gone missing: skipped with a warning, not a crash.
+    await unscoped.firm.update({
+      where: { id: b.firm.id },
+      data: { logoUrl: `/logos/${b.firm.id}/bbbbbbbbbbbb.jpg` },
+    });
+
+    expect(await settings.convertOldLogos()).toBe(1);
+    const fa = await unscoped.firm.findUniqueOrThrow({ where: { id: a.firm.id } });
+    expect(fa.logoUrl).toMatch(new RegExp(`^/logos/${a.firm.id}/[0-9a-f]{12}\\.png$`));
+    expect((await request(app.getHttpServer()).get(fa.logoUrl!)).headers['content-type']).toBe(
+      'image/png',
+    );
+    await expect(storage.get(`${a.firm.id}/branding/aaaaaaaaaaaa.webp`)).rejects.toThrow();
+    const fb = await unscoped.firm.findUniqueOrThrow({ where: { id: b.firm.id } });
+    expect(fb.logoUrl).toBe(`/logos/${b.firm.id}/bbbbbbbbbbbb.jpg`);
+    // Running again changes nothing.
+    expect(await settings.convertOldLogos()).toBe(0);
+    await unscoped.firm.update({ where: { id: b.firm.id }, data: { logoUrl: null } });
   });
 
   it('a logo path for another firm, or a made-up one, is not served', async () => {

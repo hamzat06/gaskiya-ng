@@ -192,7 +192,4 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 - 4b: Paystack subaccount per firm (Gaskiya takes 0%, the firm bears the fee), "Copy payment link", the pay page and webhook replays. Starts only once Paystack confirms split payments on the account.
 - WhatsApp template for the overdue invoice reminder, once Termii is on.
-- WebP logos aren't drawn on the PDF (the PDF library takes PNG and JPEG); the firm's name is printed instead. Convert WebP on upload, or add an image library, if firms use WebP.
-- A client's History (audit log filtered to the client) doesn't include their invoices yet; a case's History does.
-- Staff with "view invoices" see sent invoices on cases they're assigned to only, not no-case invoices. Revisit if a firm's accounts clerk needs every invoice.
 - A client with invoices is never deleted for good by the trash purge (invoices are financial records); it stays in trash.

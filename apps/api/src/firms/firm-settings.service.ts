@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { auditFirm, changedFields } from '../audit/audit.js';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import {
   type FirmProfile,
   MAX_LOGO_BYTES,
@@ -17,6 +17,7 @@ import { EmailService } from '../notifications/email.service.js';
 import { twoStepRequiredTemplate } from '../notifications/email.templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
+import { toPngLogo } from './logo-image.js';
 
 const LOGO_TYPES: Record<string, string> = {
   'image/png': 'png',
@@ -24,7 +25,11 @@ const LOGO_TYPES: Record<string, string> = {
   'image/webp': 'webp',
 };
 
-/** `/logos/{firmId}/{version}.{ext}`: a new version on every upload, so it can be cached forever. */
+/**
+ * `/logos/{firmId}/{version}.png`: a new version on every upload, so it can be cached forever.
+ * Uploads are converted to PNG; jpg and webp only match logos stored before that, until the
+ * one-off conversion job has run.
+ */
 export const LOGO_PATH = /^\/logos\/([0-9a-f-]{36})\/([0-9a-f]{12})\.(png|jpg|webp)$/;
 export const logoKey = (firmId: string, file: string) => `${firmId}/branding/${file}`;
 
@@ -37,6 +42,8 @@ export interface LogoFile {
 /** Settings → Firm (Admins) and the onboarding checklist. */
 @Injectable()
 export class FirmSettingsService {
+  private readonly logger = new Logger(FirmSettingsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly storage: StorageService,
@@ -139,8 +146,14 @@ export class FirmSettingsService {
     const ext = kind ? LOGO_TYPES[kind.mime] : undefined;
     if (!kind || !ext) throw logoError('Use a PNG, JPG or WebP image.');
 
-    const name = `${randomBytes(6).toString('hex')}.${ext}`;
-    await this.storage.put(logoKey(me.firmId, name), file.buffer, kind.mime);
+    let png: Buffer;
+    try {
+      png = await toPngLogo(file.buffer);
+    } catch {
+      throw logoError('That image couldn’t be read. Try saving it again as a PNG or JPG.');
+    }
+    const name = `${randomBytes(6).toString('hex')}.png`;
+    await this.storage.put(logoKey(me.firmId, name), png, 'image/png');
     const old = await this.prisma.db.firm.findFirstOrThrow({ select: { logoUrl: true } });
     await this.prisma.db.$transaction(async (tx) => {
       await tx.firm.update({
@@ -168,6 +181,39 @@ export class FirmSettingsService {
   private async removeStored(url: string | null) {
     const m = url ? LOGO_PATH.exec(url) : null;
     if (m) await this.storage.delete(logoKey(m[1]!, `${m[2]}.${m[3]}`)).catch(() => undefined);
+  }
+
+  /**
+   * One-off (queued at start-up, safe to run again): converts logos stored before uploads became
+   * PNG. Unscoped on purpose: a system job across firms. A logo changed meanwhile is left alone.
+   */
+  async convertOldLogos(): Promise<number> {
+    const firms = await this.prisma.unscoped.firm.findMany({
+      where: { purgedAt: null, logoUrl: { not: null }, NOT: { logoUrl: { endsWith: '.png' } } },
+      select: { id: true, logoUrl: true },
+    });
+    let done = 0;
+    for (const f of firms) {
+      const m = LOGO_PATH.exec(f.logoUrl!);
+      if (!m || m[1] !== f.id) continue;
+      try {
+        const png = await toPngLogo(await this.storage.get(logoKey(f.id, `${m[2]}.${m[3]}`)));
+        const name = `${randomBytes(6).toString('hex')}.png`;
+        await this.storage.put(logoKey(f.id, name), png, 'image/png');
+        const { count } = await this.prisma.unscoped.firm.updateMany({
+          where: { id: f.id, logoUrl: f.logoUrl },
+          data: { logoUrl: `/logos/${f.id}/${name}` },
+        });
+        if (count) {
+          await this.removeStored(f.logoUrl);
+          done++;
+        } else await this.storage.delete(logoKey(f.id, name));
+      } catch (e) {
+        this.logger.warn(`logo for firm ${f.id} not converted: ${(e as Error).message}`);
+      }
+    }
+    if (done) this.logger.log(`logos: ${done} converted to PNG`);
+    return done;
   }
 
   /** Reads a logo for the public route. Null unless it is the firm's current logo. */

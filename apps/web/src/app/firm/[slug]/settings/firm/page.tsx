@@ -186,7 +186,7 @@ function BrandCard({ profile }: { profile: FirmProfile }) {
     <Card>
       <CardHeader
         title="Logo"
-        description="Shown beside your firm’s name in Gaskiya, and on invoices later."
+        description="Shown beside your firm’s name in Gaskiya and at the top of your invoices."
       />
       <CardContent className="space-y-4">
         {error ? <Alert>{error}</Alert> : null}

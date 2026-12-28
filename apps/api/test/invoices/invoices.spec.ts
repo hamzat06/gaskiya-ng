@@ -486,6 +486,156 @@ describe('Who sees invoices', () => {
     );
   });
 
+  it('Billing access: chosen Staff see every sent invoice in the firm and record payments, nothing more', async () => {
+    const f = await setUp();
+    const b = await setUp(); // another firm, for isolation
+    const biller = await h.join(f.admin, f.slug, 'STAFF', 'Kemi Accounts'); // on no case
+    const onCase = (await f.admin.post('/invoices', draft(f.clientId, { caseId: f.caseId }))).body;
+    const noCase = (await f.admin.post('/invoices', draft(f.clientId))).body;
+    const lawyers = (await f.lawyer.person.post('/invoices', draft(f.clientId))).body;
+    const stillDraft = (await f.admin.post('/invoices', draft(f.clientId))).body;
+    for (const i of [onCase, noCase, lawyers]) await sendOne(f.admin, i.id);
+    const otherFirm = (await b.admin.post('/invoices', draft(b.clientId))).body;
+    await sendOne(b.admin, otherFirm.id);
+    const ids = async (c: Client) =>
+      (await c.get('/invoices')).body.invoices.map((i: { id: string }) => i.id).sort();
+    const grant = (by: Client, on: boolean, id = biller.membershipId) =>
+      by.put(`/members/${id}/billing-access`, { on });
+
+    // Without it (and with the firm switch off) Staff see nothing.
+    expect((await biller.person.get('/invoices')).status).toBe(403);
+    // Only an Admin grants it, and only to Staff.
+    expect((await grant(f.lawyer.person, true)).status).toBe(403);
+    expect((await grant(biller.person, true)).status).toBe(403);
+    expect((await grant(f.admin, true, f.lawyer.membershipId)).status).toBe(409);
+    expect((await grant(b.admin, true)).status).toBe(404); // another firm's member
+    expect((await grant(f.admin, true)).status).toBe(204);
+    const members = (await f.admin.get('/members')).body.members as {
+      membershipId: string;
+      billingAccess: boolean;
+    }[];
+    expect(members.find((m) => m.membershipId === biller.membershipId)?.billingAccess).toBe(true);
+    expect(members.find((m) => m.membershipId === f.staff.membershipId)?.billingAccess).toBe(false);
+
+    // Every sent invoice in the firm (any case, no case, anyone's); never drafts or other firms.
+    expect((await biller.person.get('/firms/current')).body.invoiceAccess).toBe('BILLING');
+    expect(await ids(biller.person)).toEqual([onCase.id, noCase.id, lawyers.id].sort());
+    expect((await biller.person.get(`/invoices/${stillDraft.id}`)).status).toBe(404);
+    expect((await biller.person.get(`/invoices/${otherFirm.id}`)).status).toBe(404);
+    expect((await biller.person.get(`/invoices?clientId=${b.clientId}`)).body.invoices).toEqual([]);
+    // Other Staff keep the case-scoped rule.
+    expect((await f.staff.person.get('/invoices')).status).toBe(403);
+
+    // Record a payment: yes. Create, edit, send, cancel, duplicate, email, reminders: no.
+    const view = (await biller.person.get(`/invoices/${onCase.id}`)).body;
+    expect(view.can).toMatchObject({
+      recordPayment: true,
+      reversePayment: true,
+      send: false,
+      cancel: false,
+      duplicate: false,
+      email: false,
+      stopReminders: false,
+      openCase: false, // not their case: the link isn't offered
+    });
+    expect((await f.lawyer.person.get(`/invoices/${onCase.id}`)).body.can.openCase).toBe(true);
+    const paid = await biller.person.post(`/invoices/${noCase.id}/payments`, {
+      method: 'BANK_TRANSFER',
+      amount: '500',
+      paidOn: today,
+      reference: 'TRF-1',
+    });
+    expect(paid.status, JSON.stringify(paid.body)).toBe(201);
+    expect(paid.body.payments[0].recordedByName).toBe('Kemi Accounts');
+    expect(
+      (
+        await biller.person.post(
+          `/invoices/${noCase.id}/payments/${paid.body.payments[0].id}/reverse`,
+          {
+            note: 'Wrong invoice',
+          },
+        )
+      ).status,
+    ).toBe(200);
+    expect((await biller.person.post('/invoices', draft(f.clientId))).status).toBe(403);
+    expect((await biller.person.put(`/invoices/${stillDraft.id}`, draft(f.clientId))).status).toBe(
+      403,
+    );
+    expect(
+      (await biller.person.post(`/invoices/${stillDraft.id}/send`, { email: false })).status,
+    ).toBe(403);
+    expect((await biller.person.post(`/invoices/${onCase.id}/cancel`, {})).status).toBe(403);
+    expect((await biller.person.post(`/invoices/${onCase.id}/duplicate`, {})).status).toBe(403);
+    expect((await biller.person.post(`/invoices/${onCase.id}/email`, {})).status).toBe(403);
+    expect(
+      (await biller.person.put(`/invoices/${onCase.id}/reminders`, { off: true })).status,
+    ).toBe(403);
+    // Billing access doesn't open cases.
+    expect((await biller.person.get(`/cases/${f.caseId}`)).status).toBe(404);
+    expect((await biller.person.get('/cases')).body.cases).toEqual([]);
+
+    // Audited both ways; a role change clears it.
+    expect((await grant(f.admin, false)).status).toBe(204);
+    expect((await biller.person.get('/invoices')).status).toBe(403);
+    await grant(f.admin, true);
+    expect(
+      (await f.admin.patch(`/members/${biller.membershipId}/role`, { role: 'LAWYER' })).status,
+    ).toBe(204);
+    await f.admin.patch(`/members/${biller.membershipId}/role`, { role: 'STAFF' });
+    expect((await biller.person.get('/firms/current')).body.invoiceAccess).toBe('NONE');
+    const log = (await f.admin.get('/audit?area=members')).body.entries as {
+      action: string;
+      details: string[];
+    }[];
+    expect(
+      log.filter((e) => e.action.startsWith('member.billing_access')).map((e) => e.action),
+    ).toEqual([
+      'member.billing_access_on',
+      'member.billing_access_off',
+      'member.billing_access_on',
+    ]);
+  });
+
+  it('a client’s and a case’s History include their invoices, from draft to paid', async () => {
+    const f = await setUp();
+    const other = (await f.admin.post('/clients', { type: 'INDIVIDUAL', name: 'Ada Other' })).body;
+    const inv = (await f.admin.post('/invoices', draft(f.clientId, { caseId: f.caseId }))).body;
+    const noCase = (await f.admin.post('/invoices', draft(f.clientId))).body;
+    const elsewhere = (await f.admin.post('/invoices', draft(other.id))).body;
+    await sendOne(f.admin, inv.id);
+    await f.admin.post(`/invoices/${inv.id}/payments`, {
+      method: 'CASH',
+      amount: '1000',
+      paidOn: today,
+    });
+    const history = async (record: string, id: string) =>
+      (
+        (await f.admin.get(`/audit?record=${record}&recordId=${id}`)).body.entries as {
+          action: string;
+          record: { id: string } | null;
+        }[]
+      )
+        .filter((e) => e.action.startsWith('invoice.'))
+        .map(
+          (e) =>
+            `${e.action} ${e.record?.id === inv.id ? 'inv' : e.record?.id === noCase.id ? 'noCase' : 'other'}`,
+        );
+
+    expect((await history('client', f.clientId)).sort()).toEqual(
+      [
+        'invoice.created inv',
+        'invoice.created noCase',
+        'invoice.sent inv',
+        'invoice.payment_recorded inv',
+      ].sort(),
+    );
+    expect((await history('case', f.caseId)).sort()).toEqual(
+      ['invoice.created inv', 'invoice.sent inv', 'invoice.payment_recorded inv'].sort(),
+    );
+    expect(await history('client', other.id)).toEqual(['invoice.created other']);
+    expect(elsewhere.id).toBeTruthy();
+  });
+
   it('firm isolation: another firm can never read, change, pay or use them', async () => {
     const a = await setUp();
     const b = await setUp();

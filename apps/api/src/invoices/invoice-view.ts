@@ -169,7 +169,14 @@ export function billToOf(c: {
 
 export function toDetail(
   r: DetailRow,
-  ctx: { me: CurrentMember; access: InvoiceAccess; firm: IssuerFirm; label: AuthorLabel },
+  ctx: {
+    me: CurrentMember;
+    access: InvoiceAccess;
+    firm: IssuerFirm;
+    label: AuthorLabel;
+    /** The invoice's case is one this person can open. */
+    openCase: boolean;
+  },
 ): InvoiceDetail {
   const { me, access, firm, label } = ctx;
   const summary = toSummary(r, label);
@@ -235,6 +242,7 @@ export function toDetail(
       duplicate: full,
       delete: me.isAdmin && me.canWrite && status === 'DRAFT',
       stopReminders: full && sent && live && status !== 'PAID',
+      openCase: ctx.openCase,
     },
   };
 }

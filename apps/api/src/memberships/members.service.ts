@@ -54,6 +54,7 @@ export class MembersService {
         status: true,
         createdAt: true,
         deactivatedAt: true,
+        billingAccess: true,
         user: { select: { fullName: true, email: true, status: true, totpEnabledAt: true } },
         deactivatedBy: { select: { fullName: true } },
       },
@@ -76,6 +77,7 @@ export class MembersService {
         deactivatedAt: m.deactivatedAt?.toISOString() ?? null,
         deactivatedByName: m.deactivatedBy?.fullName ?? null,
         twoStepEnabled: !!m.user.totpEnabledAt,
+        billingAccess: m.role === 'STAFF' && m.billingAccess,
       };
     });
     return { members, seats: await this.seats.seats() };
@@ -106,12 +108,38 @@ export class MembersService {
       const target = await this.activeMember(tx, membershipId);
       if (target.role === role) return;
       if (target.role === 'ADMIN') await this.assertNotLastAdmin(tx);
-      await tx.membership.update({ where: { id: membershipId }, data: { role } });
+      // Billing access belongs to the Staff role: a new role starts without it.
+      await tx.membership.update({
+        where: { id: membershipId },
+        data: { role, billingAccess: false },
+      });
       await auditFirm(tx, {
         action: 'member.role_changed',
         entity: 'membership',
         entityId: membershipId,
-        changes: { role: { from: target.role, to: role } },
+        changes: {
+          role: { from: target.role, to: role },
+          ...(target.billingAccess ? { billingAccess: { from: true, to: false } } : {}),
+        },
+      });
+    });
+  }
+
+  /**
+   * Billing access (decided 28 Dec 2026): an Admin lets one Staff member see every sent invoice
+   * in the firm and record payments. Staff only; never create, send or cancel.
+   */
+  async setBillingAccess(membershipId: string, on: boolean): Promise<void> {
+    await this.prisma.db.$transaction(async (tx) => {
+      const target = await this.activeMember(tx, membershipId);
+      if (target.role !== 'STAFF')
+        throw Errors.conflict('Billing access is for Staff. Admins and Lawyers already have it.');
+      if (target.billingAccess === on) return;
+      await tx.membership.update({ where: { id: membershipId }, data: { billingAccess: on } });
+      await auditFirm(tx, {
+        action: on ? 'member.billing_access_on' : 'member.billing_access_off',
+        entity: 'membership',
+        entityId: membershipId,
       });
     });
   }
@@ -347,7 +375,12 @@ export class MembersService {
   private async activeMember(tx: ScopedTx, membershipId: string) {
     const m = await tx.membership.findFirst({
       where: { id: membershipId, status: 'ACTIVE' },
-      select: { id: true, role: true, user: { select: { fullName: true, email: true } } },
+      select: {
+        id: true,
+        role: true,
+        billingAccess: true,
+        user: { select: { fullName: true, email: true } },
+      },
     });
     if (!m) throw Errors.notFound();
     return m;

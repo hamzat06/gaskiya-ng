@@ -30,6 +30,7 @@ import { toast } from '@/components/ui/toaster';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { Select } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch-row';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api, ApiError } from '@/lib/api';
 import { formatDateTime } from '@/lib/dates';
@@ -385,7 +386,20 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
     },
     onError: (e) => setError(errorText(e, 'Could not reactivate.')),
   });
+  const billing = useMutation({
+    mutationFn: (on: boolean) =>
+      api(`/members/${m.membershipId}/billing-access`, { method: 'PUT', body: { on } }),
+    onSuccess: async (_d, on) => {
+      setError('');
+      toast.success(
+        on ? `${m.fullName} now has Billing access` : `${m.fullName} no longer has Billing access`,
+      );
+      await onDone();
+    },
+    onError: (e) => setError(errorText(e, 'Could not change Billing access.')),
+  });
   const active = m.status === 'ACTIVE';
+  const billingId = `billing-${m.membershipId}`;
 
   return (
     <li className="space-y-3 px-5 py-4 sm:px-6">
@@ -480,6 +494,26 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
           )}
         </div>
       </div>
+      {active && m.role === 'STAFF' ? (
+        <div className="flex items-center gap-4 rounded-lg border border-border bg-background px-4 py-3 sm:ml-12">
+          <div className="min-w-0 flex-1">
+            <label htmlFor={billingId} className="block text-sm font-semibold">
+              Billing access
+            </label>
+            <p id={`${billingId}-hint`} className="text-[0.8125rem] text-muted-foreground">
+              Sees every sent invoice in the firm and records payments. Can’t create, send or cancel
+              invoices, or open cases they aren’t on.
+            </p>
+          </div>
+          <Switch
+            id={billingId}
+            checked={m.billingAccess}
+            disabled={billing.isPending}
+            describedBy={`${billingId}-hint`}
+            onChange={(on) => billing.mutate(on)}
+          />
+        </div>
+      ) : null}
       {error ? <Alert>{error}</Alert> : null}
       {removing ? (
         <RemovePanel member={m} onClose={() => setRemoving(false)} onDone={onDone} />
