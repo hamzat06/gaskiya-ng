@@ -33,16 +33,19 @@ export default function AccountsAndFirmsHelp() {
       <h2>Join another firm</h2>
       <ol>
         <li>Ask an Admin of that firm to invite the email you already use for Gaskiya.</li>
-        <li>Open the link in the invite email and choose Join the firm.</li>
-        <li>The firm now shows in your firm switcher, at the top of the side menu.</li>
+        <li>
+          Open the firm switcher at the top of the side menu. The invite shows under{' '}
+          <strong>Invites for you</strong>. Choose <strong>Join</strong>. (Opening the link in the
+          invite email works too.)
+        </li>
+        <li>The firm now shows in your firm switcher with your other firms.</li>
       </ol>
-      <p>Invite links expire after 7 days. If yours has, ask the Admin to send a new one.</p>
+      <p>Invites expire after 7 days. If yours has, ask the Admin to send a new one.</p>
 
       <h2>Start a firm of your own</h2>
       <p>
-        Open the firm switcher, choose <strong>Add a firm</strong>, then{' '}
-        <strong>Create a firm</strong>. The new firm is separate from your other firms, with its own
-        members, cases and subscription.
+        Open the firm switcher and choose <strong>Create a firm</strong>. The new firm is separate
+        from your other firms, with its own members, cases and subscription.
       </p>
 
       <h2>Switch between firms</h2>
@@ -59,8 +62,8 @@ export default function AccountsAndFirmsHelp() {
       </p>
       <ol>
         <li>
-          Open your account menu (your name, top right) and choose{' '}
-          <strong>Add another account</strong>.
+          Open the firm switcher, or your account menu (your name, top right), and choose{' '}
+          <strong>Sign in with another email</strong>.
         </li>
         <li>Log in with the other email and its password.</li>
         <li>

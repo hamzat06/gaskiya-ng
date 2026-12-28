@@ -9,6 +9,7 @@ import {
   type InviteLookupResponse,
   type InvitesResponse,
   type InviteStatus,
+  type MyInvitesResponse,
   ROLE_LABEL,
 } from '@gaskiya/shared';
 import type { z } from 'zod';
@@ -38,6 +39,11 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 const newToken = () => randomBytes(32).toString('base64url'); // 43 characters
 
 const inviteInvalid = (message: string) => new AppError('INVITE_INVALID', 410, message);
+
+/** An invite, named by the link's token (invite page) or by id (the switcher's own invites). */
+type InviteRef = { token: string } | { id: string };
+const refWhere = (ref: InviteRef) =>
+  'token' in ref ? { tokenHash: sha256(ref.token) } : { id: ref.id };
 const MESSAGES: Record<Exclude<InviteStatus, 'PENDING'>, string> = {
   EXPIRED: 'This invite has expired. Ask the firm to send a new one.',
   CANCELLED: 'This invite was cancelled. Ask the firm if you still need access.',
@@ -279,7 +285,7 @@ export class InvitesService {
     let joined: { userId: string; firm: ActiveFirm };
     try {
       joined = await this.prisma.unscoped.$transaction(async (tx) => {
-        const invite = await this.claim(tx, token);
+        const invite = await this.claim(tx, { token });
         const taken = await tx.user.findUnique({
           where: { email: invite.email },
           select: { id: true },
@@ -317,16 +323,62 @@ export class InvitesService {
     return { result: await this.landing(joined.firm.firmId), session };
   }
 
-  /** Signed-in person: the invite must be for their email. Adds (or restores) the membership. */
+  /**
+   * Pending invites to this person's own email, for firms they aren't already in. Only for a
+   * verified email (the guard enforces it): that proves the inbox, as the invite's link would.
+   */
+  async mine(userId: string): Promise<MyInvitesResponse> {
+    const user = await this.prisma.unscoped.user.findUnique({
+      where: { id: userId },
+      select: { email: true, emailVerifiedAt: true },
+    });
+    if (!user?.email || !user.emailVerifiedAt) return { invites: [] };
+    // Unscoped on purpose: invites from any firm, to this person's own address.
+    const rows = await this.prisma.unscoped.invite.findMany({
+      where: {
+        email: user.email,
+        acceptedAt: null,
+        cancelledAt: null,
+        expiresAt: { gt: new Date() },
+        firm: {
+          closedAt: null,
+          purgedAt: null,
+          memberships: { none: { userId, status: 'ACTIVE' } },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      include: { firm: { select: { name: true } }, invitedBy: { select: { fullName: true } } },
+    });
+    return {
+      invites: rows.map((r) => ({
+        id: r.id,
+        firmName: r.firm.name,
+        role: r.role,
+        invitedByName: r.invitedBy.fullName,
+        expiresAt: r.expiresAt.toISOString(),
+      })),
+    };
+  }
+
+  /**
+   * Signed-in person: the invite must be for their email. Adds (or restores) the membership.
+   * By token (the invite link) or by id (their own invites; verified email required).
+   */
   async acceptExisting(
-    token: string,
+    ref: InviteRef,
     userId: string,
     sessionId: string,
   ): Promise<{ result: AuthResult; access: string }> {
     const firm = await this.prisma.unscoped.$transaction(async (tx) => {
       const user = await tx.user.findUnique({ where: { id: userId } });
       if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
-      const found = await this.byToken(token, tx);
+      if ('id' in ref) {
+        // Someone else's invite id looks exactly like one that doesn't exist.
+        const own = await tx.invite.findUnique({ where: { id: ref.id }, select: { email: true } });
+        if (!own || own.email !== user.email || !user.emailVerifiedAt)
+          throw inviteInvalid("This invite can't be used. Ask the firm to send a new one.");
+      }
+      const found = await this.byRef(ref, tx);
       if (statusOf(found) === 'PENDING' && found.email !== user.email) {
         throw new AppError(
           'INVITE_WRONG_ACCOUNT',
@@ -334,7 +386,7 @@ export class InvitesService {
           'This invite was sent to a different email address. Log out, then open the link again.',
         );
       }
-      const invite = await this.claim(tx, token);
+      const invite = await this.claim(tx, ref);
       if (!user.emailVerifiedAt) {
         await tx.user.update({ where: { id: userId }, data: { emailVerifiedAt: new Date() } });
       }
@@ -376,9 +428,13 @@ export class InvitesService {
     };
   }
 
-  private async byToken(token: string, tx: Prisma.TransactionClient = this.prisma.unscoped) {
+  private byToken(token: string, tx: Prisma.TransactionClient = this.prisma.unscoped) {
+    return this.byRef({ token }, tx);
+  }
+
+  private async byRef(ref: InviteRef, tx: Prisma.TransactionClient = this.prisma.unscoped) {
     const invite = await tx.invite.findUnique({
-      where: { tokenHash: sha256(token) },
+      where: refWhere(ref),
       include: { firm: { select: { name: true } }, invitedBy: { select: { fullName: true } } },
     });
     if (!invite) throw inviteInvalid("This invite link isn't valid. Check you copied all of it.");
@@ -386,18 +442,18 @@ export class InvitesService {
   }
 
   /** Marks the invite used, once. Two tabs accepting at the same moment: only one wins. */
-  private async claim(tx: Prisma.TransactionClient, token: string) {
+  private async claim(tx: Prisma.TransactionClient, ref: InviteRef) {
     const now = new Date();
     const { count } = await tx.invite.updateMany({
       where: {
-        tokenHash: sha256(token),
+        ...refWhere(ref),
         acceptedAt: null,
         cancelledAt: null,
         expiresAt: { gt: now },
       },
       data: { acceptedAt: now },
     });
-    const invite = await this.byToken(token, tx);
+    const invite = await this.byRef(ref, tx);
     if (count === 0) {
       const status = statusOf(invite, now);
       throw inviteInvalid(MESSAGES[status === 'PENDING' ? 'ACCEPTED' : status]);

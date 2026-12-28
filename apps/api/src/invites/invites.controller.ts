@@ -18,6 +18,7 @@ import {
   type InviteInfo,
   type InviteLookupResponse,
   type InvitesResponse,
+  type MyInvitesResponse,
   InviteTokenBody,
 } from '@gaskiya/shared';
 import type { Request, Response } from 'express';
@@ -124,11 +125,40 @@ export class InvitesController {
   ): Promise<AuthResult> {
     const ctx = RequestContextStore.get()!;
     const { result, access } = await this.invites.acceptExisting(
-      body.token,
+      { token: body.token },
       ctx.user!.id,
       ctx.sessionId!,
     );
     const account = RequestContextStore.get()!.accountSlot ?? 0;
+    setSlotAccess(res, account, access);
+    return account ? { ...result, account } : result;
+  }
+
+  // ───────────── The signed-in person's own invites (firm switcher) ─────────────
+
+  /** Pending invites to my verified email. Any firm address, or none. */
+  @Get('mine')
+  @NoFirm()
+  mine(): Promise<MyInvitesResponse> {
+    return this.invites.mine(RequestContextStore.get()!.user!.id);
+  }
+
+  /** Join from "Invites for you". Verified email required (the default guard). */
+  @Post(':id/join')
+  @NoFirm()
+  @AuthRateLimit()
+  @HttpCode(200)
+  async join(
+    @Param('id', uuid) id: string,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResult> {
+    const ctx = RequestContextStore.get()!;
+    const { result, access } = await this.invites.acceptExisting(
+      { id },
+      ctx.user!.id,
+      ctx.sessionId!,
+    );
+    const account = ctx.accountSlot ?? 0;
     setSlotAccess(res, account, access);
     return account ? { ...result, account } : result;
   }

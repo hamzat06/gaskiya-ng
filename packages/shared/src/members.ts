@@ -80,6 +80,22 @@ export const InviteLookupResponse = z.object({
 });
 export type InviteLookupResponse = z.infer<typeof InviteLookupResponse>;
 
+/**
+ * Pending invites to the signed-in person's own (verified) email, for "Invites for you" in the
+ * firm switcher. A verified email proves the inbox as much as the link in the invite does.
+ */
+export const MyInvite = z.object({
+  id: z.string(),
+  firmName: z.string(),
+  role: Role,
+  invitedByName: z.string(),
+  expiresAt: z.iso.datetime(),
+});
+export type MyInvite = z.infer<typeof MyInvite>;
+
+export const MyInvitesResponse = z.object({ invites: z.array(MyInvite) });
+export type MyInvitesResponse = z.infer<typeof MyInvitesResponse>;
+
 export const AcceptInviteNewBody = z.object({
   token: InviteToken,
   fullName: FullName,

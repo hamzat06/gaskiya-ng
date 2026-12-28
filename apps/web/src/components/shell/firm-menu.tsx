@@ -1,6 +1,6 @@
 'use client';
 import { type AuthResult, type MyFirm, ROLE_LABEL } from '@gaskiya/shared';
-import { Check, ChevronsUpDown, Plus } from 'lucide-react';
+import { Building2, Check, ChevronsUpDown, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import {
   DropdownMenu,
@@ -11,14 +11,17 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FirmTile } from '@/components/firm/firm-tile';
-import { firmAsUrl, useAccounts } from './accounts';
-import { AddFirmDialog } from './add-firm-dialog';
+import { addAccountUrl, firmAsUrl, useAccounts, useMyInvites } from './accounts';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
+import { WEB_URL } from '@/lib/urls';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
-/** Current firm at the top of the sidebar: switch to another of the person's firms, or add one. */
+/**
+ * Current firm at the top of the sidebar. Switch to another firm (this account's, or another
+ * signed-in account's), join a firm that invited you, sign in with another email, or create a firm.
+ */
 export function FirmMenu({
   firms,
   currentFirmId,
@@ -31,7 +34,7 @@ export function FirmMenu({
   email: string;
 }) {
   const [busy, setBusy] = useState(false);
-  const [adding, setAdding] = useState(false);
+  const invites = useMyInvites();
   // Firms of the other accounts signed in on this browser, grouped by their email.
   const accounts = useAccounts();
   const otherAccounts = (accounts.data?.accounts ?? []).filter(
@@ -48,6 +51,17 @@ export function FirmMenu({
     } catch (err) {
       setBusy(false);
       toast.error(err instanceof ApiError ? err.message : 'Could not switch firm. Try again.');
+    }
+  };
+
+  const join = async (inviteId: string) => {
+    setBusy(true);
+    try {
+      goAfterAuth(await api<AuthResult>(`/invites/${inviteId}/join`, { method: 'POST' }));
+    } catch (err) {
+      setBusy(false);
+      void invites.refetch();
+      toast.error(err instanceof ApiError ? err.message : 'Could not join. Try again.');
     }
   };
 
@@ -122,18 +136,41 @@ export function FirmMenu({
               ))}
             </div>
           ))}
+          {invites.data?.invites.length ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+                Invites for you
+              </DropdownMenuLabel>
+              {invites.data.invites.map((i) => (
+                <DropdownMenuItem
+                  key={i.id}
+                  onSelect={() => void join(i.id)}
+                  aria-label={`Join ${i.firmName} as ${ROLE_LABEL[i.role]}`}
+                  className="justify-between gap-3"
+                >
+                  <span className="min-w-0">
+                    <span className="block truncate">{i.firmName}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {ROLE_LABEL[i.role]} · from {i.invitedByName}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-sm font-medium text-emerald-strong">Join</span>
+                </DropdownMenuItem>
+              ))}
+            </>
+          ) : null}
           <DropdownMenuSeparator />
-          <DropdownMenuItem
-            // Open the dialog once the menu has finished closing. Opening it in the same
-            // moment left the page unclickable after the dialog closed.
-            onSelect={() => setTimeout(() => setAdding(true), 0)}
-          >
-            <Plus aria-hidden />
-            Add a firm
+          <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
+            <UserPlus aria-hidden />
+            Sign in with another email
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => window.location.assign(`${WEB_URL}/signup?add-firm=1`)}>
+            <Building2 aria-hidden />
+            Create a firm
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <AddFirmDialog open={adding} onOpenChange={setAdding} email={email} />
     </>
   );
 }

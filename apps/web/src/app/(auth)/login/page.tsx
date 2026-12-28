@@ -21,7 +21,7 @@ type Values = z.input<typeof LoginBody>;
 function LoginForm() {
   const params = useSearchParams();
   const next = params.get('next');
-  // From "Add another account": the accounts already signed in stay signed in.
+  // From "Sign in with another email": the accounts already signed in stay signed in.
   const adding = params.get('add-account') === '1';
   const [formError, setFormError] = useState('');
   const { register, handleSubmit, setError, formState } = useForm<Values>({
@@ -41,10 +41,10 @@ function LoginForm() {
 
   return (
     <AuthCard
-      title={adding ? 'Add another account' : 'Log in'}
+      title={adding ? 'Sign in with another email' : 'Log in'}
       subtitle={
         adding
-          ? 'Sign in with the other email. You stay signed in to your current account and can switch between them.'
+          ? 'You stay signed in to your current account. The firms of both show in your firm switcher.'
           : 'Welcome back.'
       }
       footer={
@@ -89,7 +89,7 @@ function LoginForm() {
           />
         </Field>
         <Button type="submit" className="w-full" disabled={isSubmitting}>
-          {isSubmitting ? 'Logging in…' : adding ? 'Add account' : 'Log in'}
+          {isSubmitting ? 'Logging in…' : adding ? 'Sign in' : 'Log in'}
         </Button>
         <p className="text-center text-sm">
           <Link href="/forgot-password" className="text-emerald-strong hover:underline">

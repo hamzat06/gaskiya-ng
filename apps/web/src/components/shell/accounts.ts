@@ -1,5 +1,5 @@
 'use client';
-import type { AccountsResponse } from '@gaskiya/shared';
+import type { AccountsResponse, MyInvitesResponse } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api, FIRM_ACCOUNT_KEY, firmAccountChoice } from '@/lib/api';
@@ -10,6 +10,15 @@ export function useAccounts() {
   return useQuery({
     queryKey: ['accounts'],
     queryFn: () => api<AccountsResponse>('/auth/accounts', { noRefresh: true }),
+    staleTime: 60_000,
+  });
+}
+
+/** Pending invites to this account's email, for "Invites for you" in the firm switcher. */
+export function useMyInvites() {
+  return useQuery({
+    queryKey: ['invites', 'mine'],
+    queryFn: () => api<MyInvitesResponse>('/invites/mine'),
     staleTime: 60_000,
   });
 }
