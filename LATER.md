@@ -137,8 +137,15 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Open, low: when a Lawyer or Staff member types a suit number already used on a case they aren't
   assigned to, the "already used" message shows that the case exists. Suit numbers have to stay
   unique per firm, so some hint is unavoidable; consider a softer message ("ask an Admin").
-- Open, low: `pnpm audit` lists two advisories (effect, mysql2) that come only through the Prisma
-  command-line tool, not the running app. Upgrade Prisma when a fixed version is out.
+- 28 Dec: effect and mysql2 (Prisma command-line tool) and semver (BullMQ) are pinned to fixed
+  versions with pnpm overrides in pnpm-workspace.yaml. Remove those lines once Prisma and BullMQ
+  ship the fixes themselves (Prisma 7.10.1 still bundles the old effect; Prisma 8 is a major).
+- Open, low: the 10 advisories `pnpm audit` still lists need major upgrades, and none of the code
+  involved sees outside input:
+  - Vitest 3 → 4 (path traversal and tinypool advisories, 2 marked critical): tests only, run
+    locally. Do it as its own small task and re-run the whole suite.
+  - BullMQ 5 → 6 (cron-parser): runs in the app, but only parses our own fixed schedules.
+  - @nestjs/cli's glob and minimatch: build tool only, reads our own files.
 - Decide: an Admin's two-step reset (decision A) clears it for the person's whole account, so it
   also affects their other firms. Options: keep; or only allow it when the person has no other
   firm; or make the reset ask them to set it up again at the next login.

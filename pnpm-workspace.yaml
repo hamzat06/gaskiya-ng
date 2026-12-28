@@ -11,3 +11,10 @@ onlyBuiltDependencies:
   - prisma
   - sharp
   - unrs-resolver
+
+# Security fixes for transitive dependencies, until the parents ship them (see LATER.md, 28 Dec).
+# effect and mysql2 come only through the Prisma command-line tool; semver through BullMQ.
+overrides:
+  effect@<3.22.1: ^3.22.1
+  mysql2@<3.25.0: ^3.25.0
+  semver@>=7.0.0 <7.8.6: ^7.8.6
