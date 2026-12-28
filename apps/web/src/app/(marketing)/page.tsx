@@ -250,8 +250,8 @@ export default function HomePage() {
               Check for conflicts before you accept a brief.
             </h2>
             <p className="mt-5 text-lg text-muted-foreground">
-              Type a person or company and see every client and party with a similar name,
-              including closed cases and anything in Trash.
+              Type a person or company and see every client and party with a similar name, including
+              closed cases and anything in Trash.
             </p>
             <Bullets
               items={[
@@ -280,7 +280,10 @@ export default function HomePage() {
             <p className="mb-3 text-sm font-semibold tracking-[0.14em] text-champagne uppercase">
               Confidentiality
             </p>
-            <h2 id="safeguards" className="font-display text-3xl leading-tight font-semibold sm:text-5xl">
+            <h2
+              id="safeguards"
+              className="font-display text-3xl leading-tight font-semibold sm:text-5xl"
+            >
               Your clients’ files stay private.
             </h2>
           </div>
@@ -299,7 +302,10 @@ export default function HomePage() {
       <section aria-labelledby="plans" className="py-20 sm:py-28">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <div className="text-center">
-            <h2 id="plans" className="font-display text-3xl font-semibold text-evergreen sm:text-5xl">
+            <h2
+              id="plans"
+              className="font-display text-3xl font-semibold text-evergreen sm:text-5xl"
+            >
               Plans for one lawyer or a whole chambers.
             </h2>
             <p className="mt-4 text-lg text-muted-foreground">
@@ -315,7 +321,10 @@ export default function HomePage() {
       {/* FAQ */}
       <section aria-labelledby="faq" className="pb-20 sm:pb-28">
         <div className="mx-auto max-w-3xl px-4 sm:px-6">
-          <h2 id="faq" className="mb-8 text-center font-display text-3xl font-semibold text-evergreen sm:text-4xl">
+          <h2
+            id="faq"
+            className="mb-8 text-center font-display text-3xl font-semibold text-evergreen sm:text-4xl"
+          >
             Questions
           </h2>
           <Faq

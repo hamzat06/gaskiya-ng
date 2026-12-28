@@ -11,35 +11,33 @@ export default async function OpengraphImage() {
   const mark = await readFile(join(process.cwd(), 'public/brand/gaskiya-icon-128.png'));
   const src = `data:image/png;base64,${mark.toString('base64')}`;
   return new ImageResponse(
-    (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          justifyContent: 'space-between',
-          padding: 80,
-          background: '#012821',
-          color: '#F7F5EE',
-          fontFamily: 'sans-serif',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
-          <img src={src} width={88} height={88} alt="" />
-          <div style={{ fontSize: 44, letterSpacing: 12 }}>GASKIYA</div>
-        </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-          <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.05 }}>
-            Never miss a court date.
-          </div>
-          <div style={{ fontSize: 34, color: 'rgba(247,245,238,0.8)' }}>
-            Practice management for Nigerian law firms
-          </div>
-        </div>
-        <div style={{ display: 'flex', height: 6, width: 160, background: '#C8A05A' }} />
+    <div
+      style={{
+        width: '100%',
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        justifyContent: 'space-between',
+        padding: 80,
+        background: '#012821',
+        color: '#F7F5EE',
+        fontFamily: 'sans-serif',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+        <img src={src} width={88} height={88} alt="" />
+        <div style={{ fontSize: 44, letterSpacing: 12 }}>GASKIYA</div>
       </div>
-    ),
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div style={{ fontSize: 76, fontWeight: 700, lineHeight: 1.05 }}>
+          Never miss a court date.
+        </div>
+        <div style={{ fontSize: 34, color: 'rgba(247,245,238,0.8)' }}>
+          Practice management for Nigerian law firms
+        </div>
+      </div>
+      <div style={{ display: 'flex', height: 6, width: 160, background: '#C8A05A' }} />
+    </div>,
     size,
   );
 }

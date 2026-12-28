@@ -13,8 +13,8 @@ export default function TermsPage() {
   return (
     <LegalPage title="Terms of service" updated="27 December 2026">
       <p>
-        These terms apply when a law firm (“the firm”, “you”) and the people it invites use
-        Gaskiya (“we”, “us”). By creating an account or accepting an invitation you agree to them.
+        These terms apply when a law firm (“the firm”, “you”) and the people it invites use Gaskiya
+        (“we”, “us”). By creating an account or accepting an invitation you agree to them.
       </p>
 
       <h2>1. Accounts</h2>
@@ -29,9 +29,9 @@ export default function TermsPage() {
 
       <h2>2. Free trial</h2>
       <p>
-        A new firm gets 14 days with every feature, no card needed. If no plan is chosen by the
-        end of the trial, the firm becomes read-only: members can still sign in and see
-        everything, but can’t add or change anything until the firm pays.
+        A new firm gets 14 days with every feature, no card needed. If no plan is chosen by the end
+        of the trial, the firm becomes read-only: members can still sign in and see everything, but
+        can’t add or change anything until the firm pays.
       </p>
 
       <h2>3. Plans and payment</h2>
@@ -46,9 +46,9 @@ export default function TermsPage() {
           when the trial ends.
         </li>
         <li>
-          Moving to a bigger plan takes effect at once, and we charge the difference for the rest
-          of the current period. Moving to a smaller plan, or between monthly and yearly, takes
-          effect from the next billing date.
+          Moving to a bigger plan takes effect at once, and we charge the difference for the rest of
+          the current period. Moving to a smaller plan, or between monthly and yearly, takes effect
+          from the next billing date.
         </li>
         <li>
           Each plan has a limit on people and storage. If you move to a plan with fewer places than
@@ -59,8 +59,8 @@ export default function TermsPage() {
           read-only until payment succeeds.
         </li>
         <li>
-          You can cancel at any time. You keep access until the end of the period you have paid
-          for. We don’t refund part-periods.
+          You can cancel at any time. You keep access until the end of the period you have paid for.
+          We don’t refund part-periods.
         </li>
         <li>We will give admins at least 30 days’ notice by email before changing a price.</li>
       </ul>
@@ -72,8 +72,8 @@ export default function TermsPage() {
           as described in our <Link href="/privacy">privacy policy</Link>.
         </li>
         <li>
-          You are responsible for having the right to store your clients’ information, and for
-          your professional duties of confidentiality.
+          You are responsible for having the right to store your clients’ information, and for your
+          professional duties of confidentiality.
         </li>
         <li>
           Deleted items stay in Trash for 30 days and can be restored, then they are removed for
@@ -83,8 +83,8 @@ export default function TermsPage() {
 
       <h2>5. Acceptable use</h2>
       <p>
-        Don’t use Gaskiya to break the law, to store content you have no right to hold, or to try
-        to reach another firm’s data, overload the service or get around its limits.
+        Don’t use Gaskiya to break the law, to store content you have no right to hold, or to try to
+        reach another firm’s data, overload the service or get around its limits.
       </p>
 
       <h2>6. Reminders are an aid</h2>
@@ -103,8 +103,8 @@ export default function TermsPage() {
 
       <h2>8. Liability</h2>
       <p>
-        To the extent the law allows, we are not liable for indirect losses, and our total
-        liability in any 12 months is limited to the fees your firm paid us in that period.
+        To the extent the law allows, we are not liable for indirect losses, and our total liability
+        in any 12 months is limited to the fees your firm paid us in that period.
       </p>
 
       <h2>9. Ending the agreement</h2>

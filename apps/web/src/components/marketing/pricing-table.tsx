@@ -97,14 +97,16 @@ export function PricingTable({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
                   : `or ${formatNaira(PLAN_PRICE_KOBO[plan].ANNUAL)} a year`}
               </p>
               <ul className="mt-6 flex-1 space-y-3 text-sm">
-                {[seats(PLAN_SEATS[plan]), storage(PLAN_STORAGE_BYTES[plan]), ...PLAN_EXTRAS[plan]].map(
-                  (line) => (
-                    <li key={line} className="flex gap-2.5">
-                      <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-strong" />
-                      {line}
-                    </li>
-                  ),
-                )}
+                {[
+                  seats(PLAN_SEATS[plan]),
+                  storage(PLAN_STORAGE_BYTES[plan]),
+                  ...PLAN_EXTRAS[plan],
+                ].map((line) => (
+                  <li key={line} className="flex gap-2.5">
+                    <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-emerald-strong" />
+                    {line}
+                  </li>
+                ))}
               </ul>
               <Button asChild variant={featured ? 'default' : 'outline'} className="mt-8">
                 <Link href="/signup">Start free trial</Link>

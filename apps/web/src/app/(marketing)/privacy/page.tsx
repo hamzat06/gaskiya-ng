@@ -4,7 +4,8 @@ import { LegalPage } from '@/components/marketing/legal-page';
 
 export const metadata: Metadata = {
   title: 'Privacy policy',
-  description: 'How Gaskiya collects, uses and protects personal data for law firms and their clients.',
+  description:
+    'How Gaskiya collects, uses and protects personal data for law firms and their clients.',
   alternates: { canonical: '/privacy' },
 };
 
@@ -15,8 +16,8 @@ export default function PrivacyPage() {
     <LegalPage title="Privacy policy" updated="27 December 2026">
       <p>
         Gaskiya is practice-management software for Nigerian law firms. This policy explains what
-        personal data we handle, why, who we share it with and the rights you have under the
-        Nigeria Data Protection Act 2023 (NDPA).
+        personal data we handle, why, who we share it with and the rights you have under the Nigeria
+        Data Protection Act 2023 (NDPA).
       </p>
 
       <h2>Who is responsible for what</h2>
@@ -25,11 +26,11 @@ export default function PrivacyPage() {
         address and phone number), Gaskiya is the data controller.
       </p>
       <p>
-        <strong>Your firm’s records.</strong> Clients, cases, parties, hearings, notes and
-        documents are entered by a law firm, and that firm decides what goes in and why. For those
-        records the firm is the controller and Gaskiya processes them on the firm’s behalf, only to
-        provide the service. If you are a firm’s client and want to know what it holds about you,
-        please contact the firm.
+        <strong>Your firm’s records.</strong> Clients, cases, parties, hearings, notes and documents
+        are entered by a law firm, and that firm decides what goes in and why. For those records the
+        firm is the controller and Gaskiya processes them on the firm’s behalf, only to provide the
+        service. If you are a firm’s client and want to know what it holds about you, please contact
+        the firm.
       </p>
 
       <h2>What we collect</h2>
@@ -59,8 +60,8 @@ export default function PrivacyPage() {
           delivered.
         </li>
         <li>
-          <strong>Error reports:</strong> technical details when something breaks. We don’t
-          include the contents of your records in them.
+          <strong>Error reports:</strong> technical details when something breaks. We don’t include
+          the contents of your records in them.
         </li>
       </ul>
 
@@ -73,9 +74,8 @@ export default function PrivacyPage() {
         </li>
         <li>To take payment and keep billing records (contract and legal obligations).</li>
         <li>
-          To send the emails the service needs: verification codes, invitations, hearing
-          reminders, daily summaries and billing notices. We don’t send marketing email without
-          your consent.
+          To send the emails the service needs: verification codes, invitations, hearing reminders,
+          daily summaries and billing notices. We don’t send marketing email without your consent.
         </li>
       </ul>
 
@@ -85,18 +85,28 @@ export default function PrivacyPage() {
         the purpose listed:
       </p>
       <ul>
-        <li><strong>Paystack</strong>: card payments and subscriptions.</li>
-        <li><strong>Resend</strong>: sending email.</li>
-        <li><strong>Bunny</strong>: private storage for documents and backups.</li>
-        <li><strong>Railway</strong>: hosting for the application and its database.</li>
-        <li><strong>Sentry</strong>: error reports.</li>
+        <li>
+          <strong>Paystack</strong>: card payments and subscriptions.
+        </li>
+        <li>
+          <strong>Resend</strong>: sending email.
+        </li>
+        <li>
+          <strong>Bunny</strong>: private storage for documents and backups.
+        </li>
+        <li>
+          <strong>Railway</strong>: hosting for the application and its database.
+        </li>
+        <li>
+          <strong>Sentry</strong>: error reports.
+        </li>
         <li>
           <strong>Termii</strong>: SMS and WhatsApp messages, once those channels are switched on.
         </li>
       </ul>
       <p>
-        Some of these providers store data outside Nigeria. Where they do, we rely on the
-        safeguards the NDPA allows for transfers abroad.
+        Some of these providers store data outside Nigeria. Where they do, we rely on the safeguards
+        the NDPA allows for transfers abroad.
       </p>
 
       <h2>How we protect it</h2>
@@ -140,14 +150,14 @@ export default function PrivacyPage() {
       <p>
         Under the NDPA you can ask to see the personal data we hold about you, correct it, delete
         it, restrict or object to how we use it, or receive a copy to take elsewhere. Write to{' '}
-        {mail(SUPPORT_EMAIL)}. We will reply within 30 days. If you are unhappy with our answer,
-        you can complain to the Nigeria Data Protection Commission (NDPC).
+        {mail(SUPPORT_EMAIL)}. We will reply within 30 days. If you are unhappy with our answer, you
+        can complain to the Nigeria Data Protection Commission (NDPC).
       </p>
 
       <h2>Changes</h2>
       <p>
-        If we change this policy in a way that matters, we will tell firm admins by email before
-        the change takes effect.
+        If we change this policy in a way that matters, we will tell firm admins by email before the
+        change takes effect.
       </p>
 
       <h2>Contact</h2>

@@ -73,6 +73,11 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
                 </Link>
               </li>
               <li>
+                <Link href="/help" className="text-emerald-strong hover:underline">
+                  Help
+                </Link>
+              </li>
+              <li>
                 <Link href="/privacy" className="text-emerald-strong hover:underline">
                   Privacy policy
                 </Link>

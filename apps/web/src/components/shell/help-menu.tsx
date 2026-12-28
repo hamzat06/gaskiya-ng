@@ -1,6 +1,6 @@
 'use client';
 import { SUPPORT_EMAIL } from '@gaskiya/shared';
-import { CircleHelp, Keyboard, ListChecks, Mail, ScrollText } from 'lucide-react';
+import { BookOpen, CircleHelp, Keyboard, ListChecks, Mail, ScrollText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useFirm } from '@/components/firm/firm-context';
@@ -36,7 +36,7 @@ function Key({ k }: { k: string }) {
   );
 }
 
-/** Top-bar Help: keyboard shortcuts, contact support, the setup checklist, legal pages. */
+/** Top-bar Help: help articles, keyboard shortcuts, contact support, the setup checklist, legal pages. */
 export function HelpMenu() {
   const router = useRouter();
   const { firm } = useFirm();
@@ -61,6 +61,9 @@ export function HelpMenu() {
               <ListChecks aria-hidden /> Setup checklist
             </DropdownMenuItem>
           ) : null}
+          <DropdownMenuItem onSelect={() => window.open(`${WEB_URL}/help`, '_blank', 'noopener')}>
+            <BookOpen aria-hidden /> Help articles
+          </DropdownMenuItem>
           <DropdownMenuItem onSelect={() => setShortcuts(true)}>
             <Keyboard aria-hidden /> Keyboard shortcuts
           </DropdownMenuItem>
