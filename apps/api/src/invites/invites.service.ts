@@ -319,7 +319,7 @@ export class InvitesService {
       }
       throw e;
     }
-    const session = await this.sessions.start(joined.userId, joined.firm, meta);
+    const session = await this.sessions.start(joined.userId, joined.firm, meta, 'invite');
     return { result: await this.landing(joined.firm.firmId), session };
   }
 
@@ -421,6 +421,8 @@ export class InvitesService {
       );
       return { firmId: m.firmId, membershipId: m.id, role: m.role } satisfies ActiveFirm;
     });
+    // Joining signs this session in to the firm.
+    await this.sessions.signInFirm(sessionId, userId, firm.firmId, 'invite');
     await this.sessions.setActiveFirm(sessionId, firm.firmId);
     return {
       result: await this.landing(firm.firmId),

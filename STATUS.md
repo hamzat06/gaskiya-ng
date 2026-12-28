@@ -19,7 +19,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] One login page, email and password only.
 - [x] Always "Email or password is incorrect."; no endpoint reveals whether an email has an account.
 - [x] One firm goes straight to its dashboard; several firms show "Choose a firm".
-- [x] Firm switcher in the sidebar; switching needs no password.
+- [x] Firm switcher in the sidebar: lists the firms this browser is signed in to; switching between them needs no password. Each other firm is signed in to separately (password, plus the two-step code unless the device is remembered).
 - [x] A firm address you can't use shows "You don't have access to this firm".
 - [x] 15-minute access token; 7-day refresh token stored hashed, rotated on every use; reuse revokes the whole chain.
 - [x] httpOnly, Secure, SameSite=Lax cookies on `.gaskiya.ng`.
@@ -40,7 +40,8 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] One account, many firms, with a role in each.
 - [x] Up to several accounts (different emails) signed in at once in one browser, Slack style.
 - [x] "Use this firm as" picker when two of your accounts belong to the same firm.
-- [x] Firm switcher: your firms grouped by email, "Invites for you" with Join, and **Add a firm**: a page with three choices (I've been invited, with my email and a Copy button; I'm in a firm under another email; start a new firm).
+- [x] Firm switcher: signed-in firms grouped by email, "Invites for you" with Join, and **Add a firm**: a pop-up listing your other firms (and other signed-in emails' firms), each with **Sign in**, plus **Sign in with another email** (whose page links to creating a new firm with your current login). No other firms: Add a firm goes straight to that page.
+- [x] Per-firm sign-in (28 Dec, Slack style): the API refuses a firm this session hasn't signed in to (`FIRM_SIGN_IN_REQUIRED`), on every route. Login signs in one firm ("Choose a firm" gives one free pick within 15 minutes). A firm that requires two-step refuses until it's on. A firm's link shows "Sign in to {firm}", then lands on the linked page (same-firm paths only). **Log out of this firm**; Sessions shows each session's firms. Audit: `firm.signed_in` ("Opened the firm"), `firm.sign_in_failed`, `firm.signed_out`, firm-scoped with IP. Existing sessions kept their firms at the change.
 - [x] No-firm page: the same three choices, plus log out.
 - [x] Log out of this account, or of all accounts.
 

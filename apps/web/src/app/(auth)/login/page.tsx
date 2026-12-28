@@ -96,6 +96,17 @@ function LoginForm() {
             Forgot your password?
           </Link>
         </p>
+        {adding ? (
+          <p className="border-t border-border pt-4 text-center text-sm text-muted-foreground">
+            Starting a new firm?{' '}
+            <Link
+              href="/signup?add-firm=1"
+              className="font-medium text-emerald-strong hover:underline"
+            >
+              Create one with your current login
+            </Link>
+          </p>
+        ) : null}
       </form>
     </AuthCard>
   );

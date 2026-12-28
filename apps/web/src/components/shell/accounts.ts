@@ -1,5 +1,5 @@
 'use client';
-import type { AccountsResponse, MyInvitesResponse } from '@gaskiya/shared';
+import type { AccountsResponse, FirmSignOutResponse, MyInvitesResponse } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect } from 'react';
 import { api, FIRM_ACCOUNT_KEY, firmAccountChoice } from '@/lib/api';
@@ -23,17 +23,31 @@ export function useMyInvites() {
   });
 }
 
-/** After signing out: another signed-in account's first firm, else the login page. */
+/** After signing out: a firm another signed-in account is signed in to, else the login page. */
 async function landAfterSignOut() {
   const left = await api<AccountsResponse>('/auth/accounts', { noRefresh: true }).catch(() => null);
-  const next = left?.accounts.find((a) => a.firms.some((f) => !f.closed));
-  const firm = next?.firms.find((f) => !f.closed);
+  const open = (f: AccountsResponse['accounts'][number]['firms'][number]) =>
+    f.signedIn && !f.closed;
+  const firm = left?.accounts.flatMap((a) => a.firms).find(open);
   window.location.assign(firm ? firmUrl(firm.slug) : apexUrl('/login'));
 }
 
 /** Signs out the account this page acts as; other accounts stay signed in. */
 export async function logout() {
   await api('/auth/logout', { method: 'POST', noRefresh: true }).catch(() => undefined);
+  await landAfterSignOut();
+}
+
+/**
+ * "Log out of this firm": this browser stays signed in to its other firms. If it was the last
+ * one, the account is logged out as with Log out.
+ */
+export async function logoutOfFirm(firmId: string) {
+  const r = await api<FirmSignOutResponse>('/auth/firm-sign-out', {
+    body: { firmId },
+    noRefresh: true,
+  }).catch(() => null);
+  if (r?.nextSlug) return window.location.assign(firmUrl(r.nextSlug));
   await landAfterSignOut();
 }
 

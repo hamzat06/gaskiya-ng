@@ -41,7 +41,7 @@ export default function NoFirmPage() {
         </button>
       }
     >
-      <AddFirmChoices email={email} onCreateFirm={createFirm} />
+      <AddFirmChoices headingLevel={2} showJoin onCreateFirm={createFirm} />
     </AuthCard>
   );
 }

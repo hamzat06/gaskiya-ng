@@ -100,12 +100,15 @@ export interface ApiOptions {
   body?: unknown;
   /** Don't try a token refresh on 401 (login, sign-up and friends). */
   noRefresh?: boolean;
+  /** Act as this signed-in account (0–4) instead of the one the page decides. */
+  account?: number;
 }
 
 /** Calls the API with cookies and the current firm. Throws ApiError on failure. */
 export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
   const doFetch = () => {
     const headers = accountHeaders();
+    if (opts.account !== undefined) headers[ACCOUNT_HEADER] = String(opts.account);
     if (opts.body !== undefined) headers['content-type'] = 'application/json';
     return fetch(`${API_URL}${path}`, {
       method: opts.method ?? (opts.body !== undefined ? 'POST' : 'GET'),
@@ -123,7 +126,13 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
     const err = await toError(res);
     // An Admin made two-step login compulsory while this page was open: reload, and the firm
     // layout shows the setup screen.
-    if (err.code === 'TWO_STEP_REQUIRED' && path !== '/firms/current') window.location.reload();
+    // Not for signing in to a firm that requires it: that form shows the setup itself.
+    if (
+      err.code === 'TWO_STEP_REQUIRED' &&
+      path !== '/firms/current' &&
+      !path.startsWith('/auth/firm-sign-in')
+    )
+      window.location.reload();
     throw err;
   }
   return (res.status === 204 ? undefined : await res.json()) as T;

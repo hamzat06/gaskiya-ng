@@ -1,7 +1,6 @@
 'use client';
 import { type AuthResult, type MyFirm, ROLE_LABEL } from '@gaskiya/shared';
 import { Check, ChevronsUpDown, Plus } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   DropdownMenu,
@@ -11,39 +10,53 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { FirmSignInForm } from '@/components/firm/firm-sign-in';
 import { FirmTile } from '@/components/firm/firm-tile';
-import { firmAsUrl, useAccounts, useMyInvites } from './accounts';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogHeader } from '@/components/ui/dialog';
+import { firmUrl } from '@/lib/urls';
+import { addAccountUrl, firmAsUrl, useAccounts, useMyInvites } from './accounts';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 /**
- * Current firm at the top of the sidebar. Switch to another firm (this account's, or another
- * signed-in account's), join a firm that invited you, or "Add a firm" (the /add-firm page:
- * invited, in a firm under another email, or a new firm).
+ * Current firm at the top of the sidebar. Lists the firms this browser is signed in to (this
+ * account's and other signed-in accounts'), invites waiting for you, and "Add a firm": your other
+ * firms, each with Sign in (password, then the code), or sign in with another email (decision
+ * 28 Dec 2026, Slack style). Switching between signed-in firms never asks again.
  */
 export function FirmMenu({
   firms,
   currentFirmId,
   collapsed,
   email,
+  twoStepEnabled,
 }: {
   firms: MyFirm[];
   currentFirmId: string;
   collapsed: boolean;
   email: string;
+  twoStepEnabled: boolean;
 }) {
   const [busy, setBusy] = useState(false);
-  const router = useRouter();
+  const [adding, setAdding] = useState(false);
   const invites = useMyInvites();
   // Firms of the other accounts signed in on this browser, grouped by their email.
   const accounts = useAccounts();
-  const otherAccounts = (accounts.data?.accounts ?? []).filter(
-    (a) => a.email !== email && a.firms.length,
-  );
+  const others_ = (accounts.data?.accounts ?? []).filter((a) => a.email !== email);
+  const otherAccounts = others_
+    .map((a) => ({ ...a, firms: a.firms.filter((f) => f.signedIn) }))
+    .filter((a) => a.firms.length);
+  // Other accounts' firms this browser hasn't signed them in to (also under "Add a firm").
+  const otherToSignIn = others_
+    .map((a) => ({ ...a, firms: a.firms.filter((f) => !f.signedIn) }))
+    .filter((a) => a.firms.length);
   const current = firms.find((f) => f.firmId === currentFirmId);
-  const others = firms.filter((f) => f.firmId !== currentFirmId);
+  const others = firms.filter((f) => f.firmId !== currentFirmId && f.signedIn);
+  // Yours, but this browser isn't signed in to them: under "Add a firm".
+  const notSignedIn = firms.filter((f) => f.firmId !== currentFirmId && !f.signedIn);
   const name = current?.name ?? 'Your firm';
 
   const pick = async (firmId: string) => {
@@ -163,12 +176,149 @@ export function FirmMenu({
             </>
           ) : null}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => router.push('/add-firm')}>
+          {/* Opened after the menu has closed: a dialog opened from inside a Radix menu can leave
+              the page unclickable once it closes. */}
+          <DropdownMenuItem
+            onSelect={() =>
+              // No other firms to sign in to: straight to signing in with another email.
+              notSignedIn.length || otherToSignIn.length
+                ? setTimeout(() => setAdding(true), 0)
+                : window.location.assign(addAccountUrl())
+            }
+          >
             <Plus aria-hidden />
             Add a firm
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <Dialog open={adding} onOpenChange={setAdding}>
+        <DialogContent>
+          {adding ? (
+            <AddFirm
+              firms={notSignedIn}
+              email={email}
+              twoStepEnabled={twoStepEnabled}
+              otherAccounts={otherToSignIn}
+            />
+          ) : null}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
+interface Picked {
+  firm: MyFirm;
+  /** Another signed-in account's firm: sign in as that account. */
+  as?: { account: number; userId: string; email: string };
+}
+
+/**
+ * "Add a firm": your other firms (and other signed-in accounts' firms, under their email), each
+ * with Sign in; then signing in with another email.
+ */
+function AddFirm({
+  firms,
+  email,
+  twoStepEnabled,
+  otherAccounts,
+}: {
+  firms: MyFirm[];
+  email: string;
+  twoStepEnabled: boolean;
+  otherAccounts: { account: number; userId: string; email: string; firms: MyFirm[] }[];
+}) {
+  const [picked, setPicked] = useState<Picked | null>(null);
+
+  if (picked) {
+    const { firm, as } = picked;
+    return (
+      <>
+        <DialogHeader
+          title={`Sign in to ${firm.name}`}
+          description="Once signed in, it stays in your firm switcher on this browser."
+        />
+        <DialogBody>
+          <FirmSignInForm
+            firm={firm}
+            email={as?.email ?? email}
+            account={as?.account}
+            twoStepEnabled={as ? false : twoStepEnabled}
+            onSignedIn={() =>
+              window.location.assign(as ? firmAsUrl(firm.slug, as.userId) : firmUrl(firm.slug))
+            }
+            onCancel={() => setPicked(null)}
+          />
+        </DialogBody>
+      </>
+    );
+  }
+
+  const row = (f: MyFirm, as?: Picked['as']) => (
+    <li key={`${as?.userId ?? ''}${f.firmId}`} className="flex items-center gap-3 p-3">
+      <FirmTile name={f.name} logoUrl={f.logoUrl} brandColour={f.brandColour} surface="light" />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-medium">{f.name}</span>
+        <span className="block truncate text-sm text-muted-foreground">
+          {f.closed ? 'Closed' : ROLE_LABEL[f.role]}
+        </span>
+      </span>
+      <Button
+        size="sm"
+        variant="outline"
+        onClick={() => setPicked({ firm: f, as })}
+        aria-label={`Sign in to ${f.name}${as ? ` as ${as.email}` : ''}`}
+      >
+        Sign in
+      </Button>
+    </li>
+  );
+
+  return (
+    <>
+      <DialogHeader
+        title="Add a firm"
+        description="Sign in to another of your firms, then switch between them without signing out."
+      />
+      <DialogBody className="space-y-5">
+        <section aria-labelledby="add-firm-yours">
+          <h3 id="add-firm-yours" className="font-semibold">
+            Your other firms
+          </h3>
+          {firms.length ? (
+            <ul className="mt-3 divide-y divide-border rounded-lg border border-border">
+              {firms.map((f) => row(f))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm text-muted-foreground">
+              This browser is signed in to all of them.
+            </p>
+          )}
+          {otherAccounts.map((a) => (
+            <div key={a.userId} className="mt-4">
+              <p className="truncate text-sm font-medium text-muted-foreground">{a.email}</p>
+              <ul className="mt-2 divide-y divide-border rounded-lg border border-border">
+                {a.firms.map((f) => row(f, a))}
+              </ul>
+            </div>
+          ))}
+        </section>
+        <section aria-labelledby="add-firm-email" className="border-t border-border pt-5">
+          <h3 id="add-firm-email" className="font-semibold">
+            Another email
+          </h3>
+          <p className="mt-1 text-sm text-muted-foreground">
+            If a firm knows you by another email, sign in with it too. This one stays signed in.
+          </p>
+          <Button
+            variant="outline"
+            className="mt-3 w-full sm:w-auto"
+            onClick={() => window.location.assign(addAccountUrl())}
+          >
+            Sign in with another email
+          </Button>
+        </section>
+      </DialogBody>
     </>
   );
 }

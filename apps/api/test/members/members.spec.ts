@@ -701,7 +701,7 @@ describe('Members: roles, removal and reactivation', () => {
   });
 
   it("deactivated members don't use a seat, and can be reactivated if there is room", async () => {
-    const { admin, slug } = await newFirm();
+    const { admin, slug, firm } = await newFirm();
     const person = await join(admin, slug, 'LAWYER');
     expect((await admin.get('/members')).body.seats.used).toBe(2);
     await admin.post(`/members/${person.membershipId}/remove`, { reassignments: [] });
@@ -715,6 +715,14 @@ describe('Members: roles, removal and reactivation', () => {
     const one = (await admin.get('/invites')).body.invites[0];
     await admin.delete(`/invites/${one.id}`);
     expect((await admin.post(`/members/${person.membershipId}/reactivate`)).status).toBe(204);
+    // Removing signed them out of the firm: back in, they sign in to it again.
+    const again = await person.person.get('/firms/current');
+    expect(again.body.error.code).toBe('FIRM_SIGN_IN_REQUIRED');
+    const signIn = await person.person.post('/auth/firm-sign-in', {
+      firmId: firm.id,
+      password: PASSWORD,
+    });
+    expect(signIn.status).toBe(200);
     expect((await person.person.get('/firms/current')).status).toBe(200);
     await settle();
     const back = latest(person.email, 'members.reactivated');

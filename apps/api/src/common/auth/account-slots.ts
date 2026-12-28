@@ -25,8 +25,9 @@ import {
  *
  * Which account a request acts as:
  * 1. the `x-gsk-account` header, when the web app names one (pages on the main site);
- * 2. on a firm's address, the signed-in account that is an active member of that firm (when
- *    several are, the one named by `x-gsk-as`, else the lowest-numbered);
+ * 2. on a firm's address, an account whose session is signed in to that firm (when several
+ *    are, the one named by `x-gsk-as`, else the lowest-numbered); failing that, an account that
+ *    is a member, which then sees the firm's sign-in screen;
  * 3. otherwise account 0, or the lowest signed-in account.
  */
 export const accessCookie = (slot: number) => (slot ? `${ACCESS_COOKIE}_${slot}` : ACCESS_COOKIE);
@@ -92,10 +93,21 @@ export function requestSlot(req: Request, prisma: PrismaService): Promise<number
         select: { userId: true },
       });
       const ids = new Set(members.map((m) => m.userId));
+      // Accounts whose session is signed in to this firm come first; a member that isn't gets
+      // the firm's sign-in screen.
+      const signed = await prisma.unscoped.sessionFirm.findMany({
+        where: { familyId: { in: slots.map((s) => s.sessionId) }, firm: { slug } },
+        select: { familyId: true, userId: true },
+      });
+      const ready = slots.filter((s) =>
+        signed.some(
+          (r) => r.familyId === s.sessionId && r.userId === s.userId && ids.has(s.userId),
+        ),
+      );
       const chosen = req.header(FIRM_ACCOUNT_HEADER);
-      const match =
-        (chosen && ids.has(chosen) && slots.find((s) => s.userId === chosen)) ||
-        slots.find((s) => ids.has(s.userId));
+      const pick = (list: SignedInSlot[]) =>
+        (chosen && list.find((s) => s.userId === chosen)) || list[0];
+      const match = pick(ready) ?? pick(slots.filter((s) => ids.has(s.userId)));
       if (match) return match.slot;
     }
     return slots.find((s) => s.slot === 0)?.slot ?? slots[0]!.slot;

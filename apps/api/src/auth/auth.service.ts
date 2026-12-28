@@ -126,7 +126,7 @@ export class AuthService {
         const session = await this.sessions.start(existing.id, null, meta);
         return { result: { next: 'verify', firm: null }, session };
       }
-      const session = await this.sessions.start(existing.id, firm, meta);
+      const session = await this.sessions.start(existing.id, firm, meta, 'new-firm');
       return { result: { next: 'firm', firm: await this.firmSummary(firm.firmId) }, session };
     }
 
@@ -274,14 +274,20 @@ export class AuthService {
     const firm = await this.sessions.landingFirm(user.id, fromSession?.active_firm_id);
     const result = await this.landing(user.id, firm);
     if (fromSession) {
-      if (firm) await this.sessions.setActiveFirm(fromSession.sid, firm.firmId);
+      if (firm) {
+        await this.sessions.signInFirm(fromSession.sid, user.id, firm.firmId, 'login');
+        await this.sessions.setActiveFirm(fromSession.sid, firm.firmId);
+      }
+      if (result.next === 'choose-firm') await this.sessions.allowFirstPick(fromSession.sid);
       return {
         result,
         access: await this.sessions.accessFor(user.id, fromSession.sid, firm),
         clearTicket: true,
       };
     }
-    return { result, session: await this.sessions.start(user.id, firm, meta), clearTicket: true };
+    const session = await this.sessions.start(user.id, firm, meta);
+    if (result.next === 'choose-firm') await this.sessions.allowFirstPick(session.sessionId);
+    return { result, session, clearTicket: true };
   }
 
   async resendCode(
@@ -355,7 +361,10 @@ export class AuthService {
     const firm = await this.sessions.landingFirm(userId);
     const session = await this.sessions.start(userId, firm, meta);
     await this.auditSignIn(userId);
-    return { result: await this.landing(userId, firm), session, clearTwoStep: true };
+    const result = await this.landing(userId, firm);
+    // Several firms: "Choose a firm" signs in the one picked, once (no password again).
+    if (result.next === 'choose-firm') await this.sessions.allowFirstPick(session.sessionId);
+    return { result, session, clearTwoStep: true };
   }
 
   /** With two-step login on, and not on a trusted device: no session yet, the code screen. */
@@ -380,11 +389,13 @@ export class AuthService {
     meta: ClientMeta,
   ): Promise<AuthOutcome> {
     const { userId, pending } = await this.twoStep.verifyLogin(ticketToken, proof);
+    // A firm sign-in's code ticket can't start a login: it belongs to a session that exists.
+    if (pending && FIRM_SIGN_IN_KEY in pending) throw codeError('expired');
     let outcome: AuthOutcome;
     if (pending) {
       // The sign-up that was waiting for this code: create its firm now and land on it.
       const firm = await this.createFirm(userId, pending as unknown as Signup);
-      const session = await this.sessions.start(userId, firm, meta);
+      const session = await this.sessions.start(userId, firm, meta, 'new-firm');
       await this.auditSignIn(userId);
       outcome = {
         result: { next: 'firm', firm: await this.firmSummary(firm.firmId) },
@@ -435,11 +446,139 @@ export class AuthService {
   ): Promise<{ result: AuthResult; access: string }> {
     const firm = await this.sessions.activeMembership(userId, firmId);
     if (!firm) throw new AppError('NO_FIRM_ACCESS', 403, "You don't have access to this firm.");
+    if (!(await this.sessions.isSignedIn(sessionId, firm.firmId))) {
+      // Not signed in here: only the one free pick straight after a full login.
+      if (!(await this.sessions.takeFirstPick(sessionId))) throw signInRequired();
+      await this.sessions.signInFirm(sessionId, userId, firm.firmId, 'pick');
+    }
+    return this.openFirm(userId, sessionId, firm);
+  }
+
+  private async openFirm(
+    userId: string,
+    sessionId: string,
+    firm: ActiveFirm,
+  ): Promise<{ result: AuthResult; access: string }> {
     await this.sessions.setActiveFirm(sessionId, firm.firmId);
     return {
       result: { next: 'firm', firm: await this.firmSummary(firm.firmId) },
       access: await this.sessions.accessFor(userId, sessionId, firm),
     };
+  }
+
+  // ───────────── Signing in to another of your firms ─────────────
+
+  /**
+   * "Add a firm" → Sign in, or a firm's link this session isn't signed in to: the password, then
+   * the two-step code unless the device is remembered (decision 28 Dec 2026). A firm that
+   * requires two-step refuses until it's turned on, remembered device or not. Same limits as
+   * login: wrong passwords count toward the 10 that pause the email's logins.
+   */
+  async firmSignIn(
+    userId: string,
+    sessionId: string,
+    firmId: string,
+    password: string,
+    trustToken: string | undefined,
+  ): Promise<AuthOutcome> {
+    const firm = await this.sessions.activeMembership(userId, firmId);
+    if (!firm) throw new AppError('NO_FIRM_ACCESS', 403, "You don't have access to this firm.");
+    if (await this.sessions.isSignedIn(sessionId, firm.firmId)) {
+      const { result, access } = await this.openFirm(userId, sessionId, firm);
+      return { result, access };
+    }
+    const [user, firmRow] = await Promise.all([
+      this.prisma.unscoped.user.findUniqueOrThrow({ where: { id: userId } }),
+      this.prisma.unscoped.firm.findUniqueOrThrow({
+        where: { id: firm.firmId },
+        select: { name: true, requireTwoStep: true },
+      }),
+    ]);
+    if (firmRow.requireTwoStep && !user.totpEnabledAt) {
+      throw new AppError(
+        'TWO_STEP_REQUIRED',
+        403,
+        `${firmRow.name} requires two-step login. Set it up, then sign in.`,
+      );
+    }
+
+    const failKey = `login:${user.email!.toLowerCase()}`;
+    if ((await this.limits.attempts(failKey)) >= LOGIN_MAX_FAILURES) throw loginLocked();
+    if (!(await this.passwords.check(password, user.passwordHash))) {
+      await this.limits.failAttempt(failKey, LOGIN_WINDOW_SECONDS);
+      await auditUnscoped(
+        this.prisma.unscoped,
+        firm.firmId,
+        { id: userId, name: user.fullName },
+        { action: 'firm.sign_in_failed', entity: 'firm', entityId: firm.firmId },
+      );
+      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
+        password: ['That password is not right.'],
+      });
+    }
+    await this.limits.resetAttempts(failKey);
+
+    if (user.totpEnabledAt && !(await this.twoStep.isTrusted(userId, trustToken))) {
+      return {
+        result: { next: 'two-step', firm: null },
+        twoStepTicket: await this.twoStep.ticketFor(userId, {
+          [FIRM_SIGN_IN_KEY]: firm.firmId,
+          sid: sessionId,
+        }),
+      };
+    }
+    await this.sessions.signInFirm(sessionId, userId, firm.firmId, 'firm-sign-in');
+    const { result, access } = await this.openFirm(userId, sessionId, firm);
+    return { result, access, clearTwoStep: true };
+  }
+
+  /** The code step of a firm sign-in. The ticket must be this session's, for this person. */
+  async completeFirmTwoStep(
+    userId: string,
+    sessionId: string,
+    ticketToken: string | undefined,
+    proof: LoginProof,
+    trustDevice: boolean,
+    userAgent: string | undefined,
+  ): Promise<AuthOutcome> {
+    const ticket = await this.twoStep.verifyLogin(ticketToken, proof);
+    const firmId = ticket.pending?.[FIRM_SIGN_IN_KEY];
+    if (ticket.userId !== userId || typeof firmId !== 'string' || ticket.pending?.sid !== sessionId)
+      throw codeError('expired');
+    const firm = await this.sessions.activeMembership(userId, firmId);
+    if (!firm) throw new AppError('NO_FIRM_ACCESS', 403, "You don't have access to this firm.");
+    await this.sessions.signInFirm(sessionId, userId, firm.firmId, 'firm-sign-in');
+    const { result, access } = await this.openFirm(userId, sessionId, firm);
+    const outcome: AuthOutcome = { result, access, clearTwoStep: true };
+    if (trustDevice) outcome.trustToken = await this.twoStep.trust(userId, userAgent);
+    return outcome;
+  }
+
+  /** "Log out of this firm". Returns a firm the session is still signed in to, or null. */
+  async firmSignOut(userId: string, sessionId: string, firmId: string): Promise<string | null> {
+    if (await this.sessions.signOutFirm(sessionId, firmId)) {
+      const user = await this.prisma.unscoped.user.findUniqueOrThrow({
+        where: { id: userId },
+        select: { fullName: true },
+      });
+      await auditUnscoped(
+        this.prisma.unscoped,
+        firmId,
+        { id: userId, name: user.fullName },
+        {
+          action: 'firm.signed_out',
+          entity: 'firm',
+          entityId: firmId,
+          changes: { session: sessionId },
+        },
+      );
+    }
+    const left = await this.prisma.unscoped.sessionFirm.findFirst({
+      where: { familyId: sessionId, userId, firm: { closedAt: null, purgedAt: null } },
+      orderBy: { signedInAt: 'asc' },
+      select: { firm: { select: { slug: true } } },
+    });
+    return left?.firm.slug ?? null;
   }
 
   // ───────────── Password reset ─────────────
@@ -486,6 +625,12 @@ export class AuthService {
     return user!.id;
   }
 }
+
+/** Marks a two-step ticket as a firm sign-in (its value: the firm id), not a login. */
+const FIRM_SIGN_IN_KEY = 'firmSignIn';
+
+const signInRequired = () =>
+  new AppError('FIRM_SIGN_IN_REQUIRED', 403, 'Sign in to this firm first.');
 
 /** A sign-up's firm details without the password, to wait inside a two-step ticket. */
 function firmFields(body: Signup): Record<string, unknown> {

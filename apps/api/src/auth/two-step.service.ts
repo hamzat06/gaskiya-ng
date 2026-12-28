@@ -164,6 +164,9 @@ export class TwoStepService {
         where: { userId, revokedAt: null, familyId: { not: sessionId } },
         data: { revokedAt: new Date() },
       }),
+      this.prisma.unscoped.sessionFirm.deleteMany({
+        where: { userId, familyId: { not: sessionId } },
+      }),
       this.prisma.unscoped.auditLog.create({
         data: accountEntry(userId, user.fullName, 'account.two_step_on'),
       }),

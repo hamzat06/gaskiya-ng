@@ -47,3 +47,46 @@ export function parseFirmSlug(host: string | null | undefined, baseDomain: strin
   if ((RESERVED_SLUGS as readonly string[]).includes(sub)) return null;
   return sub;
 }
+
+/** The WHATWG URL parser (browsers, Node); this package builds without DOM or Node types. */
+declare const URL: new (input: string) => {
+  protocol: string;
+  host: string;
+  hostname: string;
+  port: string;
+  username: string;
+  password: string;
+  pathname: string;
+  search: string;
+  hash: string;
+};
+
+/**
+ * Where to land after signing in to a firm from a link (a hearing reminder, say): the link's page,
+ * but only on that firm's own address. `next` may be a full URL or a path. Anything else (another
+ * site, another firm, a look-alike host, a login in the URL, `//evil.com`, `javascript:`) gives
+ * null, and the caller lands on the firm's dashboard instead.
+ */
+export function firmRedirect(
+  next: string | null | undefined,
+  slug: string,
+  webUrl: string,
+): string | null {
+  if (!next || next.length > 2000) return null;
+  try {
+    const web = new URL(webUrl);
+    const home = `${web.protocol}//${slug}.${web.host}`;
+    // A bare path stays on the firm; "//host" and "\\host" are other sites to a browser.
+    const isPath = next.startsWith('/') && !/^[/\\]{2}/.test(next) && !next.includes('\\');
+    const url = new URL(isPath ? `${home}${next}` : next);
+    const sameFirm =
+      url.protocol === web.protocol &&
+      url.hostname === `${slug}.${web.hostname}` &&
+      url.port === web.port &&
+      !url.username &&
+      !url.password;
+    return sameFirm ? `${home}${url.pathname}${url.search}${url.hash}` : null;
+  } catch {
+    return null;
+  }
+}

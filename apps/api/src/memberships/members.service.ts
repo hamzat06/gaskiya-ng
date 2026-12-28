@@ -209,6 +209,7 @@ export class MembersService {
       });
       return target.user;
     });
+    await this.signOutOfFirm(membershipId, me.firmId);
     await this.tellPerson(removed, (firm) =>
       memberRemovedTemplate({
         name: removed.fullName,
@@ -324,7 +325,21 @@ export class MembersService {
         cases: cases.filter((c) => c.others.length === 0),
       };
     });
+    await this.signOutOfFirm(membershipId, firmId);
     if (orphaned.cases.length) await this.tellAdmins(orphaned.name, orphaned.cases);
+  }
+
+  /**
+   * Removed or left: every session of theirs is signed out of this firm. Reactivated later, they
+   * sign in to it again. Unscoped on purpose: session_firms is auth plumbing (system model).
+   */
+  private async signOutOfFirm(membershipId: string, firmId: string) {
+    const m = await this.prisma.unscoped.membership.findUnique({
+      where: { id: membershipId },
+      select: { userId: true },
+    });
+    if (m)
+      await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId: m.userId, firmId } });
   }
 
   // ───────────── helpers ─────────────
@@ -417,7 +432,17 @@ export class MembersService {
       where: { userId, status: 'ACTIVE' },
       select: { firm: { select: { id: true, slug: true, name: true } } },
     });
-    if (left.length === 1) return { next: 'firm', firm: left[0]!.firm };
+    // A firm this session is signed in to; the others would ask for the password first.
+    const sessionId = RequestContextStore.get()?.sessionId;
+    const signed = sessionId
+      ? await this.prisma.unscoped.sessionFirm.findFirst({
+          where: { familyId: sessionId, userId, firmId: { in: left.map((l) => l.firm.id) } },
+          orderBy: { signedInAt: 'asc' },
+          select: { firmId: true },
+        })
+      : null;
+    const open = signed && left.find((l) => l.firm.id === signed.firmId);
+    if (open) return { next: 'firm', firm: open.firm };
     return { next: left.length > 1 ? 'choose-firm' : 'no-firm', firm: null };
   }
 

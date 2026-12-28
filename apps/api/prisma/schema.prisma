@@ -210,6 +210,7 @@ model User {
   memberships            Membership[]
   deactivatedMemberships Membership[]    @relation("MembershipDeactivatedBy")
   refreshTokens          RefreshToken[]
+  sessionFirms           SessionFirm[]
   emailCodes             EmailCode[]
   invitesSent            Invite[]        @relation("InviteInvitedBy")
   backupCodes            BackupCode[]
@@ -287,6 +288,7 @@ model Firm {
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships          Membership[]
+  sessionFirms         SessionFirm[]
   invites              Invite[]
   clients              Client[]
   cases                Case[]
@@ -377,6 +379,31 @@ model RefreshToken {
   @@index([userId])
   @@index([familyId])
   @@map("refresh_tokens")
+}
+
+/**
+ * The firms one session (refresh-token family) is signed in to (decision 28 Dec 2026, Slack
+ * style). Being a member is not enough: the API refuses a firm this session hasn't signed in to.
+ * Signing in to another firm asks for the password, and the two-step code unless the device is
+ * remembered. Rows go when the session ends, on "Log out of this firm" and when the member is
+ * removed. System model: only the unscoped client (auth code) reads or writes it.
+ */
+model SessionFirm {
+  id         String   @id @default(uuid(7)) @db.Uuid
+  familyId   String   @map("family_id") @db.Uuid
+  userId     String   @map("user_id") @db.Uuid
+  firmId     String   @map("firm_id") @db.Uuid
+  /// login | pick | firm-sign-in | invite | new-firm | carried | migrated
+  method     String
+  signedInAt DateTime @default(now()) @map("signed_in_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@unique([familyId, firmId])
+  @@index([userId, firmId])
+  @@index([firmId])
+  @@map("session_firms")
 }
 
 model EmailCode {

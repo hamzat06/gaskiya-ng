@@ -104,9 +104,11 @@ describe('audit log recording', () => {
     expect(all).not.toContain('admitted');
     expect(all).not.toContain('Very private');
 
-    // Firm B's log has none of it.
+    // Firm B's log has none of it (only its own creation and its Admin signing in).
     expect(
-      (await entries({ firmId: b.firm.id })).filter((r) => r.action !== 'firm.created'),
+      (await entries({ firmId: b.firm.id })).filter(
+        (r) => !['firm.created', 'firm.signed_in'].includes(r.action),
+      ),
     ).toEqual([]);
   });
 

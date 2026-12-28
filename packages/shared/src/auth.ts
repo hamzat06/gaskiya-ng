@@ -148,6 +148,29 @@ export type ResetPasswordBody = z.input<typeof ResetPasswordBody>;
 export const SwitchFirmBody = z.object({ firmId: z.uuid() });
 export type SwitchFirmBody = z.input<typeof SwitchFirmBody>;
 
+/**
+ * Signing this browser in to another of your firms (decision 28 Dec 2026, Slack style): the
+ * password, then the two-step code unless this device is remembered.
+ */
+export const FirmSignInBody = z.object({
+  firmId: z.uuid(),
+  password: z.string().min(1, 'Enter your password').max(200),
+});
+export type FirmSignInBody = z.input<typeof FirmSignInBody>;
+
+/** "Log out of this firm". */
+export const FirmSignOutBody = z.object({ firmId: z.uuid() });
+export type FirmSignOutBody = z.input<typeof FirmSignOutBody>;
+/**
+ * `ended`: it was this session's last firm, so the whole session ended too. Otherwise `nextSlug`
+ * is a firm the session is still signed in to, to land on.
+ */
+export const FirmSignOutResponse = z.object({
+  ended: z.boolean(),
+  nextSlug: z.string().nullable(),
+});
+export type FirmSignOutResponse = z.infer<typeof FirmSignOutResponse>;
+
 // ───────────── Responses ─────────────
 
 export const MyFirm = z.object({
@@ -160,6 +183,13 @@ export const MyFirm = z.object({
   brandColour: z.string().nullable(),
   /** Closed by an Admin: only its Admins can open it, to reopen it. */
   closed: z.boolean(),
+  /**
+   * This session is signed in to the firm. Firms you belong to but haven't signed in to here
+   * show under "Add a firm", each with Sign in.
+   */
+  signedIn: z.boolean(),
+  /** The firm's Admins require two-step login: signing in to it needs two-step turned on. */
+  twoStepRequired: z.boolean(),
 });
 export type MyFirm = z.infer<typeof MyFirm>;
 
@@ -258,6 +288,8 @@ export const SessionInfo = z.object({
   ip: z.string().nullable(),
   createdAt: z.iso.datetime(),
   lastUsedAt: z.iso.datetime(),
+  /** Names of the firms this session is signed in to. */
+  firms: z.array(z.string()),
 });
 export type SessionInfo = z.infer<typeof SessionInfo>;
 export const SessionsResponse = z.object({ sessions: z.array(SessionInfo) });
@@ -313,6 +345,8 @@ export const ErrorCode = z.enum([
   'TWO_STEP_REQUIRED',
   'FIRM_CLOSED',
   'TOO_MANY_ACCOUNTS',
+  // A member whose session hasn't signed in to this firm: password (and code) first.
+  'FIRM_SIGN_IN_REQUIRED',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Role } from '@gaskiya/shared';
-import { auditAccount } from '../audit/audit.js';
+import { auditAccount, auditUnscoped } from '../audit/audit.js';
+import { RedisService } from '../redis/redis.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
@@ -39,7 +40,98 @@ const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 export class SessionsService {
   private readonly logger = new Logger(SessionsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly redis: RedisService,
+  ) {}
+
+  // ───────────── Firms this session is signed in to ─────────────
+
+  /**
+   * Signs the session in to a firm. Logged once per sign-in in that firm's audit log ("Opened the
+   * firm", with time and IP); signing in to a firm the session already has changes nothing.
+   */
+  async signInFirm(
+    familyId: string,
+    userId: string,
+    firmId: string,
+    method: FirmSignInMethod,
+  ): Promise<void> {
+    const { count } = await this.prisma.unscoped.sessionFirm.createMany({
+      data: [{ familyId, userId, firmId, method }],
+      skipDuplicates: true,
+    });
+    if (!count || method === 'carried') return;
+    const user = await this.prisma.unscoped.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { fullName: true },
+    });
+    await auditUnscoped(
+      this.prisma.unscoped,
+      firmId,
+      { id: userId, name: user.fullName },
+      {
+        action: 'firm.signed_in',
+        entity: 'firm',
+        entityId: firmId,
+        changes: { method, session: familyId },
+      },
+    );
+  }
+
+  async isSignedIn(familyId: string, firmId: string): Promise<boolean> {
+    const row = await this.prisma.unscoped.sessionFirm.findUnique({
+      where: { familyId_firmId: { familyId, firmId } },
+      select: { id: true },
+    });
+    return !!row;
+  }
+
+  /** "Log out of this firm". True if the session was signed in to it. */
+  async signOutFirm(familyId: string, firmId: string): Promise<boolean> {
+    const { count } = await this.prisma.unscoped.sessionFirm.deleteMany({
+      where: { familyId, firmId },
+    });
+    return count > 0;
+  }
+
+  /**
+   * The same person logs in again in the same browser (or signs up another firm): the new session
+   * keeps the firms the old one was signed in to, since they have just given their password.
+   */
+  async carryFirms(fromFamily: string, toFamily: string, userId: string): Promise<void> {
+    const live = await this.prisma.unscoped.refreshToken.findFirst({
+      where: { familyId: fromFamily, userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true },
+    });
+    if (!live) return;
+    const rows = await this.prisma.unscoped.sessionFirm.findMany({
+      where: { familyId: fromFamily, userId },
+      select: { firmId: true },
+    });
+    if (!rows.length) return;
+    await this.prisma.unscoped.sessionFirm.createMany({
+      data: rows.map((r) => ({ familyId: toFamily, userId, firmId: r.firmId, method: 'carried' })),
+      skipDuplicates: true,
+    });
+  }
+
+  /** Removed from a firm: every session of theirs is signed out of it. */
+  async forgetFirm(userId: string, firmId: string): Promise<void> {
+    await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId, firmId } });
+  }
+
+  /**
+   * After a full login (password, and code if asked) with several firms: one free pick on
+   * "Choose a firm", within 15 minutes. Taken once (atomically), so it can't add a second firm.
+   */
+  async allowFirstPick(familyId: string): Promise<void> {
+    await this.redis.client.set(`firm-pick:${familyId}`, '1', 'EX', FIRST_PICK_SECONDS);
+  }
+
+  async takeFirstPick(familyId: string): Promise<boolean> {
+    return (await this.redis.client.getdel(`firm-pick:${familyId}`)) === '1';
+  }
 
   /** The user's active membership to land in, or null (none, or several to choose from). */
   async landingFirm(userId: string, preferredFirmId?: string | null): Promise<ActiveFirm | null> {
@@ -70,9 +162,16 @@ export class SessionsService {
     });
   }
 
-  async start(userId: string, firm: ActiveFirm | null, meta: ClientMeta): Promise<IssuedTokens> {
+  /** A new session, signed in to `firm` when given (`method` says how, for the audit log). */
+  async start(
+    userId: string,
+    firm: ActiveFirm | null,
+    meta: ClientMeta,
+    method: FirmSignInMethod = 'login',
+  ): Promise<IssuedTokens> {
     const sessionId = randomUUID();
     const refresh = await this.storeRefresh(userId, sessionId, firm?.firmId ?? null, meta);
+    if (firm) await this.signInFirm(sessionId, userId, firm.firmId, method);
     return {
       access: await this.accessFor(userId, sessionId, firm),
       refresh: refresh.token,
@@ -128,9 +227,10 @@ export class SessionsService {
     });
     if (user?.status !== 'ACTIVE') return null;
 
-    const firm = row.activeFirmId
-      ? await this.activeMembership(row.userId, row.activeFirmId)
-      : null;
+    const firm =
+      row.activeFirmId && (await this.isSignedIn(row.familyId, row.activeFirmId))
+        ? await this.activeMembership(row.userId, row.activeFirmId)
+        : null;
     const next = await this.storeRefresh(row.userId, row.familyId, firm?.firmId ?? null, meta);
 
     // Claim the old token atomically. If another request got there first, this is a reuse.
@@ -166,6 +266,7 @@ export class SessionsService {
       where: { familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.prisma.unscoped.sessionFirm.deleteMany({ where: { familyId } });
     if (reason === 'reuse' || reason === 'race')
       this.logger.warn(`Refresh token ${reason}: session ended (${count} tokens)`);
     if (!count && reason !== 'reuse') return;
@@ -186,6 +287,7 @@ export class SessionsService {
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId } });
   }
 
   async familyOf(refreshToken: string | undefined): Promise<string | null> {
@@ -207,7 +309,13 @@ export class SessionsService {
       _min: { createdAt: true },
     });
     const started = new Map(firsts.map((f) => [f.familyId, f._min.createdAt]));
+    const signedIn = await this.prisma.unscoped.sessionFirm.findMany({
+      where: { familyId: { in: rows.map((r) => r.familyId) }, userId },
+      orderBy: { signedInAt: 'asc' },
+      select: { familyId: true, firm: { select: { name: true } } },
+    });
     return rows.map((r) => ({
+      firms: signedIn.filter((f) => f.familyId === r.familyId).map((f) => f.firm.name),
       id: r.familyId,
       ip: r.ip,
       userAgent: r.userAgent,
@@ -221,9 +329,17 @@ export class SessionsService {
       where: { userId, familyId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId, familyId } });
     return count > 0;
   }
 }
+
+/** How a session came to be signed in to a firm (session_firms.method). */
+export type FirmSignInMethod =
+  'login' | 'pick' | 'firm-sign-in' | 'invite' | 'new-firm' | 'carried';
+
+/** "Choose a firm" after login: the free pick lasts 15 minutes. */
+export const FIRST_PICK_SECONDS = 15 * 60;
 
 const SESSION_END_ACTION = {
   logout: 'account.signed_out',

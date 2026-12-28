@@ -29,11 +29,7 @@ import {
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import { clearSlot, requestSlot } from '../common/auth/account-slots.js';
-import {
-  clearTrustCookie,
-  readCookie,
-  TRUST_COOKIE,
-} from '../common/auth/cookies.js';
+import { clearTrustCookie, readCookie, TRUST_COOKIE } from '../common/auth/cookies.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { AccountService } from './account.service.js';
 import { RequestContextStore } from '../common/context/request-context.js';
@@ -180,7 +176,7 @@ export class UsersController {
         twoStepEnabled: !!user.totpEnabledAt,
         twoStepWasReset: !!user.twoStepResetAt && !user.totpEnabledAt,
       },
-      firms: await myFirms(this.prisma, user.id),
+      firms: await myFirms(this.prisma, user.id, ctx.sessionId),
       activeFirmId: session?.activeFirmId ?? null,
     };
   }
@@ -197,6 +193,7 @@ export class UsersController {
         ip: r.ip,
         createdAt: r.createdAt.toISOString(),
         lastUsedAt: r.lastUsedAt.toISOString(),
+        firms: r.firms,
       })),
     };
   }

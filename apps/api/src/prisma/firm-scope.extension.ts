@@ -56,7 +56,7 @@ export const SHARED_MODELS = new Set<string>([
 ]);
 
 /** Operational tables the app's firm code must never touch. Only the unscoped client may. */
-export const SYSTEM_MODELS = new Set<string>(['InspectorEntry', 'BillingEvent']);
+export const SYSTEM_MODELS = new Set<string>(['InspectorEntry', 'BillingEvent', 'SessionFirm']);
 
 const INSERT_ONLY_MODELS = new Set<string>(['AuditLog']);
 

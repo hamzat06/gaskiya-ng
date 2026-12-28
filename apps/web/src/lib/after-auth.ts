@@ -1,5 +1,5 @@
-import type { AuthResult } from '@gaskiya/shared';
-import { apexUrl, firmUrl, safeNext } from './urls';
+import { type AuthResult, firmRedirect } from '@gaskiya/shared';
+import { apexUrl, firmUrl, WEB_URL } from './urls';
 
 export const PENDING_EMAIL_KEY = 'gaskiya:pending-email';
 
@@ -24,11 +24,8 @@ const withQuery = (path: string, parts: string[]) =>
 /** Where a finished login, sign-up or switch lands: a firm, the firm chooser or "no firm". */
 export function destinationAfterAuth(result: AuthResult, next?: string | null): string {
   if (result.next === 'firm' && result.firm) {
-    const safe = safeNext(next);
-    // Only honour `next` if it points into the firm we're landing in.
-    return safe && new URL(safe).hostname.startsWith(`${result.firm.slug}.`)
-      ? safe
-      : firmUrl(result.firm.slug);
+    // Only a page on the firm we're landing in (e.g. a reminder's link); anything else is ignored.
+    return firmRedirect(next, result.firm.slug, WEB_URL) ?? firmUrl(result.firm.slug);
   }
   const parts = accountQuery(result);
   if (result.next === 'choose-firm') {

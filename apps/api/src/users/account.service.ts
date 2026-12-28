@@ -163,6 +163,9 @@ export class AccountService {
           },
           data: { revokedAt: new Date() },
         }),
+        this.prisma.unscoped.sessionFirm.deleteMany({
+          where: { userId, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
+        }),
         this.prisma.unscoped.auditLog.create({
           data: accountEntry(userId, user.fullName, 'account.email_changed'),
         }),
@@ -201,6 +204,9 @@ export class AccountService {
       this.prisma.unscoped.refreshToken.updateMany({
         where: { userId, revokedAt: null, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
         data: { revokedAt: new Date() },
+      }),
+      this.prisma.unscoped.sessionFirm.deleteMany({
+        where: { userId, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
       }),
       this.prisma.unscoped.auditLog.create({
         data: accountEntry(userId, user.fullName, 'account.password_changed'),

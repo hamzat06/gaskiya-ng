@@ -36,6 +36,7 @@ import {
   addAccountUrl,
   logout,
   logoutAll,
+  logoutOfFirm,
   openFirmAs,
   useAccounts,
   useKeepAccountChoice,
@@ -177,6 +178,7 @@ function Sidebar({
           currentFirmId={firm.id}
           collapsed={collapsed}
           email={me.user.email}
+          twoStepEnabled={me.user.twoStepEnabled}
         />
       </div>
       <nav
@@ -288,8 +290,10 @@ function AccountMenu({
   const several = (accounts.data?.accounts.length ?? 0) > 1;
   // Signed-in accounts that also belong to this firm: pick which one this firm uses.
   const here = (accounts.data?.accounts ?? []).filter((a) =>
-    a.firms.some((f) => f.firmId === firmId),
+    a.firms.some((f) => f.firmId === firmId && f.signedIn),
   );
+  // This browser is signed in to more than this firm with this account.
+  const severalFirms = me.firms.filter((f) => f.signedIn).length > 1;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -350,8 +354,14 @@ function AccountMenu({
         <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
           <UserPlus aria-hidden /> Sign in with another email
         </DropdownMenuItem>
+        {severalFirms ? (
+          <DropdownMenuItem destructive onSelect={() => void logoutOfFirm(firmId)}>
+            <LogOut aria-hidden /> Log out of this firm
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem destructive onSelect={() => void logout()}>
-          <LogOut aria-hidden /> {several ? 'Log out of this account' : 'Log out'}
+          <LogOut aria-hidden />{' '}
+          {several ? 'Log out of this account' : severalFirms ? 'Log out of everything' : 'Log out'}
         </DropdownMenuItem>
         {several ? (
           <DropdownMenuItem destructive onSelect={() => void logoutAll()}>

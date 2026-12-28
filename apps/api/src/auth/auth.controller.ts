@@ -2,6 +2,9 @@ import { Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/
 import {
   type AccountsResponse,
   type AuthResult,
+  FirmSignInBody,
+  FirmSignOutBody,
+  type FirmSignOutResponse,
   ForgotPasswordBody,
   LoginBody,
   ResetPasswordBody,
@@ -218,7 +221,8 @@ export class AuthController {
   @AllowUnverified()
   @HttpCode(204)
   async logoutAll(@Req() req: Request, @Res({ passthrough: true }) res: Response): Promise<void> {
-    for (const s of await signedInSlots(req)) await this.sessions.revokeFamily(s.sessionId, 'logout');
+    for (const s of await signedInSlots(req))
+      await this.sessions.revokeFamily(s.sessionId, 'logout');
     clearAllSlots(res, req);
     clearPendingCookies(res);
   }
@@ -252,7 +256,7 @@ export class AuthController {
         userId: row.user.id,
         fullName: row.user.fullName,
         email: row.user.email ?? '',
-        firms: await myFirms(this.prisma, row.user.id),
+        firms: await myFirms(this.prisma, row.user.id, row.familyId),
       });
     }
     return { accounts };
@@ -274,6 +278,79 @@ export class AuthController {
     );
     setSlotAccess(res, await requestSlot(req, this.prisma), access);
     return result;
+  }
+
+  /** Signs this browser's session in to another of the person's firms (password, then code). */
+  @Post('firm-sign-in')
+  @NoFirm()
+  @AuthRateLimit()
+  @HttpCode(200)
+  async firmSignIn(
+    @Body(new ZodPipe(FirmSignInBody)) body: z.output<typeof FirmSignInBody>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResult> {
+    const ctx = RequestContextStore.get()!;
+    const outcome = await this.auth.firmSignIn(
+      ctx.user!.id,
+      ctx.sessionId!,
+      body.firmId,
+      body.password,
+      readCookie(req, TRUST_COOKIE),
+    );
+    return this.apply(req, res, outcome);
+  }
+
+  /** The two-step code of a firm sign-in. */
+  @Post('firm-sign-in/two-step')
+  @NoFirm()
+  @AuthRateLimit()
+  @HttpCode(200)
+  async firmSignInTwoStep(
+    @Body(new ZodPipe(TwoStepLoginBody)) body: z.output<typeof TwoStepLoginBody>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<AuthResult> {
+    const ctx = RequestContextStore.get()!;
+    const proof = 'code' in body ? { code: body.code } : { backupCode: body.backupCode };
+    try {
+      const outcome = await this.auth.completeFirmTwoStep(
+        ctx.user!.id,
+        ctx.sessionId!,
+        readCookie(req, TWO_STEP_COOKIE),
+        proof,
+        body.trustDevice,
+        req.header('user-agent'),
+      );
+      return await this.apply(req, res, outcome);
+    } catch (e) {
+      if (e instanceof AppError && (e.code === 'CODE_EXPIRED' || e.code === 'CODE_LOCKED')) {
+        clearTwoStepCookie(res);
+      }
+      throw e;
+    }
+  }
+
+  /**
+   * "Log out of this firm". The session's other firms stay signed in; if it was the last one,
+   * the whole session ends (as Log out).
+   */
+  @Post('firm-sign-out')
+  @NoFirm()
+  @AllowUnverified()
+  @HttpCode(200)
+  async firmSignOut(
+    @Body(new ZodPipe(FirmSignOutBody)) body: z.output<typeof FirmSignOutBody>,
+    @Req() req: Request,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<FirmSignOutResponse> {
+    const ctx = RequestContextStore.get()!;
+    const nextSlug = await this.auth.firmSignOut(ctx.user!.id, ctx.sessionId!, body.firmId);
+    if (nextSlug) return { ended: false, nextSlug };
+    // Its last open firm: the whole session ends, as Log out.
+    await this.sessions.revokeFamily(ctx.sessionId!, 'logout');
+    clearSlot(res, await requestSlot(req, this.prisma));
+    return { ended: true, nextSlug: null };
   }
 
   @Post('password/forgot')

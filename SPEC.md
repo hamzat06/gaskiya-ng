@@ -72,8 +72,9 @@ A person has one `User` account and a `Membership` in each firm they belong to, 
 
 - [x] One login page at `gaskiya.ng/login`: email and password only.
 - [x] Wrong email or wrong password give the same message: “Email or password is incorrect.” No endpoint reveals whether an email has an account.
-- [x] One active membership → straight to that firm’s dashboard. Several → a “Choose a firm” screen.
-- [x] A **firm switcher** in the sidebar lists the user’s firms; switching does not ask for the password again.
+- [x] One active membership → straight to that firm’s dashboard. Several → a “Choose a firm” screen (or, from a firm’s link, that firm). Login signs the browser in to that one firm only.
+- [x] A **firm switcher** in the sidebar lists the firms this browser is signed in to; switching between them does not ask again. Signing in to another of your firms (**Add a firm** → Sign in, or a firm’s link) asks for your password and, with two-step on, a code, unless this device is remembered. A firm that requires two-step refuses until the person has turned it on, remembered device or not. Changed 28 Dec 2026 (Slack style); it was “switching does not ask for the password again”.
+- [x] After signing in from a link (e.g. a hearing reminder), the person lands on the page the link pointed to. Redirects only go to paths on that firm’s own subdomain; anything else is ignored.
 - [x] Visiting `slug.gaskiya.ng` without access to that firm shows “You don’t have access to this firm” with a link to log in.
 
 ### Invites
@@ -102,7 +103,8 @@ closes their account is closed the same way.
 - [x] Access JWT valid 15 minutes: `{sub, active_firm_id, membership_id, role}`. Switching firms issues a new one after checking the membership is active.
 - [x] Refresh JWT valid 7 days, belongs to the user, stored as a SHA-256 hash, rotated on every use; reuse of an old token revokes the whole chain.
 - [x] Cookies `gsk_access` and `gsk_refresh` are httpOnly, Secure, SameSite=Lax, on `.gaskiya.ng`.
-- [x] Every request checks that the user has an active membership in the firm of the subdomain.
+- [x] Every request checks that the user has an active membership in the firm of the subdomain **and that this session is signed in to that firm**. Other members get “Sign in to {firm}”; non-members still get “You don't have access to this firm”.
+- [x] A session (refresh family) is signed in to specific firms (`session_firms`). Joining by invite or creating a firm signs it in to that firm. Logging in again in the same browser keeps its firms. **Log out of this firm** signs out of one; ending a session, password reset and removal from a firm clear them. Settings → Sessions shows each session’s firms.
 - [x] Password reset by 6-digit email code (valid 1 hour) logs out every session. Users can see and end their sessions in settings.
 
 ### Two-step login
@@ -279,6 +281,7 @@ The Termii plumbing was built early, switched off, on 28 Dec 2026 (CLAUDE.md "No
 ### Audit log
 
 - [x] Logs auth events and every create, update, delete and restore on key records, with user, firm, time and IP.
+- [x] Each firm sign-in is logged once in that firm’s log (`firm.signed_in`, with time, IP and how: login, pick, firm sign-in, invite, new firm). This is the “Opened the firm” event; there is no separate one. Failed firm sign-ins (`firm.sign_in_failed`) and **Log out of this firm** (`firm.signed_out`) are logged there too.
 - [ ] Nobody can edit or delete entries, Admins included. Admins can view and filter it.
 
 Recording started early, on 28 Dec 2026, so the log has history when the screen ships: clients,

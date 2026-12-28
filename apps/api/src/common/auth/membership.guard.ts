@@ -8,7 +8,8 @@ import { ALLOW_CLOSED_FIRM, IS_PUBLIC, NO_FIRM } from './decorators.js';
 /**
  * The subdomain decides the firm (decision A, 26 Dec 2026). On every firm request this looks up
  * the user's membership in that firm; only an ACTIVE one passes. Role comes from the database, so
- * deactivation and role changes apply immediately. Only after this does `context.firm` exist,
+ * deactivation and role changes apply immediately. The session must also be signed in to the
+ * firm (session_firms). Only after this does `context.firm` exist,
  * which is what the firm-scoped Prisma client filters by.
  */
 @Injectable()
@@ -58,6 +59,22 @@ export class MembershipGuard implements CanActivate {
     });
     // Same answer whether the firm doesn't exist or the user isn't in it.
     if (!membership || membership.firm.purgedAt) throw Errors.noFirmAccess();
+
+    // Being a member isn't enough: this session must have signed in to the firm (decision
+    // 28 Dec 2026, Slack style). Only members get this answer, so it reveals nothing to others.
+    const signedIn = ctx.sessionId
+      ? await this.prisma.unscoped.sessionFirm.findUnique({
+          where: { familyId_firmId: { familyId: ctx.sessionId, firmId: membership.firm.id } },
+          select: { id: true },
+        })
+      : null;
+    if (!signedIn) {
+      throw new AppError(
+        'FIRM_SIGN_IN_REQUIRED',
+        403,
+        `Sign in to ${membership.firm.name} to continue.`,
+      );
+    }
 
     // A closed firm: only the closed screen and reopening, until its records are deleted.
     if (

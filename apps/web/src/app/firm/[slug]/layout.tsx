@@ -1,15 +1,16 @@
 'use client';
-import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
+import type { CurrentFirmResponse, MeResponse, MyFirm } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
 import { type ReactNode, useEffect } from 'react';
 import { AuthCard } from '@/components/auth/auth-card';
 import { TwoStepSetup } from '@/components/auth/two-step-setup';
 import { FirmClosedScreen } from '@/components/firm/close-firm';
 import { FirmContext } from '@/components/firm/firm-context';
+import { FirmSignInForm } from '@/components/firm/firm-sign-in';
 import { AppShell, logout } from '@/components/shell/app-shell';
 import { Button } from '@/components/ui/button';
 import { api, ApiError, goToLogin } from '@/lib/api';
-import { apexUrl } from '@/lib/urls';
+import { apexUrl, currentSlug } from '@/lib/urls';
 
 export default function FirmLayout({ children }: { children: ReactNode }) {
   const firm = useQuery({
@@ -29,6 +30,13 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
   }, [error, code]);
 
   if (code === 'NO_FIRM_ACCESS') return <NoAccess />;
+  if (code === 'FIRM_SIGN_IN_REQUIRED') {
+    // A firm you belong to that this browser hasn't signed in to (e.g. from a reminder's link).
+    const target = me.data?.firms.find((f) => f.slug === currentSlug());
+    if (me.data && target) return <SignInToFirm firm={target} me={me.data} />;
+    if (me.isPending) return <Loading />;
+    return <NoAccess />;
+  }
   if (code === 'TWO_STEP_REQUIRED') return <TwoStepRequired message={error!.message} />;
   if (
     error &&
@@ -45,19 +53,7 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
       </AuthCard>
     );
   }
-  if (!firm.data || !me.data) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-background" role="status">
-        <span className="inline-flex items-center gap-3 text-sm text-muted-foreground">
-          <span
-            className="size-4 animate-spin rounded-full border-2 border-emerald-strong/30 border-t-emerald-strong"
-            aria-hidden
-          />
-          Loading…
-        </span>
-      </div>
-    );
-  }
+  if (!firm.data || !me.data) return <Loading />;
 
   if (firm.data.closed) return <FirmClosedScreen firm={firm.data} me={me.data} />;
 
@@ -67,6 +63,49 @@ export default function FirmLayout({ children }: { children: ReactNode }) {
         {children}
       </AppShell>
     </FirmContext.Provider>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="flex min-h-dvh items-center justify-center bg-background" role="status">
+      <span className="inline-flex items-center gap-3 text-sm text-muted-foreground">
+        <span
+          className="size-4 animate-spin rounded-full border-2 border-emerald-strong/30 border-t-emerald-strong"
+          aria-hidden
+        />
+        Loading…
+      </span>
+    </div>
+  );
+}
+
+/**
+ * "Sign in to Okafor & Co": password, then the code. Afterwards the same address loads again, so
+ * a link from a reminder lands on the page it pointed to, never another site.
+ */
+function SignInToFirm({ firm, me }: { firm: MyFirm; me: MeResponse }) {
+  return (
+    <AuthCard
+      title={`Sign in to ${firm.name}`}
+      subtitle="You belong to this firm, but this browser isn't signed in to it yet."
+      footer={
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="font-medium text-emerald-strong hover:underline"
+        >
+          Log out
+        </button>
+      }
+    >
+      <FirmSignInForm
+        firm={firm}
+        email={me.user.email}
+        twoStepEnabled={me.user.twoStepEnabled}
+        onSignedIn={() => window.location.reload()}
+      />
+    </AuthCard>
   );
 }
 

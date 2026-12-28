@@ -72,6 +72,11 @@ export default function SessionsPage() {
                       <p className="text-xs text-muted-foreground">
                         Signed in {formatDateTime(s.createdAt)}
                       </p>
+                      <p className="text-xs text-muted-foreground">
+                        {s.firms.length
+                          ? `Firms: ${s.firms.join(', ')}`
+                          : 'Not signed in to any firm'}
+                      </p>
                     </div>
                   </div>
                   {s.current ? null : (
