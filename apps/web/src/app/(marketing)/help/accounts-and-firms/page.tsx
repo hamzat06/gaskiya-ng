@@ -38,14 +38,20 @@ export default function AccountsAndFirmsHelp() {
           <strong>Invites for you</strong>. Choose <strong>Join</strong>. (Opening the link in the
           invite email works too.)
         </li>
+        <li>
+          Not sure which email to give the Admin? Open the firm switcher, choose{' '}
+          <strong>Add a firm</strong>, and under <strong>I&apos;ve been invited</strong> use{' '}
+          <strong>Copy</strong> next to your email.
+        </li>
         <li>The firm now shows in your firm switcher with your other firms.</li>
       </ol>
       <p>Invites expire after 7 days. If yours has, ask the Admin to send a new one.</p>
 
       <h2>Start a firm of your own</h2>
       <p>
-        Open the firm switcher and choose <strong>Create a firm</strong>. The new firm is separate
-        from your other firms, with its own members, cases and subscription.
+        Open the firm switcher, choose <strong>Add a firm</strong>, then{' '}
+        <strong>Create a firm</strong>. The new firm is separate from your other firms, with its own
+        members, cases and subscription.
       </p>
 
       <h2>Switch between firms</h2>
@@ -62,8 +68,10 @@ export default function AccountsAndFirmsHelp() {
       </p>
       <ol>
         <li>
-          Open the firm switcher, or your account menu (your name, top right), and choose{' '}
-          <strong>Sign in with another email</strong>.
+          Open the firm switcher and choose <strong>Add a firm</strong>, then{' '}
+          <strong>Sign in with another email</strong> (under{' '}
+          <strong>I&apos;m already in a firm under another email</strong>). Your account menu (your
+          name, top right) has <strong>Sign in with another email</strong> too.
         </li>
         <li>Log in with the other email and its password.</li>
         <li>

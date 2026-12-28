@@ -176,3 +176,10 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
   schemas of @gaskiya/shared. When a mobile app, a partner integration or a public API arrives,
   generate OpenAPI from those schemas (Zod 4 `toJSONSchema`) and serve a viewer behind login or in
   development only, never as a public map of the API.
+
+## Chat between staff (asked 28 Dec, parked)
+
+- Decided not to build Slack-style chat or channels: firms already use WhatsApp, it's a large build (live messages, unread counts, notifications, search), and chat about matters can hold privileged advice that needs keeping rules under the NDPA.
+- Parked idea: **Case discussion + @mentions** (per-case threads, access follows case assignment, mentions inbox). Separate from case notes; history stays with the case when someone leaves; @mentions notify by email (SMS/WhatsApp once Termii is on).
+- Ask the 6 testers from 5 Jan: where do you discuss matters today, and has anything been lost or leaked that way? Spec it for Phase 3 only if the answers show a real problem.
+

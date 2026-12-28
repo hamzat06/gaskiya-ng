@@ -40,8 +40,8 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] One account, many firms, with a role in each.
 - [x] Up to several accounts (different emails) signed in at once in one browser, Slack style.
 - [x] "Use this firm as" picker when two of your accounts belong to the same firm.
-- [x] Firm switcher: your firms grouped by email, "Invites for you" with Join, "Sign in with another email", "Create a firm".
-- [x] No-firm page: pending invites, create a firm, sign in with another email, log out.
+- [x] Firm switcher: your firms grouped by email, "Invites for you" with Join, and **Add a firm**: a page with three choices (I've been invited, with my email and a Copy button; I'm in a firm under another email; start a new firm).
+- [x] No-firm page: the same three choices, plus log out.
 - [x] Log out of this account, or of all accounts.
 
 ### Invites and members
@@ -149,7 +149,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 
 ### Phase 2 (in your approved order)
 0. [x] Renewal guard (added before the test run, 28 Dec).
-1. [x] **Full test run** (28 Dec): API 368/368 across 27 files; 21 browser scripts pass. It found and fixed a real race (two renewal moves at once could make a second Paystack subscription; now one per firm at a time). day13's switcher steps await the switcher change below.
+1. [x] **Full test run** (28 Dec): API 368/368 across 27 files; 21 browser scripts pass. It found and fixed a real race (two renewal moves at once could make a second Paystack subscription; now one per firm at a time).
 2. [ ] **Audit log screen**: Admins view and filter entries. (Recording is already on.)
 3. [ ] **Notification settings**: each person picks email, SMS or WhatsApp and timing (24 hours before, the morning of, both); Admins switch client notifications on or off.
    - [ ] **SMS and WhatsApp reminders**: to assigned lawyers, and optional client updates. Needs the Termii keys to actually send.

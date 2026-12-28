@@ -1,6 +1,7 @@
 'use client';
 import { type AuthResult, type MyFirm, ROLE_LABEL } from '@gaskiya/shared';
-import { Building2, Check, ChevronsUpDown, UserPlus } from 'lucide-react';
+import { Check, ChevronsUpDown, Plus } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import {
   DropdownMenu,
@@ -11,16 +12,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FirmTile } from '@/components/firm/firm-tile';
-import { addAccountUrl, firmAsUrl, useAccounts, useMyInvites } from './accounts';
+import { firmAsUrl, useAccounts, useMyInvites } from './accounts';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
-import { WEB_URL } from '@/lib/urls';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
 /**
  * Current firm at the top of the sidebar. Switch to another firm (this account's, or another
- * signed-in account's), join a firm that invited you, sign in with another email, or create a firm.
+ * signed-in account's), join a firm that invited you, or "Add a firm" (the /add-firm page:
+ * invited, in a firm under another email, or a new firm).
  */
 export function FirmMenu({
   firms,
@@ -34,6 +35,7 @@ export function FirmMenu({
   email: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const router = useRouter();
   const invites = useMyInvites();
   // Firms of the other accounts signed in on this browser, grouped by their email.
   const accounts = useAccounts();
@@ -161,13 +163,9 @@ export function FirmMenu({
             </>
           ) : null}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
-            <UserPlus aria-hidden />
-            Sign in with another email
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => window.location.assign(`${WEB_URL}/signup?add-firm=1`)}>
-            <Building2 aria-hidden />
-            Create a firm
+          <DropdownMenuItem onSelect={() => router.push('/add-firm')}>
+            <Plus aria-hidden />
+            Add a firm
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>

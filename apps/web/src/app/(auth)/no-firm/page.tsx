@@ -1,45 +1,18 @@
 'use client';
-import {
-  type AuthResult,
-  type MeResponse,
-  type MyInvitesResponse,
-  ROLE_LABEL,
-} from '@gaskiya/shared';
+import type { MeResponse } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
-import { useState } from 'react';
 import { AuthCard } from '@/components/auth/auth-card';
-import { addAccountUrl, logout } from '@/components/shell/accounts';
-import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
-import { goAfterAuth } from '@/lib/after-auth';
-import { api, ApiError } from '@/lib/api';
+import { AddFirmChoices } from '@/components/firm/add-firm-choices';
+import { logout } from '@/components/shell/accounts';
+import { api } from '@/lib/api';
 
 /**
- * Signed in, but in no firm: removed, left, or the firm closed. The way back is an invite to this
- * email (listed here, one click to join), a firm of their own, or another email.
+ * Signed in, but in no firm: removed, left, or the firm closed. The way back is the same three
+ * choices as "Add a firm": an invite to this email, another email, or a firm of their own.
  */
 export default function NoFirmPage() {
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<MeResponse>('/me') });
-  const invites = useQuery({
-    queryKey: ['invites', 'mine'],
-    queryFn: () => api<MyInvitesResponse>('/invites/mine'),
-  });
-  const [joining, setJoining] = useState<string | null>(null);
-  const [error, setError] = useState('');
   const email = me.data?.user.email;
-  const list = invites.data?.invites ?? [];
-
-  const join = async (id: string) => {
-    setJoining(id);
-    setError('');
-    try {
-      goAfterAuth(await api<AuthResult>(`/invites/${id}/join`, { method: 'POST' }));
-    } catch (err) {
-      setJoining(null);
-      void invites.refetch();
-      setError(err instanceof ApiError ? err.message : 'Could not join. Try again.');
-    }
-  };
 
   // Keep the account this page is for (?account=n) when creating a firm.
   const createFirm = () => {
@@ -68,57 +41,7 @@ export default function NoFirmPage() {
         </button>
       }
     >
-      {error ? <Alert className="mb-4">{error}</Alert> : null}
-
-      {invites.isPending ? (
-        <p className="text-sm text-muted-foreground" role="status">
-          Checking for invites…
-        </p>
-      ) : list.length ? (
-        <section aria-labelledby="invites-heading">
-          <h2 id="invites-heading" className="text-sm font-semibold">
-            Invites for you
-          </h2>
-          <ul className="mt-3 divide-y divide-border rounded-xl border border-border">
-            {list.map((i) => (
-              <li key={i.id} className="flex items-center gap-3 p-3">
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate font-medium">{i.firmName}</span>
-                  <span className="block truncate text-sm text-muted-foreground">
-                    {ROLE_LABEL[i.role]} · from {i.invitedByName}
-                  </span>
-                </span>
-                <Button
-                  size="sm"
-                  disabled={!!joining}
-                  onClick={() => void join(i.id)}
-                  aria-label={`Join ${i.firmName} as ${ROLE_LABEL[i.role]}`}
-                >
-                  {joining === i.id ? 'Joining…' : 'Join'}
-                </Button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          No invites waiting. To join your firm, ask one of its Admins to invite{' '}
-          {email ? <Email value={email} /> : 'you'}. It will show up here.
-        </p>
-      )}
-
-      <div className="mt-6 grid gap-3">
-        {/* Main action only once we know there are no invites; it never changes colour mid-load. */}
-        <Button
-          variant={invites.isPending || list.length ? 'outline' : 'default'}
-          onClick={createFirm}
-        >
-          Create a firm
-        </Button>
-        <Button variant="outline" onClick={() => window.location.assign(addAccountUrl())}>
-          Sign in with another email
-        </Button>
-      </div>
+      <AddFirmChoices email={email} onCreateFirm={createFirm} />
     </AuthCard>
   );
 }
