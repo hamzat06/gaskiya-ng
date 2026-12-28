@@ -1,7 +1,7 @@
 'use client';
 import { CLIENT_TYPE_LABEL, type ClientDetail } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import { Briefcase, History, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { CaseRow } from '@/components/cases/case-row';
@@ -76,30 +76,39 @@ export default function ClientPage() {
         }
         meta={<Badge tone="neutral">{CLIENT_TYPE_LABEL[c.type]}</Badge>}
         actions={
-          readOnly ? null : (
-            <>
-              <Button asChild variant="outline">
-                <Link href={`/clients/${id}/edit`}>
-                  <Pencil aria-hidden /> Edit
+          <>
+            {isAdmin ? (
+              <Button asChild variant="ghost">
+                <Link href={`/settings/audit?record=client&recordId=${id}`}>
+                  <History aria-hidden /> History
                 </Link>
               </Button>
-              {isAdmin ? (
-                <ConfirmDialog
-                  trigger={
-                    <Button variant="destructive-outline">
-                      <Trash2 aria-hidden /> Move to trash
-                    </Button>
-                  }
-                  title={`Move ${c.name} to trash?`}
-                  description="Admins can restore it from Trash for 30 days. After that it is deleted for good. A client with cases can't be moved until those cases are in trash."
-                  confirmLabel="Move to trash"
-                  pendingLabel="Moving…"
-                  destructive
-                  onConfirm={() => trash.mutateAsync()}
-                />
-              ) : null}
-            </>
-          )
+            ) : null}
+            {readOnly ? null : (
+              <>
+                <Button asChild variant="outline">
+                  <Link href={`/clients/${id}/edit`}>
+                    <Pencil aria-hidden /> Edit
+                  </Link>
+                </Button>
+                {isAdmin ? (
+                  <ConfirmDialog
+                    trigger={
+                      <Button variant="destructive-outline">
+                        <Trash2 aria-hidden /> Move to trash
+                      </Button>
+                    }
+                    title={`Move ${c.name} to trash?`}
+                    description="Admins can restore it from Trash for 30 days. After that it is deleted for good. A client with cases can't be moved until those cases are in trash."
+                    confirmLabel="Move to trash"
+                    pendingLabel="Moving…"
+                    destructive
+                    onConfirm={() => trash.mutateAsync()}
+                  />
+                ) : null}
+              </>
+            )}
+          </>
         }
       />
 

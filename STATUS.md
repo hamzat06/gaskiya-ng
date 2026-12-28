@@ -151,7 +151,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 ### Phase 2 (in your approved order)
 0. [x] Renewal guard (added before the test run, 28 Dec).
 1. [x] **Full test run** (28 Dec): API 368/368 across 27 files; 21 browser scripts pass. It found and fixed a real race (two renewal moves at once could make a second Paystack subscription; now one per firm at a time).
-2. [ ] **Audit log screen**: Admins view and filter entries. (Recording is already on.)
+2. [x] **Audit log screen** (28 Dec): Settings → Audit log for Admins; filters by date (Lagos), person (current and former), area and one record; **History** links on case and client pages; 50 a page with Older entries; plain-word sentences and details; live record names; IP shown. API `GET /audit`, `GET /audit/people` (Admin only, readable when read-only); no edit/delete route. Screens: docs/screens/audit-log/.
 3. [ ] **Notification settings**: each person picks email, SMS or WhatsApp and timing (24 hours before, the morning of, both); Admins switch client notifications on or off.
    - [ ] **SMS and WhatsApp reminders**: to assigned lawyers, and optional client updates. Needs the Termii keys to actually send.
 4. [ ] **Invoicing the firm's clients**:

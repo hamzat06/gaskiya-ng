@@ -282,14 +282,14 @@ The Termii plumbing was built early, switched off, on 28 Dec 2026 (CLAUDE.md "No
 
 - [x] Logs auth events and every create, update, delete and restore on key records, with user, firm, time and IP.
 - [x] Each firm sign-in is logged once in that firm’s log (`firm.signed_in`, with time, IP and how: login, pick, firm sign-in, invite, new firm). This is the “Opened the firm” event; there is no separate one. Failed firm sign-ins (`firm.sign_in_failed`) and **Log out of this firm** (`firm.signed_out`) are logged there too.
-- [ ] Nobody can edit or delete entries, Admins included. Admins can view and filter it.
+- [x] Nobody can edit or delete entries, Admins included. Admins can view and filter it (Settings → Audit log, built 28 Dec 2026: by date, person, area, and one case or client from its **History** link; 50 a page; record names looked up live, never copied into the log). The firm's log holds firm events, including sign-ins to that firm; account-wide events (password, two-step, sign-ins elsewhere) stay in each person's Sessions page.
 
 Recording started early, on 28 Dec 2026, so the log has history when the screen ships: clients,
 cases (including assignees), notes, documents (including each view and download), hearings and
 outcomes, trash restores and purges, members, invites, firm settings, subscriptions, and account
 events (sign-in, failed sign-in for real accounts, sign-out, password, email, two-step, closing).
 Entries hold field names, roles and statuses, never client text. Entries already can't be edited or
-deleted (database triggers); the Admin screen to view and filter them is still Phase 2.
+deleted (database triggers); the Admin screen to view and filter them shipped on 28 Dec 2026.
 
 ### Excel import and export
 

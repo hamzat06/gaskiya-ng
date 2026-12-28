@@ -99,8 +99,8 @@ export default function AccountsAndFirmsHelp() {
       <ol>
         <li>
           Open the firm switcher and choose <strong>Add a firm</strong>, then{' '}
-          <strong>Sign in with another email</strong>. Your account menu (your name, top right) has{' '}
-          <strong>Sign in with another email</strong> too.
+          <strong>Sign in with another email</strong>. Or open your account menu (your name, top
+          right) and choose <strong>Add another account</strong>.
         </li>
         <li>Log in with the other email and its password.</li>
         <li>

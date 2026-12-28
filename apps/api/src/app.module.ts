@@ -2,6 +2,7 @@ import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { SentryModule } from '@sentry/nestjs/setup';
+import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BackupsModule } from './backups/backups.module.js';
 import { BillingModule } from './billing/billing.module.js';
@@ -51,6 +52,7 @@ import { throttleLimit, throttleTracker } from './common/http/throttle.js';
     StorageModule,
     HealthModule,
     AuthModule,
+    AuditModule,
     UsersModule,
     FirmsModule,
     MembershipsModule,

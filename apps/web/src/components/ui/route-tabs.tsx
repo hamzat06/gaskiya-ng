@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useEffect, useRef } from 'react';
 import { cn } from '@/lib/utils';
 
 /** Tabs that are real pages (each has its own address), underlined like the in-page tabs. */
@@ -12,8 +13,17 @@ export function RouteTabs({
   active: string;
   label: string;
 }) {
+  // On a phone the row scrolls sideways: bring the current tab into view.
+  const nav = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = nav.current;
+    const on = row?.querySelector<HTMLElement>('[aria-current="page"]');
+    if (!row || !on) return;
+    const left = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+    row.scrollLeft = Math.max(0, left);
+  }, [active]);
   return (
-    <nav aria-label={label} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+    <nav ref={nav} aria-label={label} className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
       <ul className="flex min-w-max gap-1 border-b border-border">
         {tabs.map((t) => {
           const on = t.key === active;

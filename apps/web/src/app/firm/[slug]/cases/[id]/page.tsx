@@ -7,7 +7,17 @@ import {
   PARTY_ROLE_LABEL,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { CalendarDays, Gavel, Landmark, Pencil, Scale, Trash2, User, Users } from 'lucide-react';
+import {
+  CalendarDays,
+  Gavel,
+  History,
+  Landmark,
+  Pencil,
+  Scale,
+  Trash2,
+  User,
+  Users,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -87,30 +97,40 @@ export default function CasePage() {
           )
         }
         actions={
-          readOnly ? null : (
-            <>
-              <Button asChild variant="outline">
-                <Link href={`/cases/${id}/edit`}>
-                  <Pencil aria-hidden /> Edit
+          <>
+            {role === 'ADMIN' ? (
+              // The audit log filtered to this case, its hearings, notes and documents.
+              <Button asChild variant="ghost">
+                <Link href={`/settings/audit?record=case&recordId=${id}`}>
+                  <History aria-hidden /> History
                 </Link>
               </Button>
-              {role === 'ADMIN' ? (
-                <ConfirmDialog
-                  trigger={
-                    <Button variant="destructive-outline">
-                      <Trash2 aria-hidden /> Move to trash
-                    </Button>
-                  }
-                  title="Move this case to trash?"
-                  description="It disappears for everyone. Admins can restore it from Trash for 30 days, then it is deleted for good."
-                  confirmLabel="Move to trash"
-                  pendingLabel="Moving…"
-                  destructive
-                  onConfirm={() => trash.mutateAsync()}
-                />
-              ) : null}
-            </>
-          )
+            ) : null}
+            {readOnly ? null : (
+              <>
+                <Button asChild variant="outline">
+                  <Link href={`/cases/${id}/edit`}>
+                    <Pencil aria-hidden /> Edit
+                  </Link>
+                </Button>
+                {role === 'ADMIN' ? (
+                  <ConfirmDialog
+                    trigger={
+                      <Button variant="destructive-outline">
+                        <Trash2 aria-hidden /> Move to trash
+                      </Button>
+                    }
+                    title="Move this case to trash?"
+                    description="It disappears for everyone. Admins can restore it from Trash for 30 days, then it is deleted for good."
+                    confirmLabel="Move to trash"
+                    pendingLabel="Moving…"
+                    destructive
+                    onConfirm={() => trash.mutateAsync()}
+                  />
+                ) : null}
+              </>
+            )}
+          </>
         }
       />
 

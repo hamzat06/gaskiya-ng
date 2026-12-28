@@ -352,7 +352,7 @@ function AccountMenu({
         ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
-          <UserPlus aria-hidden /> Sign in with another email
+          <UserPlus aria-hidden /> Add another account
         </DropdownMenuItem>
         {severalFirms ? (
           <DropdownMenuItem destructive onSelect={() => void logoutOfFirm(firmId)}>
