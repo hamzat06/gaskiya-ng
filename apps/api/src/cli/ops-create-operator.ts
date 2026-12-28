@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { createInterface } from 'node:readline';
 import { maskEmail } from '@gaskiya/shared';
 import { PasswordsService } from '../auth/passwords.service.js';
+import { isKnownTestPassword } from '../auth/test-passwords.js';
 import { env } from '../config/env.js';
 import { opsAudit } from '../ops/ops-audit.js';
 import { createBaseClient } from '../prisma/prisma.factory.js';
@@ -33,6 +34,9 @@ function askHidden(question: string): Promise<string> {
   });
 }
 
+/** Operators can change any firm's trial and founding status, so a longer minimum than firms. */
+const MIN_LENGTH = 14;
+
 async function main() {
   const [rawEmail, name] = process.argv.slice(2);
   const email = rawEmail?.trim().toLowerCase();
@@ -42,9 +46,15 @@ async function main() {
     return;
   }
   // Non-interactive use (scripts, tests): OPS_NEW_PASSWORD; never printed.
-  const password = process.env.OPS_NEW_PASSWORD ?? (await askHidden('Password (12+ characters): '));
-  if (password.length < 12) {
-    console.error('The password must be at least 12 characters.');
+  const password =
+    process.env.OPS_NEW_PASSWORD ?? (await askHidden(`Password (${MIN_LENGTH}+ characters): `));
+  if (password.length < MIN_LENGTH) {
+    console.error(`The password must be at least ${MIN_LENGTH} characters.`);
+    process.exitCode = 1;
+    return;
+  }
+  if (env().NODE_ENV === 'production' && isKnownTestPassword(password)) {
+    console.error('That password is used in tests and scripts. Choose a different one.');
     process.exitCode = 1;
     return;
   }
@@ -66,7 +76,12 @@ async function main() {
     const passwords = new PasswordsService();
     await prisma.$transaction(async (tx) => {
       const op = await tx.operatorUser.create({
-        data: { email, name: name.trim(), passwordHash: await passwords.hash(password) },
+        data: {
+          email,
+          name: name.trim(),
+          passwordHash: await passwords.hash(password),
+          usesTestPassword: isKnownTestPassword(password),
+        },
       });
       await opsAudit(tx, {
         operator: { id: op.id, name: op.name },

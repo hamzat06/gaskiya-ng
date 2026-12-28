@@ -130,12 +130,12 @@ export class AuthService {
       return { result: { next: 'firm', firm: await this.firmSummary(firm.firmId) }, session };
     }
 
-    const passwordHash = await this.passwords.hash(body.password);
+    const { passwordHash, usesTestPassword } = await this.passwords.hashNew(body.password);
     let userId: string;
     try {
       userId = await this.prisma.unscoped.$transaction(async (tx) => {
         const user = await tx.user.create({
-          data: { email: body.email, fullName: body.fullName, passwordHash },
+          data: { email: body.email, fullName: body.fullName, passwordHash, usesTestPassword },
         });
         await this.createFirmIn(tx, user.id, body);
         return user.id;
@@ -606,6 +606,8 @@ export class AuthService {
   /** Returns the account's id, so the browser can drop that account's cookies. */
   async resetPassword(email: string, code: string, password: string): Promise<string> {
     const key = `reset:${email}`;
+    // Before the code is checked, so a refused password doesn't use up the code.
+    this.passwords.assertAllowed(password);
     if ((await this.limits.attempts(key)) >= MAX_CODE_ATTEMPTS) throw codeError('locked');
 
     const user = await this.prisma.unscoped.user.findUnique({ where: { email } });
@@ -618,11 +620,15 @@ export class AuthService {
     }
     await this.limits.resetAttempts(key);
 
-    const passwordHash = await this.passwords.hash(password);
+    const { passwordHash, usesTestPassword } = await this.passwords.hashNew(password);
     await this.prisma.unscoped.user.update({
       where: { id: user!.id },
       // Receiving the code proves they own the inbox, so this also confirms the email.
-      data: { passwordHash, emailVerifiedAt: user!.emailVerifiedAt ?? new Date() },
+      data: {
+        passwordHash,
+        usesTestPassword,
+        emailVerifiedAt: user!.emailVerifiedAt ?? new Date(),
+      },
     });
     await this.sessions.revokeAllForUser(user!.id);
     await auditAccount(

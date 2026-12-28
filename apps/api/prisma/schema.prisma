@@ -192,23 +192,25 @@ enum NotificationStatus {
 
 /// Global account. Not firm-scoped. email/passwordHash/phone are erased when an account closes.
 model User {
-  id              String     @id @default(uuid(7)) @db.Uuid
-  email           String?    @unique // stored lower-case; null once the account is closed
-  passwordHash    String?    @map("password_hash")
-  fullName        String     @map("full_name")
-  phone           String? // E.164
-  emailVerifiedAt DateTime?  @map("email_verified_at") @db.Timestamptz(3)
+  id               String     @id @default(uuid(7)) @db.Uuid
+  email            String?    @unique // stored lower-case; null once the account is closed
+  passwordHash     String?    @map("password_hash")
+  /// Set when the password is one of the known test passwords (src/auth/test-passwords.ts); production refuses to start.
+  usesTestPassword Boolean    @default(false) @map("uses_test_password")
+  fullName         String     @map("full_name")
+  phone            String? // E.164
+  emailVerifiedAt  DateTime?  @map("email_verified_at") @db.Timestamptz(3)
   /// Authenticator key, AES-256-GCM encrypted ("v1:iv:tag:data"). Set while setting up; in use once totpEnabledAt is set.
-  totpSecret      String?    @map("totp_secret")
-  totpEnabledAt   DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
+  totpSecret       String?    @map("totp_secret")
+  totpEnabledAt    DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
   /// Set when an Admin reset two-step login (lost phone); cleared once it is set up again.
-  twoStepResetAt  DateTime?  @map("two_step_reset_at") @db.Timestamptz(3)
+  twoStepResetAt   DateTime?  @map("two_step_reset_at") @db.Timestamptz(3)
   /// 30-second step of the last accepted code, so one code can't be used twice.
-  totpLastStep    Int?       @map("totp_last_step")
-  status          UserStatus @default(ACTIVE)
-  closedAt        DateTime?  @map("closed_at") @db.Timestamptz(3)
-  createdAt       DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  totpLastStep     Int?       @map("totp_last_step")
+  status           UserStatus @default(ACTIVE)
+  closedAt         DateTime?  @map("closed_at") @db.Timestamptz(3)
+  createdAt        DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships            Membership[]
   deactivatedMemberships Membership[]       @relation("MembershipDeactivatedBy")
@@ -1107,17 +1109,19 @@ model InspectorEntry {
 /// A Gaskiya operator (decided 28 Dec 2026). Separate from User: own login, two-step always on,
 /// own JWT secret and host-only cookies on ops.gaskiya.ng. Created with `ops:create-operator`.
 model OperatorUser {
-  id            String    @id @default(uuid(7)) @db.Uuid
-  email         String    @unique // lower-case
-  name          String
-  passwordHash  String    @map("password_hash")
+  id               String    @id @default(uuid(7)) @db.Uuid
+  email            String    @unique // lower-case
+  name             String
+  passwordHash     String    @map("password_hash")
+  /// Set when the password is one of the known test passwords (src/auth/test-passwords.ts); production refuses to start.
+  usesTestPassword Boolean   @default(false) @map("uses_test_password")
   /// AES-256-GCM like User.totpSecret. Set while setting up; in use once totpEnabledAt is set.
-  totpSecret    String?   @map("totp_secret")
-  totpEnabledAt DateTime? @map("totp_enabled_at") @db.Timestamptz(3)
-  totpLastStep  Int?      @map("totp_last_step")
-  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(3)
-  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+  totpSecret       String?   @map("totp_secret")
+  totpEnabledAt    DateTime? @map("totp_enabled_at") @db.Timestamptz(3)
+  totpLastStep     Int?      @map("totp_last_step")
+  disabledAt       DateTime? @map("disabled_at") @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   refreshTokens OperatorRefreshToken[]
 

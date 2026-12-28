@@ -463,16 +463,19 @@ describe('email limit and redaction', () => {
     const usage = app.get(EmailUsageService);
     const redis = app.get(RedisService).client;
     await unscoped.notificationLog.deleteMany({ where: { channel: 'EMAIL' } });
-    const add = (count: number) =>
+    const add = (count: number, driver = 'resend', status: 'SENT' | 'LOGGED' = 'SENT') =>
       unscoped.notificationLog.createMany({
         data: Array.from({ length: count }, () => ({
           channel: 'EMAIL' as const,
           recipient: 'x@y.ng',
           template: 't',
-          status: 'SENT' as const,
-          driver: 'resend',
+          status,
+          driver,
         })),
       });
+    // The log driver sends nothing, so it never uses up Resend's allowance.
+    await add(500, 'log', 'LOGGED');
+    expect((await usage.today()).sent).toBe(0);
     await add(69);
     expect((await usage.today()).level).toBe('ok');
     await add(1);

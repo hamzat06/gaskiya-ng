@@ -207,4 +207,3 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Shared UI package (`packages/ui`) instead of the primitives copied into `apps/ops`.
 - Sentry for `apps/ops`.
 - Operator management in the console (add, disable operators); today it's the CLI and the database.
-- Local dev counts log-driver emails toward the daily limit, so the banner shows locally; fine, but could exclude `LOGGED` outside production.

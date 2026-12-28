@@ -288,7 +288,7 @@ export class InvitesService {
     password: string,
     meta: ClientMeta,
   ): Promise<{ result: AuthResult; session: IssuedTokens }> {
-    const passwordHash = await this.passwords.hash(password);
+    const { passwordHash, usesTestPassword } = await this.passwords.hashNew(password);
     let joined: { userId: string; firm: ActiveFirm };
     try {
       joined = await this.prisma.unscoped.$transaction(async (tx) => {
@@ -299,7 +299,13 @@ export class InvitesService {
         });
         if (taken) throw this.accountExists();
         const user = await tx.user.create({
-          data: { email: invite.email, fullName, passwordHash, emailVerifiedAt: new Date() },
+          data: {
+            email: invite.email,
+            fullName,
+            passwordHash,
+            usesTestPassword,
+            emailVerifiedAt: new Date(),
+          },
         });
         const m = await tx.membership.create({
           data: { userId: user.id, firmId: invite.firmId, role: invite.role },

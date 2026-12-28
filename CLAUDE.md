@@ -100,6 +100,9 @@ gaskiya-ng/
 - Plan limits, roles and seats are enforced in the API, not only by hiding buttons.
 - Audit log is insert-only. No update or delete path exists, for anyone.
 - Never log request bodies that may contain client data.
+- Test and demo data only when `NODE_ENV` is development or test (`assertDevOrTest`). The known test passwords
+  (`src/auth/test-passwords.ts`) are refused in production, flagged everywhere, and production won't start with a
+  flagged account. Add any new shared test password to that list.
 
 ## Frontend conventions (`apps/web`)
 
@@ -145,7 +148,7 @@ STORAGE_DRIVER, STORAGE_LOCAL_DIR, BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY, BUNNY_
 BUNNY_SIGNING_KEY, BACKUP_DRIVER (bunny required on staging/production), BACKUP_LOCAL_DIR,
 BACKUP_ENCRYPTION_KEY, BUNNY_BACKUP_ZONE, BUNNY_BACKUP_KEY, BUNNY_BACKUP_REGION, PG_BIN_DIR, SENTRY_DSN, SENTRY_ENVIRONMENT,
 INSPECTOR_ENABLED, INSPECTOR_TOKEN, OPS_ENABLED (true only on ops-api), OPS_JWT_SECRET, OPS_PROXY_SECRET,
-EMAIL_DAILY_LIMIT
+EMAIL_DAILY_LIMIT (counts Resend sends only), ALLOW_TEST_PASSWORD_ACCOUNTS (emergency only; leave unset)
 # web
 NEXT_PUBLIC_API_URL=https://api.gaskiya.ng, NEXT_PUBLIC_WEB_URL, NEXT_PUBLIC_BASE_DOMAIN=gaskiya.ng,
 NEXT_PUBLIC_SENTRY_DSN, NEXT_PUBLIC_SENTRY_ENVIRONMENT, SENTRY_AUTH_TOKEN (build only)

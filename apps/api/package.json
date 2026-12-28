@@ -16,6 +16,7 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
+    "db:seed:demo": "tsx prisma/seed-demo.ts",
     "db:studio": "prisma studio",
     "totp:rekey": "tsx src/cli/totp-rekey.ts",
     "backup:now": "tsx src/cli/backup-now.ts",
@@ -23,7 +24,8 @@
     "founding:mark": "tsx src/cli/founding.ts mark",
     "founding:unmark": "tsx src/cli/founding.ts unmark",
     "ops:create-operator": "tsx src/cli/ops-create-operator.ts",
-    "ops:reset-two-step": "tsx src/cli/ops-reset-two-step.ts"
+    "ops:reset-two-step": "tsx src/cli/ops-reset-two-step.ts",
+    "passwords:flag-test": "tsx src/cli/passwords-flag-test.ts"
   },
   "dependencies": {
     "@gaskiya/shared": "workspace:*",

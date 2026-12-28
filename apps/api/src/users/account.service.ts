@@ -203,9 +203,15 @@ export class AccountService {
     if (body.currentPassword === body.newPassword) {
       throw Errors.validation({ newPassword: ['Choose a password you are not using now.'] });
     }
-    const passwordHash = await this.passwords.hash(body.newPassword);
+    const { passwordHash, usesTestPassword } = await this.passwords.hashNew(
+      body.newPassword,
+      'newPassword',
+    );
     await this.prisma.unscoped.$transaction([
-      this.prisma.unscoped.user.update({ where: { id: userId }, data: { passwordHash } }),
+      this.prisma.unscoped.user.update({
+        where: { id: userId },
+        data: { passwordHash, usesTestPassword },
+      }),
       this.prisma.unscoped.refreshToken.updateMany({
         where: { userId, revokedAt: null, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
         data: { revokedAt: new Date() },

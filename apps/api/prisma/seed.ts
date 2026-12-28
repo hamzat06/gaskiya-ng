@@ -2,7 +2,11 @@ import 'dotenv/config';
 import { createBaseClient } from '../src/prisma/prisma.factory.js';
 import { COURTS } from './courts.data.js';
 
-/** Idempotent: safe to run on every deploy. Only touches shared reference data. */
+/**
+ * Idempotent: safe to run on every deploy, production included. Only touches shared reference
+ * data (courts), never firms or accounts: demo and test data live in seed-demo.ts, which refuses
+ * outside development and test.
+ */
 async function main() {
   const prisma = createBaseClient(process.env.DATABASE_URL!);
   try {

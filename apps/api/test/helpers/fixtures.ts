@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { assertDevOrTest } from '../../src/config/dev-only.js';
 import { unscoped } from './db.js';
 
 let counter = 0;
@@ -8,6 +9,7 @@ let counter = 0;
  * the fixture itself does not depend on the code under test.
  */
 export async function createFirmFixture(label: string, court: { id: string }) {
+  assertDevOrTest('test fixtures');
   const n = `${label.toLowerCase()}${++counter}${Date.now() % 100000}`;
   const user = await unscoped.user.create({
     data: {

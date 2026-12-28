@@ -24,7 +24,11 @@ import { Errors } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 import { QUEUES } from '../jobs/queues.js';
-import { COUNTED_EMAIL, EmailUsageService } from '../notifications/email-usage.service.js';
+import {
+  COUNTED_EMAIL,
+  COUNTED_EMAIL_DRIVER,
+  EmailUsageService,
+} from '../notifications/email-usage.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { redactError } from './redact.js';
@@ -346,7 +350,7 @@ export class OpsReadService implements OnModuleDestroy {
       this.emailUsage.today(now),
       this.db.$queryRaw<{ day: string; sent: bigint; failed: bigint }[]>`
         select to_char(created_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day,
-               count(*) filter (where status::text = any(${[...COUNTED_EMAIL]})) as sent,
+               count(*) filter (where driver = ${COUNTED_EMAIL_DRIVER} and status::text = any(${[...COUNTED_EMAIL]})) as sent,
                count(*) filter (where status = 'FAILED') as failed
         from notification_logs
         where channel = 'EMAIL' and created_at >= ${from}

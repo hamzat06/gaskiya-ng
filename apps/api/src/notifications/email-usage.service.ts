@@ -10,8 +10,12 @@ import { env } from '../config/env.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { RedisService } from '../redis/redis.service.js';
 
-/** Statuses that used up the provider's daily allowance (LOGGED counts so local dev shows it). */
-export const COUNTED_EMAIL = ['SENT', 'DELIVERED', 'LOGGED'] as const;
+/**
+ * Only emails that really went to Resend use up its daily allowance (decided 28 Dec 2026): the
+ * `log` driver sends nothing, so its LOGGED rows never count and local dev never shows the banner.
+ */
+export const COUNTED_EMAIL = ['SENT', 'DELIVERED'] as const;
+export const COUNTED_EMAIL_DRIVER = 'resend';
 
 export function emailLevel(sent: number, limit: number): OpsEmailLevel {
   if (sent >= limit * 0.9) return 'high';
@@ -38,6 +42,7 @@ export class EmailUsageService {
     const sent = await this.prisma.unscoped.notificationLog.count({
       where: {
         channel: 'EMAIL',
+        driver: COUNTED_EMAIL_DRIVER,
         status: { in: [...COUNTED_EMAIL] },
         createdAt: { gte: lagosInstant(lagosDateKey(now)) },
       },
