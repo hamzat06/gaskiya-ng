@@ -3,9 +3,11 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { ClientForm } from '@/components/clients/client-form';
 import { PageHeader } from '@/components/ui/page-header';
 import { toast } from '@/components/ui/toaster';
+import { useLeaveForm } from '@/lib/navigation';
 
 export default function NewClientPage() {
   const router = useRouter();
+  const leave = useLeaveForm();
   // "then=case" comes from the case form: go back to it with the new client picked.
   const thenCase = useSearchParams().get('then') === 'case';
   return (
@@ -20,7 +22,7 @@ export default function NewClientPage() {
       <ClientForm
         onSaved={(c) => {
           toast.success(`${c.name} added`);
-          router.push(thenCase ? `/cases/new?clientId=${c.id}` : `/clients/${c.id}`);
+          leave(thenCase ? `/cases/new?clientId=${c.id}` : `/clients/${c.id}`);
         }}
         onCancel={() => router.back()}
       />

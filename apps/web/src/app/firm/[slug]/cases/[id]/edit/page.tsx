@@ -9,10 +9,12 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
+import { useLeaveForm } from '@/lib/navigation';
 
 export default function EditCasePage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const leave = useLeaveForm();
   const qc = useQueryClient();
   const kase = useQuery({ queryKey: ['case', id], queryFn: () => api<CaseDetail>(`/cases/${id}`) });
   return (
@@ -31,7 +33,7 @@ export default function EditCasePage() {
             void qc.invalidateQueries({ queryKey: ['cases'] });
             void qc.invalidateQueries({ queryKey: ['client'] });
             toast.success('Case saved');
-            router.push(`/cases/${id}`);
+            leave(`/cases/${id}`, { backIfPossible: true });
           }}
           onCancel={() => router.back()}
         />

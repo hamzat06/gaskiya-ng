@@ -7,9 +7,11 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
+import { useLeaveForm } from '@/lib/navigation';
 
 export default function NewCasePage() {
   const router = useRouter();
+  const leave = useLeaveForm();
   const qc = useQueryClient();
   const clientId = useSearchParams().get('clientId');
   const client = useQuery({
@@ -34,7 +36,7 @@ export default function NewCasePage() {
             void qc.invalidateQueries({ queryKey: ['client'] });
             void qc.invalidateQueries({ queryKey: ['clients'] });
             toast.success('Case added');
-            router.push(`/cases/${c.id}`);
+            leave(`/cases/${c.id}`);
           }}
           onCancel={() => router.back()}
         />

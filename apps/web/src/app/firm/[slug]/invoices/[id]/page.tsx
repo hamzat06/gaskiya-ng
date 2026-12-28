@@ -52,6 +52,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api, apiBlob } from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useLeaveForm } from '@/lib/navigation';
 
 type Open = 'send' | 'pay' | 'cancel' | 'delete' | null;
 
@@ -59,6 +60,7 @@ export default function InvoicePage() {
   const { id } = useParams<{ id: string }>();
   const { firm } = useFirm();
   const router = useRouter();
+  const leave = useLeaveForm();
   const params = useSearchParams();
   const qc = useQueryClient();
   const [open, setOpen] = useState<Open>(null);
@@ -444,7 +446,7 @@ export default function InvoicePage() {
             qc.removeQueries({ queryKey: ['invoice', id] });
             await qc.invalidateQueries({ queryKey: ['invoices'] });
             toast.success('Draft moved to trash');
-            router.push('/invoices');
+            leave('/invoices');
           }}
         />
       ) : null}

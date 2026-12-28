@@ -1,17 +1,19 @@
 'use client';
 import type { InvoiceDetail, InvoiceSettings } from '@gaskiya/shared';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { errorText } from '@/components/cases/data';
 import { InvoiceForm, valuesFrom } from '@/components/invoices/invoice-form';
 import { Alert } from '@/components/ui/alert';
 import { PageHeader } from '@/components/ui/page-header';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
+import { useGoBack, useLeaveForm } from '@/lib/navigation';
 
 export default function EditInvoicePage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
+  const goBack = useGoBack();
+  const leave = useLeaveForm();
   const qc = useQueryClient();
   const inv = useQuery({
     queryKey: ['invoice', id],
@@ -41,11 +43,13 @@ export default function EditInvoicePage() {
           dueDays={settings.data.dueDays}
           submitLabel="Save draft"
           save={(body) => api<InvoiceDetail>(`/invoices/${id}`, { method: 'PUT', body })}
-          onCancel={() => router.push(back.href)}
+          onCancel={() => goBack(back.href)}
           onSaved={async (saved, then) => {
             qc.setQueryData(['invoice', id], saved);
             await qc.invalidateQueries({ queryKey: ['invoices'] });
-            router.push(`/invoices/${id}${then === 'send' ? '?send=1' : ''}`);
+            leave(`/invoices/${id}${then === 'send' ? '?send=1' : ''}`, {
+              backIfPossible: then !== 'send',
+            });
           }}
         />
       ) : null}

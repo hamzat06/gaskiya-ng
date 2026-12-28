@@ -9,10 +9,12 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
+import { useLeaveForm } from '@/lib/navigation';
 
 export default function EditClientPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
+  const leave = useLeaveForm();
   const qc = useQueryClient();
   const client = useQuery({
     queryKey: ['client', id],
@@ -35,7 +37,7 @@ export default function EditClientPage() {
             qc.setQueryData(['client', id], c);
             void qc.invalidateQueries({ queryKey: ['clients'] });
             toast.success('Client saved');
-            router.push(`/clients/${id}`);
+            leave(`/clients/${id}`, { backIfPossible: true });
           }}
           onCancel={() => router.back()}
         />

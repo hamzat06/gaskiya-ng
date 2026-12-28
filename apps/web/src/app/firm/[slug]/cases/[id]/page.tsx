@@ -19,7 +19,7 @@ import {
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { AssigneePicker } from '@/components/cases/case-form';
 import { ClientLinkCard } from '@/components/cases/client-link-card';
@@ -39,13 +39,14 @@ import { PageHeader } from '@/components/ui/page-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
+import { useLeaveForm } from '@/lib/navigation';
 
 export default function CasePage() {
   const { id } = useParams<{ id: string }>();
   const { firm } = useFirm();
   const role = firm.membership.role;
   const readOnly = useReadOnly();
-  const router = useRouter();
+  const leave = useLeaveForm();
   const qc = useQueryClient();
   const kase = useQuery({
     queryKey: ['case', id],
@@ -60,7 +61,7 @@ export default function CasePage() {
       toast.success('Case moved to trash', {
         description: 'Admins can restore it from Trash for 30 days.',
       });
-      router.push('/cases');
+      leave('/cases');
     },
   });
 

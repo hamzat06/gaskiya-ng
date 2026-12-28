@@ -3,8 +3,10 @@ import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@ta
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/toaster';
 import { ApiError } from '@/lib/api';
+import { useTrackNavigation } from '@/lib/navigation';
 
 export function Providers({ children }: { children: React.ReactNode }) {
+  useTrackNavigation();
   const [client] = useState(() => {
     // The firm was closed while someone was using it: reload the current firm, so the layout
     // swaps the app for the closed screen.

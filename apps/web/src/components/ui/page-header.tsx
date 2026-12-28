@@ -1,6 +1,5 @@
-import { ArrowLeft } from 'lucide-react';
-import Link from 'next/link';
 import { cn } from '@/lib/utils';
+import { BackLink } from './back-link';
 
 /** Title, description and actions at the top of every page. */
 export function PageHeader({
@@ -21,15 +20,7 @@ export function PageHeader({
 }) {
   return (
     <header className={cn('mb-6 space-y-3 lg:mb-8', className)}>
-      {back ? (
-        <Link
-          href={back.href}
-          className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground"
-        >
-          <ArrowLeft className="size-4" aria-hidden />
-          {back.label}
-        </Link>
-      ) : null}
+      {back ? <BackLink {...back} /> : null}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
