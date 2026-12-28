@@ -2,6 +2,7 @@ import {
   Briefcase,
   CalendarClock,
   LayoutDashboard,
+  ReceiptText,
   type LucideIcon,
   ScanSearch,
   Settings,
@@ -14,6 +15,8 @@ export interface NavItem {
   label: string;
   icon: LucideIcon;
   adminOnly?: boolean;
+  /** Hidden from Staff unless an Admin lets them view invoices. */
+  invoices?: boolean;
 }
 
 // The proxy rewrites {slug}.gaskiya.ng/x to /firm/{slug}/x, so links are written as the browser
@@ -23,6 +26,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: '/hearings', label: 'Hearings', icon: CalendarClock },
   { href: '/cases', label: 'Cases', icon: Briefcase },
   { href: '/clients', label: 'Clients', icon: Users },
+  { href: '/invoices', label: 'Invoices', icon: ReceiptText, invoices: true },
   { href: '/conflicts', label: 'Conflict check', icon: ScanSearch },
 ];
 

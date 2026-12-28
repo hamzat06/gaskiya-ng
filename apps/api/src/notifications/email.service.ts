@@ -14,6 +14,8 @@ export interface SendEmail {
   firmId?: string | null;
   /** Makes job sends idempotent: a second send with the same key is skipped. */
   dedupeKey?: string;
+  /** Files sent with the email (an invoice PDF). Never logged or stored. */
+  attachments?: { filename: string; content: Buffer }[];
 }
 
 export interface SentMessage {
@@ -21,6 +23,8 @@ export interface SentMessage {
   template: string;
   subject: string;
   text: string;
+  /** Attachment file names, for tests. */
+  attachments?: string[];
 }
 
 /**
@@ -44,7 +48,7 @@ export class EmailService {
    * job retries and overlapping runs send it once; a key whose send FAILED can be claimed again.
    * Returns false when the key was already used.
    */
-  async send({ to, email, firmId = null, dedupeKey }: SendEmail): Promise<boolean> {
+  async send({ to, email, firmId = null, dedupeKey, attachments }: SendEmail): Promise<boolean> {
     const entry: LogEntry = {
       channel: 'EMAIL',
       firmId,
@@ -63,7 +67,13 @@ export class EmailService {
     let error: string | null = null;
 
     if (this.driver === 'log') {
-      this.outbox.push({ to, template: email.template, subject: email.subject, text: email.text });
+      this.outbox.push({
+        to,
+        template: email.template,
+        subject: email.subject,
+        text: email.text,
+        attachments: attachments?.map((a) => a.filename),
+      });
       if (this.outbox.length > 200) this.outbox.shift();
       // Local development only: the inspector's Mail tab (in memory, never stored).
       devMailbox.add({ to, template: email.template, subject: email.subject, text: email.text });
@@ -91,6 +101,14 @@ export class EmailService {
             subject: email.subject,
             text: email.text,
             html: email.html,
+            ...(attachments?.length
+              ? {
+                  attachments: attachments.map((a) => ({
+                    filename: a.filename,
+                    content: a.content.toString('base64'),
+                  })),
+                }
+              : {}),
           }),
           signal: AbortSignal.timeout(10_000),
         });

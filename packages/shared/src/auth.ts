@@ -269,6 +269,8 @@ export const CurrentFirmResponse = z.object({
   /** Admins have made two-step login compulsory for every member. */
   requireTwoStep: z.boolean(),
   membership: z.object({ id: z.string(), role: Role }),
+  /** Invoices: FULL (Admins, Lawyers), PAYMENTS (Staff, when an Admin allows it) or NONE. */
+  invoiceAccess: z.enum(['FULL', 'PAYMENTS', 'NONE']),
   /** Set while the firm is closed: the app shows the closed screen instead of the firm. */
   closed: z
     .object({

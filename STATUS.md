@@ -8,6 +8,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 ## ✅ Built
 
 ### Sign-up
+
 - [x] First screen asks "Just me" or "My firm". No plan is picked at sign-up.
 - [x] Just me: name, email, password; the firm's name, web address and email are filled in from those and can be edited.
 - [x] My firm: firm name, web address (checked as you type), firm email, phone, then the Admin's details. NBA number, address, city and state are optional.
@@ -16,6 +17,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Email verification enforced by the API: everything except verify, resend code and log out is refused until the code is confirmed.
 
 ### Login and sessions
+
 - [x] One login page, email and password only.
 - [x] Always "Email or password is incorrect."; no endpoint reveals whether an email has an account.
 - [x] One firm goes straight to its dashboard; several firms show "Choose a firm".
@@ -29,6 +31,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Rate limits per address, and a pause after 10 wrong passwords for one email.
 
 ### Two-step login
+
 - [x] Authenticator-app codes with 10 single-use backup codes.
 - [x] Offered after sign-up and after accepting an invite (set up now or skip), and in settings later.
 - [x] Admins can require it for the whole firm; members without it are emailed how to set it up.
@@ -37,6 +40,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] The encryption key can be changed without locking anyone out.
 
 ### Several firms and accounts
+
 - [x] One account, many firms, with a role in each.
 - [x] Up to several accounts (different emails) signed in at once in one browser, Slack style.
 - [x] "Use this firm as" picker when two of your accounts belong to the same firm.
@@ -46,6 +50,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Log out of this account, or of all accounts.
 
 ### Invites and members
+
 - [x] Invite by email and role; a link that expires after 7 days, stored hashed. No password is ever emailed.
 - [x] New person: set name and password (verifies the email). Existing account: log in, then joined.
 - [x] Resend or cancel pending invites; pending invites count toward seats.
@@ -57,16 +62,19 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] The last Admin can't leave or be removed.
 
 ### Closing
+
 - [x] Close your account: email, password and phone erased; work keeps "Name (account closed)".
 - [x] An Admin closes the firm (types its name and their password); it can be reopened for 30 days, then everything is deleted.
 - [x] A firm whose last member closes their account is closed the same way.
 
 ### Clients
+
 - [x] Individual or company: name, phone (stored +234…), email, address, notes.
 - [x] Create, view, edit, move to trash; search by name or phone.
 - [x] A client's page lists their cases.
 
 ### Cases
+
 - [x] Title, suit number, case type, status, court and division, judge (picked or added), parties with roles, client, assigned lawyers.
 - [x] Suit number unique within the firm in cleaned-up form (`LD/1234/2025` = `ld 1234 2025`).
 - [x] A suit-number clash tells someone who can't see the other case to ask an Admin.
@@ -74,6 +82,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Admins see every case; Lawyers and Staff see only cases they're assigned to, everywhere.
 
 ### Hearings and reminders
+
 - [x] Schedule: date, optional time, purpose.
 - [x] Record the outcome with adjournment reason and next date; the next hearing is created for you.
 - [x] Past hearings with no outcome are flagged on the dashboard.
@@ -82,11 +91,13 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Email reminder 24 hours before, and a 7:00 am Lagos-time digest of the day's hearings.
 
 ### Case notes
+
 - [x] Notes with author and time, newest first.
 - [x] Recording an outcome adds a note automatically.
 - [x] Authors can edit their own note for 24 hours.
 
 ### Documents
+
 - [x] Upload with a document type, up to 50 MB; up to 3 files at a time.
 - [x] Private storage; downloads through the API with a link that expires in 5 minutes.
 - [x] Virus scan (ClamAV) before a file can be opened; infected files are deleted and people are told.
@@ -95,12 +106,14 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Storage limits per plan; usage in settings; Admins emailed at 80% and 95%.
 
 ### Dashboard, search and conflict check
+
 - [x] Dashboard: today's and this week's hearings, outcome missing, recently updated cases; only your cases if you're a Lawyer or Staff.
 - [x] Top-bar search: cases, clients, and documents by name and by the words inside them.
 - [x] Conflict check across clients and case parties, including closed and trashed, with closeness shown; printable record.
 - [x] One-click conflict check when adding a client or a party.
 
 ### Onboarding, settings and help
+
 - [x] Dashboard checklist (client, case, hearing, invite a colleague, notification settings), can be dismissed.
 - [x] Firm settings: name, address, logo, brand colour (preset swatches only).
 - [x] Your settings: name, phone, password, change sign-in email (code to the new address), sessions.
@@ -109,9 +122,11 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Help pages at `/help` and `/help/accounts-and-firms`.
 
 ### Trash
+
 - [x] Cases, clients and documents go to trash for 30 days; Admins restore; a daily job deletes them for good, files included.
 
 ### Plans, trial and billing
+
 - [x] Plans: Solo ₦15k, **Chambers ₦25k (new)**, Firm ₦45k, Pro ₦120k a month (annual = 10 months); Enterprise by contact.
 - [x] Every plan number in one `PLANS` config used by the API and the web app.
 - [x] 14-day trial with everything, 25 GB; 1 seat for "Just me", 5 for "My firm"; banner from day 10.
@@ -132,9 +147,11 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] **Enterprise band (28 Dec):** under the four plans on the pricing table and Settings → Billing: evergreen band, four lines, **Talk to us** form (name, firm, email, optional phone, size, message) and hello@gaskiya.ng as text. Saved in `enterprise_enquiries` and emailed to hello@ with the enquirer as reply-to; nothing is emailed to the address typed in. 5 an hour per address; hidden bot field. From Billing it records the firm. Screens: docs/screens/enterprise-band/.
 
 ### Website
+
 - [x] Landing page, pricing page with billing FAQ, privacy and terms (drafts), sitemap, share image.
 
 ### Platform and security
+
 - [x] Firm isolation on every query, with tests proving firm A can't see firm B.
 - [x] Soft delete, UTC storage with Lagos-time display, author names kept on notes, hearings, documents and audit entries.
 - [x] Passwords and codes hashed; codes single-use, 5 wrong tries.
@@ -150,22 +167,25 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 ## ⏳ Not built yet
 
 ### Phase 2 (in your approved order)
+
 0. [x] Renewal guard (added before the test run, 28 Dec).
 1. [x] **Full test run** (28 Dec): API 368/368 across 27 files; 21 browser scripts pass. It found and fixed a real race (two renewal moves at once could make a second Paystack subscription; now one per firm at a time).
 2. [x] **Audit log screen** (28 Dec): Settings → Audit log for Admins; filters by date (Lagos), person (current and former), area and one record; **History** links on case and client pages; 50 a page with Older entries; plain-word sentences and details; live record names; IP shown. API `GET /audit`, `GET /audit/people` (Admin only, readable when read-only); no edit/delete route. Screens: docs/screens/audit-log/.
 3. [x] **Notification settings** (28 Dec): Settings → Notifications. Each person picks when (the day before, the morning of, or both) and how (email; SMS and WhatsApp show "Coming soon" until Termii is on, and the API refuses them). Admins switch "Send updates to clients" and "Staff assigned to the case can send updates" (both off by default, audited). Screens: docs/screens/notification-settings/.
    - [x] **SMS and WhatsApp reminders**: the reminder job follows each person's choices (SMS and WhatsApp only once switched on; falls back to email). WhatsApp also needs its approved template.
    - [x] **Client updates**: a "Tell the client" tick on Add a hearing and on recording an adjournment. Fixed words starting with the firm's name; no notes or reasons. Needs the client's "Agreed to receive updates" (who and when recorded, audited). Queued with retries, sent once per hearing date ("Client told by … " on the hearing); a moved hearing can be sent again.
-3a. [x] **Three small items** (28 Dec):
+         3a. [x] **Three small items** (28 Dec):
    - [x] Web address fills in from the firm name ("Just me": from the practice name, which follows your name) and stops following once edited. Reserved names (www, api, app, admin, staging, test, dev, help, support, mail, email, status, billing, pricing, login, signup, docs, blog, static, assets, cdn, auth) show "Not available" and sign-up refuses them. Screens: docs/screens/signup-web-address/.
    - [x] **Tell the client** button on an upcoming hearing in the case's list, for when the tick was missed. Same rules; asks first. Screens: docs/screens/tell-client-button/.
    - [x] Weekend warning on adding, moving or adjourning a hearing to a Saturday or Sunday (Lagos): "Courts don't usually sit on weekends. Keep this date?" with Keep / Change. Never a block; the API accepts weekends. Screens: docs/screens/weekend-warning/.
 4. [ ] **Invoicing the firm's clients**:
-   - [ ] Line items, VAT option, due date, linked to a client and optionally a case.
-   - [ ] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
-   - [ ] Paystack payment link for clients; staff record cash, transfer or USSD payments.
-   - [ ] Printable PDF with the firm's logo and colour.
-   - [ ] Daily job marks overdue invoices and emails the client.
+   - [x] **4a** (28 Dec): Invoices in the sidebar, New invoice, invoice page, Invoices cards on client and case pages, Settings → Invoices (bank details, TIN, prefix, days to pay, VAT default, footer, reminders switch, "Staff can view invoices and record payments"). Numbers ({prefix}-{year}-0001) given at Send under the firm lock; sent invoices locked (cancel and copy to change); drafts to trash. Manual payments incl. withholding tax with receipt number; reversals with a note. PDF in the API (pdfkit, Inter font). Send by email with the PDF (reply-to the firm). Daily 08:00 job: overdue + up to 3 reminders. Screens: docs/screens/invoicing/.
+   - [x] Line items, VAT option, due date, linked to a client and optionally a case.
+   - [x] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
+   - [ ] **4b** Paystack payment link (subaccount per firm). Waiting for Paystack to enable split payments.
+   - [x] Staff (when allowed), Lawyers and Admins record cash, transfer, USSD or withholding tax.
+   - [x] Printable PDF with the firm's logo and colour.
+   - [x] Daily job marks overdue invoices and emails the client.
 5. [ ] **Case update link for clients** (no login):
    - [ ] Shows the case title for the client, court, status, next hearing, and an optional "Client update"; never outcomes or notes.
    - [ ] Off by default; a Lawyer or Admin turns it on or revokes it; expires after 90 days unless renewed.
@@ -177,11 +197,13 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 7. [ ] **Analytics (Pro)**: cases by status and type, hearings per month, adjournments per case, invoices billed against paid.
 
 ### After Phase 2: smart search (Pro)
+
 - [ ] Meaning plus keyword search over documents, notes, outcomes and case details (pgvector).
 - [ ] Filtered by firm and case access before ranking; results grouped by case with why they matched.
 - [ ] Optional AI answer citing its sources; OCR for scanned files; firms can switch it off.
 
 ### Phase 3
+
 - [ ] Client portal (clients log in to see cases, dates, documents, invoices).
 - [ ] Time tracking.
 - [ ] "My hearings" across all your firms.
@@ -190,6 +212,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [ ] iOS and Android apps.
 
 ### Needs the deploy (on hold until you say)
+
 - [ ] Railway database backups on, and one restore tested from the Bunny backup zone.
 - [ ] Sentry on API and web, and uptime checks on the API and login page.
 - [ ] Wildcard subdomain and SSL test on the host.
@@ -197,6 +220,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [ ] Every account (repo, domain, hosting, Paystack, Termii, Resend, Bunny) in your own name.
 
 ### Outside approvals
+
 - [ ] `gaskiya.ng` domain, wildcard DNS and SSL.
 - [ ] Resend domain verified (SPF, DKIM).
 - [ ] Termii sender ID "Gaskiya"; WhatsApp business account and templates.
@@ -205,6 +229,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [ ] A tester lawyer reviews the terms and privacy policy before live payments.
 
 ### Smaller open items (LATER.md)
+
 - [ ] "Show me how" guides on each onboarding step.
 - [ ] OCR for scanned PDFs and photos; text from old `.doc` files.
 - [ ] Bulk move to trash and bulk restore (with Excel import).

@@ -11,6 +11,7 @@ export const AUDIT_AREAS = [
   'hearings',
   'notes',
   'documents',
+  'invoices',
   'members',
   'firm',
   'billing',
@@ -25,6 +26,7 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
   hearings: 'Hearings',
   notes: 'Notes',
   documents: 'Documents',
+  invoices: 'Invoices',
   members: 'Members and invites',
   firm: 'Firm settings and trash',
   billing: 'Billing',
@@ -56,6 +58,8 @@ export function auditArea(action: string): AuditArea {
       return 'notes';
     case 'document':
       return 'documents';
+    case 'invoice':
+      return 'invoices';
     case 'member':
     case 'invite':
       return 'members';
@@ -80,6 +84,8 @@ export function auditActionPrefixes(area: AuditArea): { prefixes: string[]; exac
       return { prefixes: ['note.'], exact: [] };
     case 'documents':
       return { prefixes: ['document.'], exact: [] };
+    case 'invoices':
+      return { prefixes: ['invoice.'], exact: [] };
     case 'members':
       return { prefixes: ['member.', 'invite.'], exact: [] };
     case 'billing':
@@ -148,6 +154,23 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'firm.sign_in_failed': 'Tried to sign in to the firm (wrong password)',
   'firm.signed_out': 'Logged out of the firm',
   'trash.purged': 'Emptied old items from trash',
+  'invoice.created': 'Created an invoice',
+  'invoice.updated': 'Edited a draft invoice',
+  'invoice.sent': 'Sent an invoice',
+  'invoice.emailed': 'Emailed an invoice to the client again',
+  'invoice.cancelled': 'Cancelled an invoice',
+  'invoice.trashed': 'Moved a draft invoice to trash',
+  'invoice.restored': 'Restored a draft invoice from trash',
+  'invoice.payment_recorded': 'Recorded a payment',
+  'invoice.payment_reversed': 'Reversed a payment',
+  'invoice.reminder_sent': 'Emailed the client an overdue reminder',
+  'invoice.reminders_stopped': 'Stopped reminders for an invoice',
+  'invoice.reminders_restarted': 'Turned reminders back on for an invoice',
+  'firm.invoice_settings_updated': 'Changed the invoice settings',
+  'firm.invoice_reminders_on': 'Turned on overdue reminders to clients',
+  'firm.invoice_reminders_off': 'Turned off overdue reminders to clients',
+  'firm.staff_invoices_on': 'Let Staff view invoices and record payments',
+  'firm.staff_invoices_off': 'Stopped Staff viewing invoices and recording payments',
   'billing.plan_paid': 'Paid for a plan',
   'billing.plan_upgraded': 'Upgraded the plan',
   'billing.change_scheduled': 'Scheduled a plan change',

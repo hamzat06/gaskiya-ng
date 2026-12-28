@@ -42,7 +42,7 @@ gaskiya-ng/
 ## Backend conventions (`apps/api`)
 
 - Modules by domain: `auth`, `users`, `firms`, `memberships`, `invites`, `clients`, `cases`, `hearings`,
-  `notes`, `documents`, `search`, `billing` (subscriptions), `notifications`, `jobs`, `audit`, `health`.
+  `notes`, `documents`, `search`, `billing` (subscriptions), `invoices` (the firm's invoices to its clients), `notifications`, `jobs`, `audit`, `health`.
 - Controllers are thin. Business logic lives in services. Database access goes through Prisma only.
 - **Firm isolation is mandatory.** A Prisma client extension adds `firm_id` from the request's active
   membership to every query on firm-owned models. Never query firm data without it. Shared reference

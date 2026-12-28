@@ -5,7 +5,9 @@ Ideas and out-of-scope work parked during build sessions.
 ## Built outside the build order
 
 ### Inspector (Laravel Telescope-style) — built 26 Dec 2026
+
 Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec 2026.
+
 - Open it at `http://localhost:4000/inspector` (served by the API, not the web app).
 - Records requests, Prisma SQL (no values), BullMQ jobs (no data) and 5xx exceptions.
   Email, SMS and WhatsApp record NOTIFICATION entries through NotificationLogService (28 Dec):
@@ -183,4 +185,14 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Ask the 6 testers from 5 Jan: where do you discuss matters today, and has anything been lost or leaked that way? Spec it for Phase 3 only if the answers show a real problem.
 
 ## From 28 Dec (notification settings)
+
 - Termii delivery receipts: a webhook that moves SMS and WhatsApp entries in NotificationLog from SENT to DELIVERED or FAILED. Build it once the keys exist, so the signature check can be tested against real Termii requests.
+
+## From invoicing 4a (28 Dec)
+
+- 4b: Paystack subaccount per firm (Gaskiya takes 0%, the firm bears the fee), "Copy payment link", the pay page and webhook replays. Starts only once Paystack confirms split payments on the account.
+- WhatsApp template for the overdue invoice reminder, once Termii is on.
+- WebP logos aren't drawn on the PDF (the PDF library takes PNG and JPEG); the firm's name is printed instead. Convert WebP on upload, or add an image library, if firms use WebP.
+- A client's History (audit log filtered to the client) doesn't include their invoices yet; a case's History does.
+- Staff with "view invoices" see sent invoices on cases they're assigned to only, not no-case invoices. Revisit if a firm's accounts clerk needs every invoice.
+- A client with invoices is never deleted for good by the trash purge (invoices are financial records); it stays in trash.

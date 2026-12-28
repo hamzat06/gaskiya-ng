@@ -25,6 +25,7 @@ import { HearingsModule } from './hearings/hearings.module.js';
 import { InspectorRequestMiddleware } from './inspector/inspector-request.middleware.js';
 import { InspectorModule } from './inspector/inspector.module.js';
 import { InvitesModule } from './invites/invites.module.js';
+import { InvoicesModule } from './invoices/invoices.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { MembershipsModule } from './memberships/memberships.module.js';
 import { NotesModule } from './notes/notes.module.js';
@@ -64,6 +65,7 @@ import { throttleLimit, throttleTracker } from './common/http/throttle.js';
     DocumentsModule,
     SearchModule,
     BillingModule,
+    InvoicesModule,
     BackupsModule,
   ],
   providers: [

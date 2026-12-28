@@ -69,6 +69,8 @@ export class FirmsController {
       onboardingCompleted: firm.onboardingCompleted,
       requireTwoStep: firm.requireTwoStep,
       membership: ctx.membership!,
+      invoiceAccess:
+        ctx.membership!.role !== 'STAFF' ? 'FULL' : firm.staffInvoices ? 'PAYMENTS' : 'NONE',
       closed:
         firm.closedAt && firm.purgeAfter
           ? {

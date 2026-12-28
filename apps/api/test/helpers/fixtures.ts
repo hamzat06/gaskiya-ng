@@ -114,6 +114,9 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       clientId: client.id,
       caseId: kase.id,
       number: `INV-${n}`,
+      status: 'SENT',
+      issueDate: new Date(),
+      dueDate: new Date(),
       createdByName: user.fullName,
     },
   });
@@ -132,7 +135,7 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       invoiceId: invoice.id,
       amountKobo: 100n,
       method: 'CASH',
-      paidAt: new Date(),
+      paidOn: new Date(),
       recordedByName: user.fullName,
     },
   });

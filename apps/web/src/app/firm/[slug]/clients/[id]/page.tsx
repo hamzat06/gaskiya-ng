@@ -17,6 +17,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { CaseRow } from '@/components/cases/case-row';
 import { errorText, isNotFound } from '@/components/cases/data';
 import { ClientAvatar } from '@/components/clients/client-avatar';
+import { InvoicesSection } from '@/components/invoices/invoice-rows';
 import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
@@ -159,44 +160,47 @@ export default function ClientPage() {
           </CardContent>
         </Card>
 
-        <section aria-labelledby="cases-heading" className="lg:col-span-2">
-          <Card className="overflow-hidden">
-            <CardHeader
-              id="cases-heading"
-              title="Cases"
-              description={isAdmin ? undefined : 'Only cases you are assigned to.'}
-              action={
-                readOnly ? null : (
-                  <Button asChild size="sm">
-                    <Link href={`/cases/new?clientId=${id}`}>
-                      <Plus aria-hidden /> Add case
-                    </Link>
-                  </Button>
-                )
-              }
-            />
-            {c.cases.length ? (
-              <ListCard className="rounded-none border-0 shadow-none">
-                {c.cases.map((k) => (
-                  <CaseRow key={k.id} c={k} showClient={false} />
-                ))}
-              </ListCard>
-            ) : (
-              <CardContent>
-                <EmptyState
-                  icon={Briefcase}
-                  className="border-0 bg-transparent py-8"
-                  title="No cases yet"
-                  hint={
-                    isAdmin
-                      ? 'No cases for this client yet.'
-                      : 'No cases for this client that you are assigned to.'
-                  }
-                />
-              </CardContent>
-            )}
-          </Card>
-        </section>
+        <div className="space-y-6 lg:col-span-2">
+          <section aria-labelledby="cases-heading">
+            <Card className="overflow-hidden">
+              <CardHeader
+                id="cases-heading"
+                title="Cases"
+                description={isAdmin ? undefined : 'Only cases you are assigned to.'}
+                action={
+                  readOnly ? null : (
+                    <Button asChild size="sm">
+                      <Link href={`/cases/new?clientId=${id}`}>
+                        <Plus aria-hidden /> Add case
+                      </Link>
+                    </Button>
+                  )
+                }
+              />
+              {c.cases.length ? (
+                <ListCard className="rounded-none border-0 shadow-none">
+                  {c.cases.map((k) => (
+                    <CaseRow key={k.id} c={k} showClient={false} />
+                  ))}
+                </ListCard>
+              ) : (
+                <CardContent>
+                  <EmptyState
+                    icon={Briefcase}
+                    className="border-0 bg-transparent py-8"
+                    title="No cases yet"
+                    hint={
+                      isAdmin
+                        ? 'No cases for this client yet.'
+                        : 'No cases for this client that you are assigned to.'
+                    }
+                  />
+                </CardContent>
+              )}
+            </Card>
+          </section>
+          <InvoicesSection clientId={id} />
+        </div>
       </div>
     </div>
   );

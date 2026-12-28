@@ -104,8 +104,8 @@ export interface ApiOptions {
   account?: number;
 }
 
-/** Calls the API with cookies and the current firm. Throws ApiError on failure. */
-export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
+/** One request with cookies and the current firm, refreshing the session once on 401. */
+async function apiResponse(path: string, opts: ApiOptions = {}): Promise<Response> {
   const doFetch = () => {
     const headers = accountHeaders();
     if (opts.account !== undefined) headers[ACCOUNT_HEADER] = String(opts.account);
@@ -135,7 +135,18 @@ export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Pro
       window.location.reload();
     throw err;
   }
+  return res;
+}
+
+/** Calls the API with cookies and the current firm. Throws ApiError on failure. */
+export async function api<T = unknown>(path: string, opts: ApiOptions = {}): Promise<T> {
+  const res = await apiResponse(path, opts);
   return (res.status === 204 ? undefined : await res.json()) as T;
+}
+
+/** A file from the API (an invoice PDF), as a Blob. Throws ApiError on failure. */
+export async function apiBlob(path: string): Promise<Blob> {
+  return (await apiResponse(path)).blob();
 }
 
 /** Sends the browser to the login page, coming back here afterwards. */

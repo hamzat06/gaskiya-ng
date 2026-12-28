@@ -155,7 +155,8 @@ function Sidebar({
   collapsed: boolean;
   onToggle?: () => void;
 }) {
-  const show = (i: NavItem) => !i.adminOnly || isAdmin;
+  const show = (i: NavItem) =>
+    (!i.adminOnly || isAdmin) && (!i.invoices || firm.invoiceAccess !== 'NONE');
   return (
     <div className="flex h-full flex-col">
       <div

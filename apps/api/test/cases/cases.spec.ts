@@ -844,7 +844,12 @@ describe('Trash', () => {
     expect((await admin.post(`/trash/cases/${kase.id}/restore`)).status).toBe(204);
     expect((await admin.get(`/clients/${client.id}`)).status).toBe(200);
     expect((await lawyer.get(`/cases/${kase.id}`)).status).toBe(200); // assignments survive the trash
-    expect((await admin.get('/trash')).body).toEqual({ clients: [], cases: [], documents: [] });
+    expect((await admin.get('/trash')).body).toEqual({
+      clients: [],
+      cases: [],
+      documents: [],
+      invoices: [],
+    });
     expect((await admin.post(`/trash/cases/${kase.id}/restore`)).status).toBe(404);
 
     // Clients restore on their own.
@@ -869,7 +874,16 @@ describe('Trash', () => {
     await hearing(firm.id, oldCase.id, -40);
     const invoice = (caseId: string, clientId: string, firmId = firm.id) =>
       unscoped.invoice.create({
-        data: { firmId, clientId, caseId, number: `T-${caseId}`, createdByName: 'Test' },
+        data: {
+          firmId,
+          clientId,
+          caseId,
+          number: `T-${caseId}`,
+          status: 'SENT',
+          issueDate: new Date(),
+          dueDate: new Date(),
+          createdByName: 'Test',
+        },
       });
     const kept = await invoice(oldCase.id, keptClient.id);
     // An invoice can only point at a case in its own firm (composite key).
@@ -895,6 +909,6 @@ describe('Trash', () => {
     expect((await unscoped.invoice.findUnique({ where: { id: kept.id } }))?.caseId).toBeNull();
 
     // Idempotent.
-    expect(await purge()).toEqual({ cases: 0, clients: 0, documents: 0 });
+    expect(await purge()).toEqual({ cases: 0, clients: 0, documents: 0, invoices: 0 });
   });
 });

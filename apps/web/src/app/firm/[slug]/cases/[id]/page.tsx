@@ -25,6 +25,7 @@ import { AssigneePicker } from '@/components/cases/case-form';
 import { CaseDocuments } from '@/components/documents/case-documents';
 import { CaseHearings } from '@/components/hearings/case-hearings';
 import { CaseNotes } from '@/components/notes/case-notes';
+import { InvoicesSection } from '@/components/invoices/invoice-rows';
 import { errorText, isNotFound } from '@/components/cases/data';
 import { StatusBadge } from '@/components/cases/status-badge';
 import { useFirm, useReadOnly } from '@/components/firm/firm-context';
@@ -139,6 +140,7 @@ export default function CasePage() {
           <CaseHearings caseId={c.id} />
           <CaseDocuments caseId={c.id} />
           <CaseNotes caseId={c.id} />
+          <InvoicesSection clientId={c.client.id} caseId={c.id} />
         </div>
 
         <div className="space-y-6">

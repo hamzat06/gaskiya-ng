@@ -25,8 +25,11 @@ export function ConfirmDialog({
   destructive,
   onConfirm,
   children,
+  open: controlledOpen,
+  onOpenChange,
 }: {
-  trigger: React.ReactNode;
+  /** Leave out when opened from elsewhere (a menu item) with `open` and `onOpenChange`. */
+  trigger?: React.ReactNode;
   title: string;
   description?: React.ReactNode;
   confirmLabel: string;
@@ -34,8 +37,15 @@ export function ConfirmDialog({
   destructive?: boolean;
   onConfirm: () => Promise<unknown>;
   children?: React.ReactNode;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlledOpen ?? ownOpen;
+  const setOpen = (o: boolean) => {
+    setOwnOpen(o);
+    onOpenChange?.(o);
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const run = async () => {
@@ -58,7 +68,7 @@ export function ConfirmDialog({
         if (!o) setError('');
       }}
     >
-      <DialogTrigger asChild>{trigger}</DialogTrigger>
+      {trigger ? <DialogTrigger asChild>{trigger}</DialogTrigger> : null}
       <DialogContent>
         <DialogHeader title={title} description={description} />
         {children || error ? (

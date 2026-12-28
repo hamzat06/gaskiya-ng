@@ -24,6 +24,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
 import { ListSkeleton } from '@/components/ui/skeleton';
+import { SwitchRow } from '@/components/ui/switch-row';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
@@ -300,7 +301,7 @@ function ClientUpdates({ firm }: { firm: ClientUpdatesSettingsBody }) {
         description="Admins only. When on, adding a hearing or recording an adjournment offers “Tell the client”: the court, date, time and purpose, never notes or reasons. Clients must have agreed to receive updates."
       />
       <ul className="divide-y divide-border border-t border-border">
-        <Toggle
+        <SwitchRow
           id="client-updates"
           label="Send updates to clients"
           hint="Admins and the lawyers assigned to a case can send them."
@@ -308,7 +309,7 @@ function ClientUpdates({ firm }: { firm: ClientUpdatesSettingsBody }) {
           disabled={save.isPending}
           onChange={(v) => save.mutate({ clientUpdates: v, staffCanSend: v && firm.staffCanSend })}
         />
-        <Toggle
+        <SwitchRow
           id="staff-client-updates"
           label="Staff assigned to the case can send updates"
           hint={
@@ -320,58 +321,5 @@ function ClientUpdates({ firm }: { firm: ClientUpdatesSettingsBody }) {
         />
       </ul>
     </Card>
-  );
-}
-
-function Toggle({
-  id,
-  label,
-  hint,
-  checked,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  label: string;
-  hint: string;
-  checked: boolean;
-  disabled: boolean;
-  onChange: (v: boolean) => void;
-}) {
-  return (
-    <li className="flex items-center gap-4 px-5 py-4 sm:px-6">
-      <div className="min-w-0 flex-1">
-        <label htmlFor={id} className="block text-sm font-semibold">
-          {label}
-        </label>
-        <p id={`${id}-hint`} className="text-[0.8125rem] text-muted-foreground">
-          {hint}
-        </p>
-      </div>
-      <span className="text-sm font-medium text-muted-foreground" aria-hidden>
-        {checked ? 'On' : 'Off'}
-      </span>
-      <button
-        id={id}
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-describedby={`${id}-hint`}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={cn(
-          'relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50',
-          checked ? 'bg-emerald-strong' : 'bg-border-strong',
-        )}
-      >
-        <span
-          aria-hidden
-          className={cn(
-            'inline-block size-5 rounded-full bg-white shadow transition-transform',
-            checked ? 'translate-x-6' : 'translate-x-1',
-          )}
-        />
-      </button>
-    </li>
   );
 }

@@ -610,3 +610,66 @@ export function clientUpdateTemplate(p: {
     ),
   };
 }
+
+export interface InvoiceEmailFacts {
+  firmName: string;
+  firmEmail: string;
+  clientName: string;
+  number: string;
+  /** "₦250,000.00" */
+  total: string;
+  balance: string;
+  /** "Tue 14 Jan 2027" */
+  dueDate: string;
+  bank: { name: string | null; accountName: string | null; accountNumber: string | null };
+}
+
+function payLines(f: InvoiceEmailFacts): { text: string; html: string } {
+  const lines = [
+    f.bank.name ? `Bank: ${f.bank.name}` : null,
+    f.bank.accountName ? `Account name: ${f.bank.accountName}` : null,
+    f.bank.accountNumber ? `Account number: ${f.bank.accountNumber}` : null,
+  ].filter((l): l is string => !!l);
+  if (!lines.length) return { text: '', html: '' };
+  const ref = `Please use ${f.number} as the payment reference.`;
+  return {
+    text: `\n\nHow to pay\n${lines.join('\n')}\n${ref}`,
+    html: `<p style="margin:16px 0 4px;font-weight:600">How to pay</p><p style="margin:0">${lines.map(esc).join('<br>')}</p><p style="color:#4b5550;font-size:13px">${esc(ref)}</p>`,
+  };
+}
+
+const invoiceFooter = (firmName: string) =>
+  `Questions about this invoice? Reply to this email to reach ${esc(firmName)}. Sent for ${esc(firmName)} by Gaskiya.`;
+
+/** The invoice to the client, with its PDF attached. Replies go to the firm. */
+export function invoiceTemplate(f: InvoiceEmailFacts): RenderedEmail {
+  const first = f.clientName;
+  const pay = payLines(f);
+  return {
+    template: 'invoice.sent',
+    subject: `Invoice ${f.number} from ${f.firmName}`,
+    replyTo: f.firmEmail,
+    text: `Dear ${first},\n\nPlease find attached invoice ${f.number} from ${f.firmName} for ${f.total}, due on ${f.dueDate}.${pay.text}\n\nReply to this email to reach ${f.firmName}.`,
+    html: layout(
+      `Invoice ${f.number}`,
+      `<p>Dear ${esc(first)},</p><p>Please find attached invoice <strong>${esc(f.number)}</strong> from ${esc(f.firmName)} for <strong>${esc(f.total)}</strong>, due on ${esc(f.dueDate)}.</p>${pay.html}`,
+      invoiceFooter(f.firmName),
+    ),
+  };
+}
+
+/** Overdue reminder: the day after the due date, then 7 and 14 days later (at most 3). */
+export function invoiceReminderTemplate(f: InvoiceEmailFacts): RenderedEmail {
+  const pay = payLines(f);
+  return {
+    template: 'invoice.overdue-reminder',
+    subject: `Reminder: invoice ${f.number} from ${f.firmName} is overdue`,
+    replyTo: f.firmEmail,
+    text: `Dear ${f.clientName},\n\nThis is a reminder that invoice ${f.number} from ${f.firmName} was due on ${f.dueDate}. The balance is ${f.balance}. The invoice is attached.${pay.text}\n\nIf you have already paid, thank you, and please ignore this email. Reply to this email to reach ${f.firmName}.`,
+    html: layout(
+      `Invoice ${f.number} is overdue`,
+      `<p>Dear ${esc(f.clientName)},</p><p>This is a reminder that invoice <strong>${esc(f.number)}</strong> from ${esc(f.firmName)} was due on ${esc(f.dueDate)}. The balance is <strong>${esc(f.balance)}</strong>. The invoice is attached.</p>${pay.html}<p style="color:#4b5550;font-size:13px">If you have already paid, thank you, and please ignore this email.</p>`,
+      invoiceFooter(f.firmName),
+    ),
+  };
+}

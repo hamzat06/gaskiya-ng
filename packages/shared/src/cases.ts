@@ -336,5 +336,7 @@ export const TrashResponse = z.object({
   clients: z.array(TrashItem),
   cases: z.array(TrashItem),
   documents: z.array(TrashItem),
+  /** Draft invoices (sent ones are cancelled, never trashed). */
+  invoices: z.array(TrashItem),
 });
 export type TrashResponse = z.infer<typeof TrashResponse>;

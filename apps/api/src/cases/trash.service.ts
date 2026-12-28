@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import {
   CLIENT_TYPE_LABEL,
   DOCUMENT_TYPE_LABEL,
+  formatAmount,
   TRASH_DAYS,
   type TrashItem,
   type TrashResponse,
@@ -20,7 +21,7 @@ const purgeOn = (deletedAt: Date) => new Date(deletedAt.getTime() + TRASH_DAYS *
 
 /**
  * Trash (SPEC "Soft delete"): clients and cases stay restorable for 30 days, then the daily
- * `trash-purge` job deletes them for good. Documents and invoices join on their own build days.
+ * `trash-purge` job deletes them for good. Documents and draft invoices too.
  */
 @Injectable()
 export class TrashService {
@@ -32,7 +33,7 @@ export class TrashService {
   ) {}
 
   async list(): Promise<TrashResponse> {
-    const [clients, cases, documents] = await Promise.all([
+    const [clients, cases, documents, invoices] = await Promise.all([
       this.prisma.db.client.findMany({
         where: { deletedAt: { not: null } },
         orderBy: { deletedAt: 'desc' },
@@ -56,8 +57,21 @@ export class TrashService {
           case: { select: { title: true } },
         },
       }),
+      this.prisma.db.invoice.findMany({
+        where: { deletedAt: { not: null } },
+        orderBy: { deletedAt: 'desc' },
+        select: {
+          id: true,
+          totalKobo: true,
+          deletedAt: true,
+          deletedById: true,
+          client: { select: { name: true } },
+        },
+      }),
     ]);
-    const names = await this.names([...clients, ...cases, ...documents].map((r) => r.deletedById));
+    const names = await this.names(
+      [...clients, ...cases, ...documents, ...invoices].map((r) => r.deletedById),
+    );
     const item = (
       id: string,
       name: string,
@@ -86,7 +100,30 @@ export class TrashService {
           d.deletedById,
         ),
       ),
+      invoices: invoices.map((i) =>
+        item(
+          i.id,
+          `Draft invoice for ${i.client.name}`,
+          formatAmount(Number(i.totalKobo)),
+          i.deletedAt!,
+          i.deletedById,
+        ),
+      ),
     };
+  }
+
+  async restoreInvoice(id: string): Promise<void> {
+    const inv = await this.prisma.db.invoice.findFirst({
+      where: { id, deletedAt: { not: null } },
+      select: { client: { select: { deletedAt: true } } },
+    });
+    if (!inv) throw Errors.notFound();
+    if (inv.client.deletedAt)
+      throw Errors.conflict('Its client is in trash. Restore the client first.');
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.invoice.update({ where: { id }, data: { deletedAt: null, deletedById: null } });
+      await auditFirm(tx, { action: 'invoice.restored', entity: 'invoice', entityId: id });
+    });
   }
 
   async restoreClient(id: string): Promise<void> {
@@ -144,7 +181,9 @@ export class TrashService {
    * nothing more. Firms are found with the unscoped client; each firm's deletes then run under
    * that firm's scope. Cases go first, so their clients can follow.
    */
-  async purge(now = new Date()): Promise<{ cases: number; clients: number; documents: number }> {
+  async purge(
+    now = new Date(),
+  ): Promise<{ cases: number; clients: number; documents: number; invoices: number }> {
     const cutoff = new Date(now.getTime() - TRASH_DAYS * DAY);
     const expired = { deletedAt: { lt: cutoff } };
     // A document goes when it, or its case, has been in trash for 30 days.
@@ -166,11 +205,17 @@ export class TrashService {
           distinct: ['firmId'],
           select: { firmId: true },
         })),
+        ...(await this.prisma.unscoped.invoice.findMany({
+          where: expired,
+          distinct: ['firmId'],
+          select: { firmId: true },
+        })),
       ].map((r) => r.firmId),
     );
     let cases = 0;
     let clients = 0;
     let documents = 0;
+    let invoices = 0;
     for (const firmId of firmIds) {
       await runAsFirm({ id: firmId }, async () => {
         // Files first: if storage fails, the rows stay and the retry tries again.
@@ -185,6 +230,14 @@ export class TrashService {
             (c) => c.id,
           );
           const d = (await tx.document.deleteMany({ where: { id: { in: docIds } } })).count;
+          // Only drafts are ever trashed; their items go with them.
+          const invoiceIds = (
+            await tx.invoice.findMany({
+              where: { ...expired, status: 'DRAFT' },
+              select: { id: true },
+            })
+          ).map((x) => x.id);
+          const v = (await tx.invoice.deleteMany({ where: { id: { in: invoiceIds } } })).count;
           // Invoices outlive their case: they keep the case title they were written with.
           await tx.invoice.updateMany({
             where: { caseId: { in: caseIds } },
@@ -203,20 +256,26 @@ export class TrashService {
           documents += d;
           cases += c;
           clients += k;
-          if (d || c || k)
+          invoices += v;
+          if (d || c || k || v)
             await auditFirm(tx, {
               action: 'trash.purged',
               entity: 'trash',
-              changes: { documents: docIds, cases: caseIds, clients: clientIds },
+              changes: {
+                documents: docIds,
+                cases: caseIds,
+                clients: clientIds,
+                invoices: invoiceIds,
+              },
             });
         });
       });
     }
-    if (cases || clients || documents)
+    if (cases || clients || documents || invoices)
       this.logger.log(
-        `trash purge: ${documents} documents, ${cases} cases, ${clients} clients deleted`,
+        `trash purge: ${documents} documents, ${cases} cases, ${clients} clients, ${invoices} draft invoices deleted`,
       );
-    return { cases, clients, documents };
+    return { cases, clients, documents, invoices };
   }
 
   private async names(userIds: (string | null)[]): Promise<Map<string, string>> {

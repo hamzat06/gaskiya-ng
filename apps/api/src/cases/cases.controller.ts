@@ -131,4 +131,10 @@ export class TrashController {
   restoreDocument(@Param('id', uuid) id: string): Promise<void> {
     return this.trash.restoreDocument(id);
   }
+
+  @Post('invoices/:id/restore')
+  @HttpCode(204)
+  restoreInvoice(@Param('id', uuid) id: string): Promise<void> {
+    return this.trash.restoreInvoice(id);
+  }
 }

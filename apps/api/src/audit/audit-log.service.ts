@@ -9,8 +9,12 @@ import {
   type AuditPeopleResponse,
   type AuditResponse,
   auditSentence,
+  formatAmount,
   formatDateKey,
+  INVOICE_STATUS_LABEL,
   lagosInstant,
+  PAYMENT_METHOD_LABEL,
+  type PaymentMethod,
   CASE_STATUS_LABEL,
   CHANNEL_LABEL,
   type NotificationChannel,
@@ -127,8 +131,8 @@ export class AuditLogService {
       ...new Set(rows.filter((r) => r.entity === entity && r.entityId).map((r) => r.entityId!)),
     ];
     // Each kind of record in one query. No deletedAt filter: trashed records still have names.
-    const [cases, clients, documents, hearings, notes, members, invites, label] = await Promise.all(
-      [
+    const [cases, clients, documents, hearings, notes, members, invites, invoices, label] =
+      await Promise.all([
         db.case.findMany({
           where: { id: { in: ids('case') } },
           select: { id: true, title: true, deletedAt: true },
@@ -157,12 +161,15 @@ export class AuditLogService {
           where: { id: { in: ids('invite') } },
           select: { id: true, email: true, role: true },
         }),
+        db.invoice.findMany({
+          where: { id: { in: ids('invoice') } },
+          select: { id: true, number: true, deletedAt: true, client: { select: { name: true } } },
+        }),
         authorLabels(
           db,
           rows.map((r) => r.userId),
         ),
-      ],
-    );
+      ]);
     const by = <T extends { id: string }>(list: T[]) => new Map(list.map((x) => [x.id, x]));
     const C = by(cases);
     const K = by(clients);
@@ -171,6 +178,7 @@ export class AuditLogService {
     const N = by(notes);
     const M = by(members);
     const I = by(invites);
+    const V = by(invoices);
 
     const record = (r: Row): AuditEntry['record'] => {
       if (!r.entityId) return null;
@@ -226,6 +234,15 @@ export class AuditLogService {
             ...base,
             name: m ? `${m.user.fullName} (${ROLE_LABEL[m.role]})` : null,
             href: null,
+          };
+        }
+        case 'invoice': {
+          const v = V.get(r.entityId);
+          return {
+            ...base,
+            name: v ? `${v.number ?? 'Draft invoice'} · ${v.client.name}` : null,
+            href: v && !v.deletedAt ? `/invoices/${v.id}` : null,
+            trashed: !!v?.deletedAt,
           };
         }
         case 'invite': {
@@ -288,6 +305,7 @@ const word = (f: string) => FIELD_WORDS[f] ?? f.replace(/([a-z])([A-Z])/g, '$1 $
 
 const STATUS_WORDS: Record<string, string> = {
   ...CASE_STATUS_LABEL,
+  ...INVOICE_STATUS_LABEL,
   TRIAL: 'Trial',
   GRACE: 'Grace period',
   EXPIRED: 'Ended',
@@ -349,6 +367,15 @@ function details(changes: Prisma.JsonValue): string[] {
   if (typeof c.casesLeft === 'number' && c.casesLeft > 0) out.push(`Cases left: ${c.casesLeft}`);
   if (typeof c.method === 'string' && METHOD_WORDS[c.method])
     out.push(`How: ${METHOD_WORDS[c.method]}`);
+  // Invoices: amounts, numbers and methods only; payment references are never shown.
+  if (typeof c.number === 'string') out.push(`Number: ${c.number}`);
+  if (typeof c.amountKobo === 'number') out.push(`Amount: ${formatAmount(c.amountKobo)}`);
+  if (typeof c.method === 'string' && c.method in PAYMENT_METHOD_LABEL)
+    out.push(`How: ${PAYMENT_METHOD_LABEL[c.method as PaymentMethod]}`);
+  if (c.emailed === true) out.push('Emailed to the client');
+  if (c.emailed === false) out.push('Marked as sent, not emailed');
+  if (typeof c.copiedFrom === 'string') out.push(`Copied from ${c.copiedFrom}`);
+  if (typeof c.reminder === 'number') out.push(`Reminder ${c.reminder} of 3`);
   if (Array.isArray(c.channels) && c.channels.length)
     out.push(
       `By: ${c.channels.map((ch) => CHANNEL_LABEL[ch as NotificationChannel] ?? String(ch)).join(', ')}`,

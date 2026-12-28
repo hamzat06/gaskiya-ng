@@ -18,6 +18,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
           { key: 'firm', href: '/settings/firm', label: 'Firm' },
           { key: 'members', href: '/settings/members', label: 'Members' },
           { key: 'storage', href: '/settings/storage', label: 'Storage' },
+          { key: 'invoices', href: '/settings/invoices', label: 'Invoices' },
           { key: 'billing', href: '/settings/billing', label: 'Billing' },
           { key: 'audit', href: '/settings/audit', label: 'Audit log' },
         ]

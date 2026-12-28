@@ -250,11 +250,12 @@ Phase 2 brings back the rest of the first build and adds import and notification
 
 ### Invoicing the firm’s clients
 
-- [ ] Invoices with line items, VAT option, due date, linked to a client and optionally a case.
-- [ ] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
-- [ ] Clients pay through a Paystack payment link; staff can record manual payments (cash, bank transfer, USSD).
-- [ ] Printable and PDF invoice with the firm’s logo and brand colour.
-- [ ] A daily job marks invoices overdue and emails the client a reminder.
+- [x] Invoices with line items, VAT option, due date, linked to a client and optionally a case.
+- [x] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
+- [ ] Clients pay through a Paystack payment link (4b: a Paystack subaccount per firm, Gaskiya takes 0%; waits for Paystack to enable split payments).
+- [x] Staff can record manual payments (cash, bank transfer, USSD, withholding tax deducted with its receipt number). Staff only when an Admin allows it (decided 28 Dec 2026).
+- [x] Printable and PDF invoice with the firm’s logo and brand colour.
+- [x] A daily job marks invoices overdue and emails the client a reminder (day 1, 8 and 15 overdue; at most 3).
 
 ### Case update link for clients (after invoicing)
 

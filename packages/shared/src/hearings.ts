@@ -21,7 +21,7 @@ export const EDIT_WINDOW_HOURS = 24;
 
 // ───────────── Field helpers ─────────────
 
-const DateKey = z
+export const DateKey = z
   .string({ error: 'Pick a date' })
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date')
   .refine((v) => {

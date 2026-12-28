@@ -167,6 +167,7 @@ enum PaymentMethod {
   CASH
   BANK_TRANSFER
   USSD
+  WITHHOLDING_TAX
 }
 
 enum NotificationChannel {
@@ -277,6 +278,20 @@ model Firm {
   clientUpdates       Boolean            @default(false) @map("client_updates")
   /// "Staff assigned to the case can send updates". Off by default; Admins and assigned Lawyers always can.
   staffClientUpdates  Boolean            @default(false) @map("staff_client_updates")
+  /// Settings → Invoices (Admins). Printed on every invoice.
+  invoicePrefix       String             @default("INV") @map("invoice_prefix")
+  bankName            String?            @map("bank_name")
+  bankAccountName     String?            @map("bank_account_name")
+  bankAccountNumber   String?            @map("bank_account_number")
+  /// TIN / VAT number.
+  taxId               String?            @map("tax_id")
+  invoiceDueDays      Int                @default(14) @map("invoice_due_days")
+  invoiceVatDefault   Boolean            @default(false) @map("invoice_vat_default")
+  invoiceFooter       String?            @map("invoice_footer")
+  /// Overdue reminders to clients. On by default; each invoice can also stop its own.
+  invoiceReminders    Boolean            @default(true) @map("invoice_reminders")
+  /// "Staff can view invoices and record payments" (on cases they're assigned to). Off by default.
+  staffInvoices       Boolean            @default(false) @map("staff_invoices")
   storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
   /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
   storageWarnLevel    Int                @default(0) @map("storage_warn_level")
@@ -835,27 +850,57 @@ model EnterpriseEnquiry {
   @@map("enterprise_enquiries")
 }
 
-/// Phase 2 stub: invoices to the firm's own clients.
+/// A firm's invoice to its client (Phase 2, 4a). Money is in kobo. A draft has no number; the
+/// number (prefix-year-0001, per firm and year) is given at Send under the firm lock. Sent
+/// invoices are locked: to change one, cancel it and duplicate it.
 model Invoice {
-  id             String        @id @default(uuid(7)) @db.Uuid
-  firmId         String        @map("firm_id") @db.Uuid
-  clientId       String        @map("client_id") @db.Uuid
-  caseId         String?       @map("case_id") @db.Uuid
-  number         String
-  status         InvoiceStatus @default(DRAFT)
-  currency       String        @default("NGN")
-  subtotalKobo   BigInt        @default(0) @map("subtotal_kobo")
-  vatKobo        BigInt        @default(0) @map("vat_kobo")
-  totalKobo      BigInt        @default(0) @map("total_kobo")
-  amountPaidKobo BigInt        @default(0) @map("amount_paid_kobo")
-  dueDate        DateTime?     @map("due_date") @db.Date
-  issuedAt       DateTime?     @map("issued_at") @db.Timestamptz(3)
-  createdById    String?       @map("created_by") @db.Uuid
-  createdByName  String        @map("created_by_name")
-  deletedAt      DateTime?     @map("deleted_at") @db.Timestamptz(3)
-  deletedById    String?       @map("deleted_by") @db.Uuid
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt      DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id               String        @id @default(uuid(7)) @db.Uuid
+  firmId           String        @map("firm_id") @db.Uuid
+  clientId         String        @map("client_id") @db.Uuid
+  caseId           String?       @map("case_id") @db.Uuid
+  /// The case title when the invoice was written (kept if the case is later deleted for good).
+  caseTitle        String?       @map("case_title")
+  /// Null on drafts. Set at Send: "{prefix}-{year}-{seq:0000}".
+  number           String?
+  year             Int?
+  seq              Int?
+  status           InvoiceStatus @default(DRAFT)
+  currency         String        @default("NGN")
+  issueDate        DateTime      @map("issue_date") @db.Date
+  dueDate          DateTime      @map("due_date") @db.Date
+  /// VAT in basis points: 0, or 750 (7.5%) when "Add VAT" is ticked.
+  vatRateBp        Int           @default(0) @map("vat_rate_bp")
+  subtotalKobo     BigInt        @default(0) @map("subtotal_kobo")
+  vatKobo          BigInt        @default(0) @map("vat_kobo")
+  totalKobo        BigInt        @default(0) @map("total_kobo")
+  /// Sum of payments not reversed (withholding tax included).
+  amountPaidKobo   BigInt        @default(0) @map("amount_paid_kobo")
+  /// A note to the client, printed on the invoice.
+  note             String?
+  /// Firm and client details printed on the invoice, copied at Send so a sent invoice never changes.
+  issuer           Json?
+  billTo           Json?         @map("bill_to")
+  sentAt           DateTime?     @map("sent_at") @db.Timestamptz(3)
+  sentById         String?       @map("sent_by") @db.Uuid
+  sentByName       String?       @map("sent_by_name")
+  /// Last time it was emailed to the client (Send or "Email again").
+  emailedAt        DateTime?     @map("emailed_at") @db.Timestamptz(3)
+  cancelledAt      DateTime?     @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById    String?       @map("cancelled_by") @db.Uuid
+  cancelledByName  String?       @map("cancelled_by_name")
+  cancelReason     String?       @map("cancel_reason")
+  /// "Stop reminders" on this invoice.
+  remindersOff     Boolean       @default(false) @map("reminders_off")
+  /// Overdue reminders emailed so far (at most 3).
+  remindersSent    Int           @default(0) @map("reminders_sent")
+  lastReminderAt   DateTime?     @map("last_reminder_at") @db.Timestamptz(3)
+  duplicatedFromId String?       @map("duplicated_from") @db.Uuid
+  createdById      String?       @map("created_by") @db.Uuid
+  createdByName    String        @map("created_by_name")
+  deletedAt        DateTime?     @map("deleted_at") @db.Timestamptz(3)
+  deletedById      String?       @map("deleted_by") @db.Uuid
+  createdAt        DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   firm     Firm          @relation(fields: [firmId], references: [id], onDelete: Restrict)
   client   Client        @relation(fields: [firmId, clientId], references: [firmId, id], onDelete: Restrict)
@@ -864,12 +909,14 @@ model Invoice {
   payments Payment[]
 
   @@unique([firmId, number])
+  @@unique([firmId, year, seq])
   @@unique([firmId, id])
   @@index([firmId, status])
+  @@index([firmId, clientId])
+  @@index([firmId, caseId])
   @@map("invoices")
 }
 
-/// Phase 2 stub.
 model InvoiceItem {
   id            String   @id @default(uuid(7)) @db.Uuid
   firmId        String   @map("firm_id") @db.Uuid
@@ -889,17 +936,26 @@ model InvoiceItem {
   @@map("invoice_items")
 }
 
-/// Phase 2 stub.
+/// A payment against an invoice. Never deleted: a wrong one is reversed with a note.
 model Payment {
   id                String        @id @default(uuid(7)) @db.Uuid
   firmId            String        @map("firm_id") @db.Uuid
   invoiceId         String        @map("invoice_id") @db.Uuid
   amountKobo        BigInt        @map("amount_kobo")
   method            PaymentMethod
+  /// Phase 2, 4b (online payments).
   paystackReference String?       @unique @map("paystack_reference")
-  paidAt            DateTime      @map("paid_at") @db.Timestamptz(3)
+  /// The day the money came in (Lagos date).
+  paidOn            DateTime      @map("paid_on") @db.Date
+  /// Bank or USSD reference; for withholding tax, the receipt number (required).
+  reference         String?
+  note              String?
   recordedById      String?       @map("recorded_by") @db.Uuid
   recordedByName    String        @map("recorded_by_name")
+  reversedAt        DateTime?     @map("reversed_at") @db.Timestamptz(3)
+  reversedById      String?       @map("reversed_by") @db.Uuid
+  reversedByName    String?       @map("reversed_by_name")
+  reversalNote      String?       @map("reversal_note")
   createdAt         DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
