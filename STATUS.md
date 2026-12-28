@@ -1,102 +1,207 @@
 # Gaskiya 2.0: what's built and what isn't
 
 As of 28 Dec 2026. Everything runs locally: nothing is deployed and nothing is pushed.
-Source of truth: SPEC.md (each box ticked there was checked against the code and tests). Parked
-ideas live in LATER.md.
-
-**Summary:** Phase 1 is fully built and tested locally (all its feature boxes are ticked). The
-open items are the deploy tasks, the outside approvals, Phase 2 (one item done: Chambers and
-founding firms), smart search and Phase 3.
+Ticked items match the ticked boxes in SPEC.md, each checked against the code and tests.
 
 ---
 
-## Built
+## ✅ Built
 
-### Phase 1 (all SPEC boxes ticked)
+### Sign-up
+- [x] First screen asks "Just me" or "My firm". No plan is picked at sign-up.
+- [x] Just me: name, email, password; the firm's name, web address and email are filled in from those and can be edited.
+- [x] My firm: firm name, web address (checked as you type), firm email, phone, then the Admin's details. NBA number, address, city and state are optional.
+- [x] An email that already has an account signs in and adds the new firm to that account.
+- [x] Creates the account, the firm (14-day trial) and the Admin membership together, and sends a 6-digit email code.
+- [x] Email verification enforced by the API: everything except verify, resend code and log out is refused until the code is confirmed.
 
-| Area | What works |
-| --- | --- |
-| Sign-up | "Just me" and "My firm", email code verification enforced by the API, firm web address per subdomain |
-| Login | Email and password with one generic error, per-address and per-email limits, password reset |
-| Sessions | httpOnly cookies, refresh tokens hashed and rotated, reuse revokes the family, sessions list with sign-out elsewhere |
-| Two-step login | Authenticator codes, backup codes, trusted devices (list, forget one or all), firm can require it, Admin reset, key rotation |
-| Invites | 7-day hashed links, resend pace, hourly cap per firm, seat limits |
-| Members | Roles, removal, reactivation, emails on removal/reactivation, seat counts |
-| Closing | Close an account; an Admin closes a firm (30 days to reopen, then deleted); a firm left with no members closes itself |
-| Clients | Create, edit, search, trash and restore |
-| Cases | Parties, assignments (Lawyers and Staff see only their cases), suit number clash check, trash |
-| Hearings | Outcomes, adjournments, cancelling (kept with who, when and why), filters, month calendar |
-| Reminders | Email reminders 24 hours before and a daily digest (BullMQ, idempotent) |
-| Case notes | With author snapshots; the author can edit for 24 hours |
-| Documents | Private storage, 5-minute signed downloads, text extraction (PDF, .docx, text), rename/retype, virus scan (ClamAV), 3 uploads at a time, storage alerts at 80% and 95% |
-| Dashboard | What needs you today, recently updated cases |
-| Search and conflict check | Search across clients, cases and document text (respects case access); conflict check with printable record |
-| Onboarding and settings | Checklist, account, firm (colour presets, logo), members, storage, notifications (view only) |
-| Subscriptions | Paystack checkout, trial, upgrades now with prorated charge, downgrades at renewal with seat picks, cancel/keep, grace, read-only when ended, past payments list |
-| Platform | Firm isolation layer with tests, soft delete with 30-day purge, UTC storage with Lagos display, rate limits, author snapshots, nightly encrypted backup job and restore check (local) |
+### Login and sessions
+- [x] One login page, email and password only.
+- [x] Always "Email or password is incorrect."; no endpoint reveals whether an email has an account.
+- [x] One firm goes straight to its dashboard; several firms show "Choose a firm".
+- [x] Firm switcher in the sidebar; switching needs no password.
+- [x] A firm address you can't use shows "You don't have access to this firm".
+- [x] 15-minute access token; 7-day refresh token stored hashed, rotated on every use; reuse revokes the whole chain.
+- [x] httpOnly, Secure, SameSite=Lax cookies on `.gaskiya.ng`.
+- [x] Every request checks an active membership in that firm.
+- [x] Password reset by email code; it logs out every session.
+- [x] Sessions list in settings; end any session.
+- [x] Rate limits per address, and a pause after 10 wrong passwords for one email.
 
-### Built early or beyond the spec (extras)
+### Two-step login
+- [x] Authenticator-app codes with 10 single-use backup codes.
+- [x] Offered after sign-up and after accepting an invite (set up now or skip), and in settings later.
+- [x] Admins can require it for the whole firm; members without it are emailed how to set it up.
+- [x] Trusted devices: list them, forget one or all.
+- [x] Admin reset of someone's two-step login (the Admin must have it on themselves).
+- [x] The encryption key can be changed without locking anyone out.
 
-- **Inspector** (Telescope-style) at `localhost:4000/inspector`: requests, SQL without values, jobs, errors, notifications, payments, and the dev-only Mail tab.
-- **Audit log recording**: firm work and account events are recorded now and cannot be edited or deleted (database triggers). The screen to view them is Phase 2.
-- **Termii plumbing**: SMS and WhatsApp clients, services, job handlers and logs are built but switched off. Adding keys turns them on.
-- **Several accounts in one browser** (Slack style): up to the account limit, with an account picker when two of your accounts share a firm.
-- **Firm switcher** with "Invites for you", "Sign in with another email" and "Create a firm"; a no-firm page with the same choices.
-- **Help**: the Help menu, trial welcome emails on days 1, 3 and 7, and pages at `/help` and `/help/accounts-and-firms`.
-- **Marketing site**: landing, pricing, privacy and terms (drafts), sitemap, share image.
-- **Security pass**: findings fixed; pinned packages for known advisories.
+### Several firms and accounts
+- [x] One account, many firms, with a role in each.
+- [x] Up to several accounts (different emails) signed in at once in one browser, Slack style.
+- [x] "Use this firm as" picker when two of your accounts belong to the same firm.
+- [x] Firm switcher: your firms grouped by email, "Invites for you" with Join, "Sign in with another email", "Create a firm".
+- [x] No-firm page: pending invites, create a firm, sign in with another email, log out.
+- [x] Log out of this account, or of all accounts.
 
-### Phase 2, done so far
+### Invites and members
+- [x] Invite by email and role; a link that expires after 7 days, stored hashed. No password is ever emailed.
+- [x] New person: set name and password (verifies the email). Existing account: log in, then joined.
+- [x] Resend or cancel pending invites; pending invites count toward seats.
+- [x] Resend pace of 1 a minute; at most 30 invite emails an hour per firm.
+- [x] Members page: invite, resend, cancel, change role, deactivate, reactivate.
+- [x] Removing someone: reassign their open cases and upcoming hearings first. Nothing is deleted; they show as "Name (former member)".
+- [x] Deactivated people don't use seats or get reminders; they can be reactivated.
+- [x] People are emailed when removed or reactivated.
+- [x] The last Admin can't leave or be removed.
 
-- **Chambers plan** (₦25k a month, 3 people, 10 GB, team features). Every plan number lives in one `PLANS` config. Invites, role changes and case assignment need Chambers or higher, enforced by the API.
-- **Founding firms**: 50% off every self-serve plan. You mark firms with `pnpm --filter api founding:mark <slug>` (at most 10 firms). The price ends only when a cancelled plan's paid period ends, or after 30 days expired without paying.
-- **Renewal moves**: when the plan or price changes, the Paystack subscription is moved without a gap or a double charge. A step that fails is retried and reported to Sentry and the inspector.
-- **Plan codes** can be set per plan in the environment (`PAYSTACK_PLAN_*`); otherwise they are found or created by name.
-- **Plans page and public pricing**: four cards (one column on a phone), a "Most firms" badge on Chambers, the founding price with the full price struck through, and "Coming soon" lines (client update links, analytics).
+### Closing
+- [x] Close your account: email, password and phone erased; work keeps "Name (account closed)".
+- [x] An Admin closes the firm (types its name and their password); it can be reopened for 30 days, then everything is deleted.
+- [x] A firm whose last member closes their account is closed the same way.
+
+### Clients
+- [x] Individual or company: name, phone (stored +234…), email, address, notes.
+- [x] Create, view, edit, move to trash; search by name or phone.
+- [x] A client's page lists their cases.
+
+### Cases
+- [x] Title, suit number, case type, status, court and division, judge (picked or added), parties with roles, client, assigned lawyers.
+- [x] Suit number unique within the firm in cleaned-up form (`LD/1234/2025` = `ld 1234 2025`).
+- [x] A suit-number clash tells someone who can't see the other case to ask an Admin.
+- [x] Filters by status, court, lawyer and client; sort by next hearing.
+- [x] Admins see every case; Lawyers and Staff see only cases they're assigned to, everywhere.
+
+### Hearings and reminders
+- [x] Schedule: date, optional time, purpose.
+- [x] Record the outcome with adjournment reason and next date; the next hearing is created for you.
+- [x] Past hearings with no outcome are flagged on the dashboard.
+- [x] Upcoming hearings with a "My hearings" filter; date, court and colleague filters; month calendar.
+- [x] Cancel a hearing: it stays on the case with who, when and why; reminders skip it.
+- [x] Email reminder 24 hours before, and a 7:00 am Lagos-time digest of the day's hearings.
+
+### Case notes
+- [x] Notes with author and time, newest first.
+- [x] Recording an outcome adds a note automatically.
+- [x] Authors can edit their own note for 24 hours.
+
+### Documents
+- [x] Upload with a document type, up to 50 MB; up to 3 files at a time.
+- [x] Private storage; downloads through the API with a link that expires in 5 minutes.
+- [x] Virus scan (ClamAV) before a file can be opened; infected files are deleted and people are told.
+- [x] Text pulled out of PDF and Word (.docx) files for search; scanned files are marked "no text found".
+- [x] Rename or change type (the uploader or an Admin).
+- [x] Storage limits per plan; usage in settings; Admins emailed at 80% and 95%.
+
+### Dashboard, search and conflict check
+- [x] Dashboard: today's and this week's hearings, outcome missing, recently updated cases; only your cases if you're a Lawyer or Staff.
+- [x] Top-bar search: cases, clients, and documents by name and by the words inside them.
+- [x] Conflict check across clients and case parties, including closed and trashed, with closeness shown; printable record.
+- [x] One-click conflict check when adding a client or a party.
+
+### Onboarding, settings and help
+- [x] Dashboard checklist (client, case, hearing, invite a colleague, notification settings), can be dismissed.
+- [x] Firm settings: name, address, logo, brand colour (preset swatches only).
+- [x] Your settings: name, phone, password, change sign-in email (code to the new address), sessions.
+- [x] Notifications settings page shows what is sent today (view only).
+- [x] Help menu in the top bar; trial welcome emails on days 1, 3 and 7.
+- [x] Help pages at `/help` and `/help/accounts-and-firms`.
+
+### Trash
+- [x] Cases, clients and documents go to trash for 30 days; Admins restore; a daily job deletes them for good, files included.
+
+### Plans, trial and billing
+- [x] Plans: Solo ₦15k, **Chambers ₦25k (new)**, Firm ₦45k, Pro ₦120k a month (annual = 10 months); Enterprise by contact.
+- [x] Every plan number in one `PLANS` config used by the API and the web app.
+- [x] 14-day trial with everything, 25 GB; 1 seat for "Just me", 5 for "My firm"; banner from day 10.
+- [x] Choose a plan during the trial and keep the trial days left.
+- [x] Fewer seats than members: the Admin picks who to deactivate before paying; seats re-checked at payment.
+- [x] Trial ends unpaid → read-only with a page saying how to pay.
+- [x] Paystack webhooks; failed renewal gives 7 days' grace, then read-only.
+- [x] Upgrades at once with a prorated charge; downgrades at the next billing date.
+- [x] Cancel keeps access to the end of the paid period; "keep my plan" undoes it.
+- [x] Past payments listed in Settings → Billing.
+- [x] Plan limits enforced by the API: seats, storage, and team features (invites, role changes, assigning colleagues need Chambers or higher).
+- [x] **Founding firms (new):** 50% off every plan; marked with `pnpm --filter api founding:mark <slug>` / `founding:unmark`, at most 10.
+- [x] Founding price ends only when a cancelled plan's period ends or after 30 days expired without paying.
+- [x] Renewal moves between Paystack plans with no gap and no double charge; failures retried and reported.
+- [x] Paystack plan codes from `PAYSTACK_PLAN_*` when set, otherwise found or created by name.
+- [x] Plans page: four cards, "Most firms" on Chambers, founding price with the full price struck through, "Coming soon" lines.
+
+### Website
+- [x] Landing page, pricing page with billing FAQ, privacy and terms (drafts), sitemap, share image.
+
+### Platform and security
+- [x] Firm isolation on every query, with tests proving firm A can't see firm B.
+- [x] Soft delete, UTC storage with Lagos-time display, author names kept on notes, hearings, documents and audit entries.
+- [x] Passwords and codes hashed; codes single-use, 5 wrong tries.
+- [x] All secrets in environment variables.
+- [x] Nightly encrypted database backup job and a restore check (local; the real store needs the deploy).
+- [x] Audit log **recording**: sign-ins, failed sign-ins, account changes and every change to clients, cases, notes, documents (including views and downloads), hearings, members, invites, settings and billing. Entries can't be edited or deleted.
+- [x] Inspector at `localhost:4000/inspector`: requests, SQL (no values), jobs, errors, emails, payments.
+- [x] SMS and WhatsApp (Termii): built and switched off; adding the keys turns them on.
+- [x] Security pass done; known package advisories pinned.
 
 ---
 
-## Not built yet
+## ⏳ Not built yet
 
-### Phase 2 (in the approved order)
+### Phase 2 (in your approved order)
+1. [ ] **Full test run**: the whole API suite and every browser script.
+2. [ ] **Audit log screen**: Admins view and filter entries. (Recording is already on.)
+3. [ ] **Notification settings**: each person picks email, SMS or WhatsApp and timing (24 hours before, the morning of, both); Admins switch client notifications on or off.
+   - [ ] **SMS and WhatsApp reminders**: to assigned lawyers, and optional client updates. Needs the Termii keys to actually send.
+4. [ ] **Invoicing the firm's clients**:
+   - [ ] Line items, VAT option, due date, linked to a client and optionally a case.
+   - [ ] Statuses: draft, sent, part-paid, paid, overdue, cancelled.
+   - [ ] Paystack payment link for clients; staff record cash, transfer or USSD payments.
+   - [ ] Printable PDF with the firm's logo and colour.
+   - [ ] Daily job marks overdue invoices and emails the client.
+5. [ ] **Case update link for clients** (no login):
+   - [ ] Shows the case title for the client, court, status, next hearing, and an optional "Client update"; never outcomes or notes.
+   - [ ] Off by default; a Lawyer or Admin turns it on or revokes it; expires after 90 days unless renewed.
+   - [ ] 6-digit code to the client on each visit (10 minutes; 5 wrong tries lock it for 1 hour).
+   - [ ] Every view audited.
+6. [ ] **Excel import and export**:
+   - [ ] Import clients and cases from a template with a preview and row-by-row errors; nothing saved until confirmed.
+   - [ ] Export clients, cases, hearings and invoices; Admin exports everything as one file.
+7. [ ] **Analytics (Pro)**: cases by status and type, hearings per month, adjournments per case, invoices billed against paid.
 
-1. **Full test run.** The whole API suite and every browser script, before anything else.
-2. **Audit log screen.** Admins view and filter entries.
-3. **Notification settings and SMS/WhatsApp.** Each person picks channels and timing; Admins switch client notifications on or off; SMS and WhatsApp hearing reminders once the Termii keys arrive.
-4. **Invoicing the firm's clients.** Line items, VAT, statuses, Paystack payment links, manual payments, PDF with the firm's logo, daily overdue job and reminders.
-5. **Case update link for clients.** No login; a 6-digit code on every visit; off by default; expires after 90 days; never shows outcomes or notes; every view audited.
-6. **Excel import and export.** Import clients and cases with a preview and row errors; export clients, cases, hearings and invoices.
-7. **Analytics (Pro).** Cases by status and type, hearings per month, adjournments, invoices billed against paid.
+### After Phase 2: smart search (Pro)
+- [ ] Meaning plus keyword search over documents, notes, outcomes and case details (pgvector).
+- [ ] Filtered by firm and case access before ranking; results grouped by case with why they matched.
+- [ ] Optional AI answer citing its sources; OCR for scanned files; firms can switch it off.
 
-### After Phase 2
-
-- **Smart search (Pro):** meaning plus keyword search over documents, notes and hearings, access-filtered, grouped by case. Optional AI answer, and OCR for scanned files.
-- **Phase 3:** client portal, time tracking, "my hearings" across firms, court calendar (vacations and holidays), dark mode, mobile apps.
+### Phase 3
+- [ ] Client portal (clients log in to see cases, dates, documents, invoices).
+- [ ] Time tracking.
+- [ ] "My hearings" across all your firms.
+- [ ] Court calendar (legal vacations and public holidays per state).
+- [ ] Dark mode.
+- [ ] iOS and Android apps.
 
 ### Needs the deploy (on hold until you say)
-
-- Railway database backups switched on, and one restore tested from the Bunny backup zone.
-- Sentry DSNs set, and uptime checks on the API and the login page.
-- Every account (repo, domain, hosting, Paystack, Termii, Resend, Bunny) confirmed in your own name.
-- Real Paystack webhooks (they need a public address).
-- Wildcard subdomain and SSL test on the host.
+- [ ] Railway database backups on, and one restore tested from the Bunny backup zone.
+- [ ] Sentry on API and web, and uptime checks on the API and login page.
+- [ ] Wildcard subdomain and SSL test on the host.
+- [ ] Real Paystack webhooks (need a public address).
+- [ ] Every account (repo, domain, hosting, Paystack, Termii, Resend, Bunny) in your own name.
 
 ### Outside approvals
+- [ ] `gaskiya.ng` domain, wildcard DNS and SSL.
+- [ ] Resend domain verified (SPF, DKIM).
+- [ ] Termii sender ID "Gaskiya"; WhatsApp business account and templates.
+- [ ] Paystack live-mode verification.
+- [ ] Bunny private storage zone and token auth.
+- [ ] A tester lawyer reviews the terms and privacy policy before live payments.
 
-- `gaskiya.ng` domain, wildcard DNS and SSL.
-- Resend domain verification (SPF, DKIM).
-- Termii sender ID "Gaskiya", WhatsApp business account and templates.
-- Paystack live-mode verification.
-- Bunny private storage zone and token auth.
-- Lawyer review of the terms and privacy policy before live payments.
-
-### Smaller open items (from LATER.md)
-
-- "Show me how" guides on each onboarding step.
-- OCR for scanned PDFs and photos; text from old `.doc` files.
-- Bulk trash (with Excel import).
-- Changing a firm's web address.
-- Passkeys as a second sign-in option.
-- Business address, CAC number and a VAT statement on the site.
-- `Invoice.case` relation to fix before invoicing.
-- Tune the conflict-check thresholds with real names.
+### Smaller open items (LATER.md)
+- [ ] "Show me how" guides on each onboarding step.
+- [ ] OCR for scanned PDFs and photos; text from old `.doc` files.
+- [ ] Bulk move to trash and bulk restore (with Excel import).
+- [ ] Changing a firm's web address.
+- [ ] Passkeys as a second sign-in option.
+- [ ] Business address, CAC number and VAT statement on the website.
+- [ ] Fix the `Invoice.case` link before invoicing.
+- [ ] Tune conflict-check closeness with real names.
+- [ ] Let a Lawyer take themselves off a case in the web app (the API allows it).
