@@ -224,6 +224,11 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [ ] Real Paystack webhooks (need a public address).
 - [ ] Every account (repo, domain, hosting, Paystack, Termii, Resend, Bunny) in your own name.
 
+### Verify on staging
+
+- [ ] `ops:create-operator` refuses a known test password with `NODE_ENV=production` (local runs stop earlier on missing production settings; the same refusal in the password forms is tested).
+- [ ] A real production boot refuses to start while an account uses a known test password, and starts with `ALLOW_TEST_PASSWORD_ACCOUNTS=true` (tested as a function, not by booting).
+
 ### Outside approvals
 
 - [ ] `gaskiya.ng` domain, wildcard DNS and SSL.

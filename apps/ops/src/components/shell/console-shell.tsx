@@ -28,7 +28,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:flex">
-      <aside className="hidden w-60 shrink-0 flex-col bg-evergreen text-white lg:flex">
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto bg-evergreen text-white lg:flex">
         <div className="px-5 pt-6 pb-5">
           <p className="font-display text-lg font-semibold tracking-[0.2em]">GASKIYA</p>
           <p className="text-[0.6875rem] font-semibold tracking-[0.12em] text-champagne uppercase">
