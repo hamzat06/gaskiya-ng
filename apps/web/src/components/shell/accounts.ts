@@ -1,7 +1,8 @@
 'use client';
 import type { AccountsResponse } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
-import { api } from '@/lib/api';
+import { useEffect } from 'react';
+import { api, FIRM_ACCOUNT_KEY, firmAccountChoice } from '@/lib/api';
 import { apexUrl, firmUrl } from '@/lib/urls';
 
 /** Every account signed in on this browser, each with its firms (Slack style). */
@@ -33,3 +34,24 @@ export async function logoutAll() {
 }
 
 export const addAccountUrl = () => apexUrl('/login?add-account=1');
+
+/** Opens a firm as a given account: the firm's address remembers the choice. */
+export const firmAsUrl = (slug: string, userId: string) =>
+  firmUrl(slug, `/?as=${encodeURIComponent(userId)}`);
+
+/** Use another signed-in account for this firm, and reload as that account. */
+export function openFirmAs(userId: string) {
+  localStorage.setItem(FIRM_ACCOUNT_KEY, userId);
+  window.location.reload();
+}
+
+/** Keeps a `?as=` choice from the switcher, then tidies it out of the address bar. */
+export function useKeepAccountChoice() {
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('as')) return;
+    firmAccountChoice();
+    url.searchParams.delete('as');
+    history.replaceState(history.state, '', url.toString());
+  }, []);
+}

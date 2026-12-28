@@ -2,6 +2,7 @@ import {
   ACCOUNT_HEADER,
   ADD_ACCOUNT_HEADER,
   ApiError as ApiErrorSchema,
+  FIRM_ACCOUNT_HEADER,
   type ErrorCode,
 } from '@gaskiya/shared';
 import { API_URL, apexUrl, currentSlug } from './urls';
@@ -30,8 +31,31 @@ function accountHeaders(): Record<string, string> {
   if (account && /^\d$/.test(account)) headers[ACCOUNT_HEADER] = account;
   if (q.get('add-account') === '1') headers[ADD_ACCOUNT_HEADER] = '1';
   const slug = currentSlug();
-  if (slug) headers['x-firm-slug'] = slug;
+  if (slug) {
+    headers['x-firm-slug'] = slug;
+    const chosen = firmAccountChoice();
+    if (chosen) headers[FIRM_ACCOUNT_HEADER] = chosen;
+  }
   return headers;
+}
+
+/**
+ * On a firm's address, which signed-in account to use when more than one belongs to the firm.
+ * Kept per firm address (localStorage is per origin); `?as=<user id>` from the firm switcher sets
+ * it. The API ignores a choice that no longer fits and picks as usual.
+ */
+export const FIRM_ACCOUNT_KEY = 'gaskiya:as';
+const USER_ID = /^[\w-]{1,64}$/;
+
+export function firmAccountChoice(): string | null {
+  if (typeof window === 'undefined') return null;
+  const fromUrl = new URLSearchParams(window.location.search).get('as');
+  if (fromUrl && USER_ID.test(fromUrl)) {
+    localStorage.setItem(FIRM_ACCOUNT_KEY, fromUrl);
+    return fromUrl;
+  }
+  const kept = localStorage.getItem(FIRM_ACCOUNT_KEY);
+  return kept && USER_ID.test(kept) ? kept : null;
 }
 
 let refreshing: Promise<boolean> | null = null;

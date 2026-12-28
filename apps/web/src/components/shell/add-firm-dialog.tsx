@@ -1,13 +1,14 @@
 'use client';
 import { Building2, Mail, UserPlus } from 'lucide-react';
+import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogBody, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { WEB_URL } from '@/lib/urls';
 import { addAccountUrl } from './accounts';
 
 /**
- * "Add a firm" from the firm switcher. One login covers every firm a person belongs to,
- * so joining a firm is an invite to this email, and starting one is sign-up with the same email.
+ * "Add a firm" from the firm switcher: join one by invite to this email, start one, or sign in
+ * to another email alongside this one (several accounts in one browser).
  */
 export function AddFirmDialog({
   open,
@@ -23,57 +24,71 @@ export function AddFirmDialog({
       <DialogContent>
         <DialogHeader
           title="Add a firm"
-          description="Switch between all your firms here, without signing out, even ones under another email."
+          description="Every firm you add shows in the switcher. Move between them without signing out."
         />
-        <DialogBody className="space-y-5">
-          <section className="flex gap-3">
-            <Mail className="mt-0.5 size-5 shrink-0 text-emerald" aria-hidden />
-            <div className="min-w-0 space-y-1">
-              <h3 className="text-sm font-semibold">Join a firm you work with</h3>
-              <p className="text-sm text-muted-foreground">
-                Ask an Admin of that firm to invite{' '}
-                <span className="font-medium break-all text-foreground">{email}</span>. Open the
-                link in the invite email and the firm appears in this list.
-              </p>
-            </div>
-          </section>
+        <DialogBody className="divide-y divide-border py-0">
+          <Option icon={<Mail />} title="Join a firm you work with">
+            <p>Ask an Admin of that firm to invite this email:</p>
+            {/* Long addresses wrap after the @, never mid-word. */}
+            <p className="mt-2 rounded-lg bg-muted px-3 py-2 font-medium break-words text-foreground">
+              {email.split('@')[0]}
+              <wbr />@{email.split('@').slice(1).join('@')}
+            </p>
+            <p className="mt-2">Open the link in the invite email and the firm shows up here.</p>
+          </Option>
 
-          <section className="flex gap-3">
-            <Building2 className="mt-0.5 size-5 shrink-0 text-emerald" aria-hidden />
-            <div className="min-w-0 space-y-2">
-              <h3 className="text-sm font-semibold">Create a new firm</h3>
-              <p className="text-sm text-muted-foreground">
-                For your own chambers. It is separate from your current firms, with its own members,
-                cases and subscription.
-              </p>
-              <Button
-                size="sm"
-                onClick={() => window.location.assign(`${WEB_URL}/signup?add-firm=1`)}
-              >
-                Create a firm
-              </Button>
-            </div>
-          </section>
+          <Option icon={<Building2 />} title="Create a new firm">
+            <p>
+              For your own chambers. It has its own members, cases and subscription, separate from
+              your other firms.
+            </p>
+            <Button
+              size="sm"
+              className="mt-3"
+              onClick={() => window.location.assign(`${WEB_URL}/signup?add-firm=1`)}
+            >
+              Create a firm
+            </Button>
+          </Option>
 
-          <section className="flex gap-3 border-t border-border pt-4">
-            <UserPlus className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
-            <div className="min-w-0 space-y-2">
-              <h3 className="text-sm font-semibold">Invited with a different email?</h3>
-              <p className="text-sm text-muted-foreground">
-                Ask the firm to invite this email instead, so all your firms stay under one login.
-                Or sign out and sign in with the other email.
-              </p>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => window.location.assign(addAccountUrl())}
-              >
-                Add another account
-              </Button>
-            </div>
-          </section>
+          <Option icon={<UserPlus />} title="Invited with a different email?">
+            <p>
+              Sign in to that email as another account. You stay signed in here, and its firms show
+              in this switcher under that email.
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="mt-3"
+              onClick={() => window.location.assign(addAccountUrl())}
+            >
+              Add another account
+            </Button>
+          </Option>
         </DialogBody>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Option({
+  icon,
+  title,
+  children,
+}: {
+  icon: ReactNode;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="flex gap-3 py-5">
+      <span className="mt-0.5 shrink-0 text-emerald [&_svg]:size-5" aria-hidden>
+        {icon}
+      </span>
+      <div className="min-w-0 flex-1">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        <div className="mt-1 text-sm text-muted-foreground">{children}</div>
+      </div>
+    </section>
   );
 }

@@ -1,4 +1,9 @@
-import { ACCOUNT_HEADER, ADD_ACCOUNT_HEADER, MAX_ACCOUNTS } from '@gaskiya/shared';
+import {
+  ACCOUNT_HEADER,
+  ADD_ACCOUNT_HEADER,
+  FIRM_ACCOUNT_HEADER,
+  MAX_ACCOUNTS,
+} from '@gaskiya/shared';
 import type { Request, Response } from 'express';
 import type { PrismaService } from '../../prisma/prisma.service.js';
 import { RequestContextStore } from '../context/request-context.js';
@@ -20,7 +25,8 @@ import {
  *
  * Which account a request acts as:
  * 1. the `x-gsk-account` header, when the web app names one (pages on the main site);
- * 2. on a firm's address, the signed-in account that is an active member of that firm;
+ * 2. on a firm's address, the signed-in account that is an active member of that firm (when
+ *    several are, the one named by `x-gsk-as`, else the lowest-numbered);
  * 3. otherwise account 0, or the lowest signed-in account.
  */
 export const accessCookie = (slot: number) => (slot ? `${ACCESS_COOKIE}_${slot}` : ACCESS_COOKIE);
@@ -86,7 +92,10 @@ export function requestSlot(req: Request, prisma: PrismaService): Promise<number
         select: { userId: true },
       });
       const ids = new Set(members.map((m) => m.userId));
-      const match = slots.find((s) => ids.has(s.userId));
+      const chosen = req.header(FIRM_ACCOUNT_HEADER);
+      const match =
+        (chosen && ids.has(chosen) && slots.find((s) => s.userId === chosen)) ||
+        slots.find((s) => ids.has(s.userId));
       if (match) return match.slot;
     }
     return slots.find((s) => s.slot === 0)?.slot ?? slots[0]!.slot;

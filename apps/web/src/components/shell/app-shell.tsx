@@ -4,6 +4,7 @@ import { TwoStepResetBanner } from '@/components/settings/two-step-reset-banner'
 import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
 import { ROLE_LABEL } from '@gaskiya/shared';
 import {
+  Check,
   ChevronDown,
   LogOut,
   Menu,
@@ -31,7 +32,14 @@ import {
 import { cn } from '@/lib/utils';
 import { SearchPalette } from '@/components/search/search-palette';
 import { HelpMenu } from './help-menu';
-import { addAccountUrl, logout, logoutAll, useAccounts } from './accounts';
+import {
+  addAccountUrl,
+  logout,
+  logoutAll,
+  openFirmAs,
+  useAccounts,
+  useKeepAccountChoice,
+} from './accounts';
 import { FirmMenu } from './firm-menu';
 import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
 
@@ -64,6 +72,7 @@ export function AppShell({
       return !c;
     });
   const isAdmin = firm.membership.role === 'ADMIN';
+  useKeepAccountChoice();
 
   return (
     <div className="min-h-dvh bg-background lg:flex">
@@ -113,7 +122,12 @@ export function AppShell({
             <SearchPalette />
           </div>
           <HelpMenu />
-          <AccountMenu me={me} role={ROLE_LABEL[firm.membership.role]} isAdmin={isAdmin} />
+          <AccountMenu
+            me={me}
+            firmId={firm.id}
+            role={ROLE_LABEL[firm.membership.role]}
+            isAdmin={isAdmin}
+          />
         </header>
         <SubscriptionBanner firm={firm} />
         <TwoStepResetBanner me={me} />
@@ -257,11 +271,25 @@ function NavLink({
   );
 }
 
-function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAdmin: boolean }) {
+function AccountMenu({
+  me,
+  firmId,
+  role,
+  isAdmin,
+}: {
+  me: MeResponse;
+  firmId: string;
+  role: string;
+  isAdmin: boolean;
+}) {
   const router = useRouter();
   const first = me.user.fullName.split(' ')[0];
   const accounts = useAccounts();
   const several = (accounts.data?.accounts.length ?? 0) > 1;
+  // Signed-in accounts that also belong to this firm: pick which one this firm uses.
+  const here = (accounts.data?.accounts ?? []).filter((a) =>
+    a.firms.some((f) => f.firmId === firmId),
+  );
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -283,6 +311,29 @@ function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAd
             </span>
           </span>
         </DropdownMenuLabel>
+        {here.length > 1 ? (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+              Use this firm as
+            </DropdownMenuLabel>
+            {here.map((a) => {
+              const inUse = a.userId === me.user.id;
+              return (
+                <DropdownMenuItem
+                  key={a.userId}
+                  role="menuitemradio"
+                  aria-checked={inUse}
+                  onSelect={() => (inUse ? undefined : openFirmAs(a.userId))}
+                  className="justify-between"
+                >
+                  <span className="min-w-0 truncate">{a.email}</span>
+                  {inUse ? <Check className="!text-emerald-strong" aria-hidden /> : null}
+                </DropdownMenuItem>
+              );
+            })}
+          </>
+        ) : null}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => router.push('/settings/account')}>
           <UserRound aria-hidden /> Your account

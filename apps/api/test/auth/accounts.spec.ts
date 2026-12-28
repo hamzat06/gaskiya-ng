@@ -162,4 +162,28 @@ describe('several accounts in one browser', () => {
     expect((await browser.get('/auth/accounts')).body.accounts).toEqual([]);
     expect([...browser.cookies.keys()].filter((k) => k.startsWith('gsk_access'))).toEqual([]);
   });
+
+  it('when two accounts belong to the same firm, x-gsk-as picks which one the firm uses', async () => {
+    const a = await h.newFirm();
+    const other = await h.join(a.admin, a.slug, 'LAWYER', 'Second Account');
+    const browser = new Client(app);
+    await browser.post('/auth/login', { email: a.adminEmail, password: PASSWORD });
+    expect(await addAccount(browser, other.email)).toMatchObject({ account: 1 });
+
+    // Both belong to firm A: without a choice, the lower-numbered account is used.
+    expect(await whoOn(browser, a.slug)).toBe(a.adminEmail);
+    const accounts = (await browser.get('/auth/accounts')).body.accounts as {
+      userId: string;
+      email: string;
+    }[];
+    const second = accounts.find((x) => x.email === other.email)!;
+
+    browser.headers['x-gsk-as'] = second.userId;
+    expect(await whoOn(browser, a.slug)).toBe(other.email);
+
+    // A choice that isn't a signed-in member of this firm is ignored.
+    browser.headers['x-gsk-as'] = 'not-a-user';
+    expect(await whoOn(browser, a.slug)).toBe(a.adminEmail);
+    delete browser.headers['x-gsk-as'];
+  });
 });

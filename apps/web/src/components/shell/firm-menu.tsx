@@ -11,12 +11,11 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FirmTile } from '@/components/firm/firm-tile';
-import { useAccounts } from './accounts';
+import { firmAsUrl, useAccounts } from './accounts';
 import { AddFirmDialog } from './add-firm-dialog';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
-import { firmUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
 /** Current firm at the top of the sidebar: switch to another of the person's firms, or add one. */
@@ -111,8 +110,8 @@ export function FirmMenu({
               {a.firms.map((f) => (
                 <DropdownMenuItem
                   key={f.firmId}
-                  // The firm's address picks the account that belongs to it: no switch needed.
-                  onSelect={() => window.location.assign(firmUrl(f.slug))}
+                  // Opens the firm as this account, even if another signed-in account is in it too.
+                  onSelect={() => window.location.assign(firmAsUrl(f.slug, a.userId))}
                   className="justify-between"
                 >
                   <span className="truncate">{f.name}</span>
@@ -124,7 +123,11 @@ export function FirmMenu({
             </div>
           ))}
           <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setAdding(true)}>
+          <DropdownMenuItem
+            // Open the dialog once the menu has finished closing. Opening it in the same
+            // moment left the page unclickable after the dialog closed.
+            onSelect={() => setTimeout(() => setAdding(true), 0)}
+          >
             <Plus aria-hidden />
             Add a firm
           </DropdownMenuItem>

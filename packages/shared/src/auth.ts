@@ -169,6 +169,12 @@ export const MAX_ACCOUNTS = 5;
 export const ACCOUNT_HEADER = 'x-gsk-account';
 /** Header asking a login, sign-up or invite to add an account instead of replacing the main one. */
 export const ADD_ACCOUNT_HEADER = 'x-gsk-add-account';
+/**
+ * On a firm's address: the user id of the signed-in account to use there, when more than one of
+ * this browser's accounts belongs to the firm. Ignored if that account isn't signed in or isn't a
+ * member; the firm then decides as usual.
+ */
+export const FIRM_ACCOUNT_HEADER = 'x-gsk-as';
 
 export const SignedInAccount = z.object({
   account: z.number().int(),

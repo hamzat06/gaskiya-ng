@@ -157,7 +157,8 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Several accounts (different emails) signed in at once in one browser, Slack style: built 28 Dec.
   Up to 5; each has its own cookie pair (gsk_access_1 …) and its own refresh rotation. A firm's
   address picks the account that belongs to it. If two signed-in accounts are both members of the
-  same firm, the lower-numbered one is used there; revisit if people ask to choose.
+  same firm, "Use this firm as" in the account menu (or that firm under the other email in the
+  switcher) chooses; the choice is remembered per firm address.
 
 ## Closing a firm (28 Dec)
 

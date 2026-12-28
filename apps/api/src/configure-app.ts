@@ -23,6 +23,7 @@ export function configureApp(app: INestApplication): void {
       'x-gaskiya-upload',
       'x-gsk-account',
       'x-gsk-add-account',
+      'x-gsk-as',
     ],
     exposedHeaders: ['x-request-id'],
     maxAge: 600,
