@@ -1,6 +1,13 @@
 import { z } from 'zod';
 
-export const InspectorEntryType = z.enum(['REQUEST', 'QUERY', 'JOB', 'NOTIFICATION', 'PAYMENT', 'EXCEPTION']);
+export const InspectorEntryType = z.enum([
+  'REQUEST',
+  'QUERY',
+  'JOB',
+  'NOTIFICATION',
+  'PAYMENT',
+  'EXCEPTION',
+]);
 export type InspectorEntryType = z.infer<typeof InspectorEntryType>;
 
 export const InspectorEntry = z.object({

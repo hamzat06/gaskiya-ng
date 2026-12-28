@@ -6,6 +6,7 @@ import { AuditModule } from './audit/audit.module.js';
 import { AuthModule } from './auth/auth.module.js';
 import { BackupsModule } from './backups/backups.module.js';
 import { BillingModule } from './billing/billing.module.js';
+import { CaseLinksModule } from './case-links/case-links.module.js';
 import { CasesModule } from './cases/cases.module.js';
 import { ClientsModule } from './clients/clients.module.js';
 import { AuthGuard } from './common/auth/auth.guard.js';
@@ -68,6 +69,7 @@ import { throttleLimit, throttleTracker } from './common/http/throttle.js';
     SearchModule,
     BillingModule,
     InvoicesModule,
+    CaseLinksModule,
     BackupsModule,
     // The operator console API exists only where OPS_ENABLED=true (the ops-api deployment).
     ...(opsEnabled() ? [OpsModule] : []),

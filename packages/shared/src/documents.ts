@@ -22,9 +22,17 @@ export const DOWNLOAD_LINK_MINUTES = 5;
  */
 export const ALLOWED_UPLOADS = [
   { ext: 'pdf', mime: 'application/pdf', label: 'PDF' },
-  { ext: 'docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', label: 'Word' },
+  {
+    ext: 'docx',
+    mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    label: 'Word',
+  },
   { ext: 'doc', mime: 'application/msword', label: 'Word (old)' },
-  { ext: 'xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', label: 'Excel' },
+  {
+    ext: 'xlsx',
+    mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    label: 'Excel',
+  },
   { ext: 'txt', mime: 'text/plain', label: 'Text' },
   { ext: 'jpg', mime: 'image/jpeg', label: 'Photo' },
   { ext: 'png', mime: 'image/png', label: 'Image' },
@@ -74,7 +82,10 @@ export const UpdateDocumentBody = z
       .optional(),
     docType: DocumentType.optional(),
   })
-  .refine((v) => v.fileName !== undefined || v.docType !== undefined, 'Change the name or the type');
+  .refine(
+    (v) => v.fileName !== undefined || v.docType !== undefined,
+    'Change the name or the type',
+  );
 export type UpdateDocumentBody = z.input<typeof UpdateDocumentBody>;
 
 export const SCAN_STATUS_LABEL: Record<ScanStatus, string> = {
@@ -103,7 +114,9 @@ export const StorageUsage = z.object({
   trashBytes: z.number().int(),
   limitBytes: z.number().int().nullable(),
   documents: z.number().int(),
-  byType: z.array(z.object({ docType: DocumentType, bytes: z.number().int(), count: z.number().int() })),
+  byType: z.array(
+    z.object({ docType: DocumentType, bytes: z.number().int(), count: z.number().int() }),
+  ),
 });
 export type StorageUsage = z.infer<typeof StorageUsage>;
 

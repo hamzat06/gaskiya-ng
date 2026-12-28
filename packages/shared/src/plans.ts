@@ -6,7 +6,8 @@ import type { BillingInterval, Plan, SignupType } from './enums.js';
  * app both read PLANS; no plan price, seat count or storage size is written anywhere else.
  */
 
-export const PlanFeature = z.enum(['TEAM', 'ANALYTICS']);
+/** CLIENT_LINKS: case update links for clients (Firm plan and above, decided 28 Dec 2026). */
+export const PlanFeature = z.enum(['TEAM', 'ANALYTICS', 'CLIENT_LINKS']);
 export type PlanFeature = z.infer<typeof PlanFeature>;
 
 const GB = 1024 ** 3;
@@ -66,9 +67,8 @@ const BASE: Record<Plan, PlanBase> = {
     priceKobo: { MONTHLY: 45_000_00, ANNUAL: 450_000_00 },
     seats: 10,
     storageBytes: 25 * GB,
-    features: ['TEAM'],
-    cardLines: ['Everything in Chambers'],
-    soonLines: ['Client update links (no login)'],
+    features: ['TEAM', 'CLIENT_LINKS'],
+    cardLines: ['Everything in Chambers', 'Client update links (no login)'],
   },
   PRO: {
     label: 'Pro',
@@ -76,7 +76,7 @@ const BASE: Record<Plan, PlanBase> = {
     priceKobo: { MONTHLY: 120_000_00, ANNUAL: 1_200_000_00 },
     seats: 30,
     storageBytes: 100 * GB,
-    features: ['TEAM', 'ANALYTICS'],
+    features: ['TEAM', 'ANALYTICS', 'CLIENT_LINKS'],
     cardLines: ['Everything in Firm'],
     soonLines: ['Analytics dashboard'],
   },
@@ -86,7 +86,7 @@ const BASE: Record<Plan, PlanBase> = {
     priceKobo: null,
     seats: null,
     storageBytes: null,
-    features: ['TEAM', 'ANALYTICS'],
+    features: ['TEAM', 'ANALYTICS', 'CLIENT_LINKS'],
     cardLines: ['Unlimited people and storage', 'Onboarding and support agreement'],
   },
 };

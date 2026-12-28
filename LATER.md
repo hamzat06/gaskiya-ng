@@ -207,3 +207,11 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Shared UI package (`packages/ui`) instead of the primitives copied into `apps/ops`.
 - Sentry for `apps/ops`.
 - Operator management in the console (add, disable operators); today it's the CLI and the database.
+
+## From the case update link (28 Dec)
+
+- Codes by SMS once Termii is on (SPEC: "phone once SMS is on").
+- Email the lawyer 7 days before a client link expires.
+- Share the link to WhatsApp from the case page.
+- Nightly sweep of used or expired link codes and visits (small tables; links' own rows stay).
+- The firm's logo and contact details on the client's page.

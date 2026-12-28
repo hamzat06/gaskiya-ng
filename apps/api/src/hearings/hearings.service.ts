@@ -374,7 +374,12 @@ export class HearingsService {
         action: 'hearing.outcome_recorded',
         entity: 'hearing',
         entityId: id,
-        changes: { caseId: h.caseId, adjourned: !!body.adjourned, nextHearingId: nextId },
+        changes: {
+          caseId: h.caseId,
+          adjourned: !!body.adjourned,
+          nextHearingId: nextId,
+          clientUpdate: !!body.clientUpdate,
+        },
       });
       return { nextId };
     });
@@ -538,6 +543,8 @@ function outcomeData(me: CurrentMember, body: OutcomeInput, now: Date) {
     outcomeRecordedAt: now,
     recordedById: me.userId,
     recordedByName: me.userName,
+    clientUpdate: body.clientUpdate,
+    clientUpdateByName: body.clientUpdate ? me.userName : null,
   };
 }
 

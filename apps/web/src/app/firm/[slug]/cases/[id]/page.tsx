@@ -22,6 +22,7 @@ import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { AssigneePicker } from '@/components/cases/case-form';
+import { ClientLinkCard } from '@/components/cases/client-link-card';
 import { CaseDocuments } from '@/components/documents/case-documents';
 import { CaseHearings } from '@/components/hearings/case-hearings';
 import { CaseNotes } from '@/components/notes/case-notes';
@@ -179,6 +180,8 @@ export default function CasePage() {
           </Card>
 
           <Assignees c={c} canEdit={role !== 'STAFF' && !readOnly} />
+
+          <ClientLinkCard caseId={c.id} clientId={c.client.id} readOnly={readOnly} />
 
           <Card>
             <CardHeader id="parties-heading" title="Parties" />

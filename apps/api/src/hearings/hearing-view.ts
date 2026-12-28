@@ -31,6 +31,8 @@ export const hearingSelect = {
   clientToldAt: true,
   clientToldById: true,
   clientToldByName: true,
+  clientUpdate: true,
+  clientUpdateByName: true,
   nextHearing: {
     select: {
       id: true,
@@ -85,6 +87,8 @@ export function toHearing(
     cancelReason: h.cancelReason,
     clientToldAt: h.clientToldAt?.toISOString() ?? null,
     clientToldByName: h.clientToldByName ? label(h.clientToldById, h.clientToldByName) : null,
+    clientUpdate: h.clientUpdate,
+    clientUpdateByName: h.clientUpdate ? h.clientUpdateByName : null,
     nextHearing: h.nextHearing
       ? {
           id: h.nextHearing.id,

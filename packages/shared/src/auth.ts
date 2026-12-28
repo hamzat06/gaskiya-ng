@@ -354,6 +354,10 @@ export const ErrorCode = z.enum([
   'TOO_MANY_ACCOUNTS',
   // A member whose session hasn't signed in to this firm: password (and code) first.
   'FIRM_SIGN_IN_REQUIRED',
+  // Case update link (28 Dec 2026): the link no longer works; the 30-minute visit ended.
+  'LINK_GONE',
+  'VISIT_ENDED',
+  'EMAIL_FAILED',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

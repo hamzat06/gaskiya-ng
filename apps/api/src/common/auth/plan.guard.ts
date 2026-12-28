@@ -8,6 +8,7 @@ import { REQUIRES_FEATURE } from './decorators.js';
 const WHAT: Record<PlanFeature, string> = {
   TEAM: 'Working as a team (inviting people, roles, assigning cases)',
   ANALYTICS: 'Analytics',
+  CLIENT_LINKS: 'Client update links',
 };
 
 /** "Working as a team … needs the Chambers plan or higher." The plan comes from PLANS. */

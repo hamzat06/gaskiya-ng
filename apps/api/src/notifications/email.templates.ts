@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL } from '@gaskiya/shared';
+import { ANTI_PHISHING_LINE, CASE_LINK_CODE_MINUTES, SUPPORT_EMAIL } from '@gaskiya/shared';
 /**
  * Transactional email content. Plain words, one action each. HTML is kept simple for every
  * mail client; the text version is always sent too.
@@ -670,6 +670,42 @@ export function invoiceReminderTemplate(f: InvoiceEmailFacts): RenderedEmail {
       `Invoice ${f.number} is overdue`,
       `<p>Dear ${esc(f.clientName)},</p><p>This is a reminder that invoice <strong>${esc(f.number)}</strong> from ${esc(f.firmName)} was due on ${esc(f.dueDate)}. The balance is <strong>${esc(f.balance)}</strong>. The invoice is attached.</p>${pay.html}<p style="color:#4b5550;font-size:13px">If you have already paid, thank you, and please ignore this email.</p>`,
       invoiceFooter(f.firmName),
+    ),
+  };
+}
+
+const antiPhishing = `<p style="margin:16px 0 0;padding:10px 12px;background:#f7f5ee;border-radius:6px;font-size:13px;color:#1a1f1d"><strong>${esc(ANTI_PHISHING_LINE)}</strong></p>`;
+
+/** The client's case update link, emailed by the firm (SPEC "Case update link"). */
+export function caseLinkTemplate(p: {
+  firmName: string;
+  firmEmail: string;
+  clientTitle: string;
+  url: string;
+}): RenderedEmail {
+  return {
+    template: 'client.case-link',
+    subject: `${p.firmName}: follow your matter online`,
+    replyTo: p.firmEmail,
+    text: `${p.firmName} has given you a link to follow your matter "${p.clientTitle}": the court, its status and the next hearing date.\n\nOpen it here: ${p.url}\n\nEach time you open it, we email you a 6-digit code to enter. The link works for 90 days.\n\n${ANTI_PHISHING_LINE}\n\nTo ask about your matter, reply to this email to reach ${p.firmName}.`,
+    html: layout(
+      'Follow your matter online',
+      `<p>${esc(p.firmName)} has given you a link to follow your matter <strong>${esc(p.clientTitle)}</strong>: the court, its status and the next hearing date.</p><p><a href="${esc(p.url)}" style="display:inline-block;background:#047857;color:#ffffff;padding:10px 16px;border-radius:6px;text-decoration:none;font-weight:600">Open your case update</a></p><p style="color:#4b5550;font-size:13px">Each time you open it, we email you a 6-digit code to enter. The link works for 90 days.</p>${antiPhishing}`,
+      `To ask about your matter, reply to this email to reach ${esc(p.firmName)}. Sent for ${esc(p.firmName)} by Gaskiya.`,
+    ),
+  };
+}
+
+/** The 6-digit code for one visit to a case update link. */
+export function caseLinkCodeTemplate(p: { firmName: string; code: string }): RenderedEmail {
+  return {
+    template: 'client.case-link-code',
+    subject: `${p.code} is your code to view your case update`,
+    text: `Your code to view your case update from ${p.firmName} is ${p.code}. It expires in ${CASE_LINK_CODE_MINUTES} minutes.\n\n${ANTI_PHISHING_LINE}\n\nIf you didn't open the link, you can ignore this email.`,
+    html: layout(
+      'Your code',
+      `<p>Enter this code to view your case update from ${esc(p.firmName)}. It expires in ${CASE_LINK_CODE_MINUTES} minutes.</p>${codeBlock(p.code)}${antiPhishing}<p style="color:#4b5550;font-size:13px">If you didn't open the link, you can ignore this email.</p>`,
+      `Sent for ${esc(p.firmName)} by Gaskiya.`,
     ),
   };
 }

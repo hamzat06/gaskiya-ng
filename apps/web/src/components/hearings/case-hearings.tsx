@@ -177,6 +177,11 @@ function TimelineItem({ h, last }: { h: Hearing; last: boolean }) {
                 {h.adjournmentReason ? `. Reason: ${h.adjournmentReason}` : ''}
               </p>
             ) : null}
+            {h.clientUpdate ? (
+              <p className="mt-1.5 border-l-2 border-emerald pl-2 text-[0.8125rem] whitespace-pre-wrap">
+                <span className="font-medium">On the client link:</span> {h.clientUpdate}
+              </p>
+            ) : null}
             {h.recordedByName && h.outcomeRecordedAt ? (
               <p className="mt-1 text-xs text-muted-foreground">
                 Recorded by {h.recordedByName}, {formatDateTime(h.outcomeRecordedAt)}

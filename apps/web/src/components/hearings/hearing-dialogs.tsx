@@ -1,6 +1,7 @@
 'use client';
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
+  type CaseLinkStatus,
   addDays,
   formatDateKey,
   type Hearing,
@@ -10,10 +11,11 @@ import {
   OutcomeBody,
   type OutcomeResponse,
 } from '@gaskiya/shared';
-import { useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useRef, useState } from 'react';
 import { type FieldValues, useForm, type UseFormRegister } from 'react-hook-form';
 import type { z } from 'zod';
+import { caseLinkKey } from '@/components/cases/client-link-card';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -352,6 +354,13 @@ export function OutcomeDialog({
   const [tell, setTell] = useState(false);
   const correcting = mode === 'correct';
   const clientUpdate = useClientUpdate(hearing.caseId, open && !correcting);
+  // The "Client update" box appears only while the case's client link is on.
+  const link = useQuery({
+    queryKey: caseLinkKey(hearing.caseId),
+    queryFn: () => api<CaseLinkStatus>(`/cases/${hearing.caseId}/link`),
+    enabled: open,
+  });
+  const linkOn = link.data?.state === 'ON' || !!hearing.clientUpdate;
   const weekend = useWeekendCheck();
   const formRef = useRef<HTMLFormElement>(null);
   const defaults = (): OutcomeValues =>
@@ -360,6 +369,7 @@ export function OutcomeDialog({
           outcome: hearing.outcome ?? '',
           adjourned: hearing.adjourned,
           adjournmentReason: hearing.adjournmentReason ?? '',
+          clientUpdate: hearing.clientUpdate ?? '',
           next: hearing.nextHearing
             ? {
                 date: hearing.nextHearing.date,
@@ -373,6 +383,7 @@ export function OutcomeDialog({
           outcome: '',
           adjourned: false,
           adjournmentReason: '',
+          clientUpdate: '',
           next: {
             date: '',
             time: hearing.time ?? '',
@@ -395,7 +406,9 @@ export function OutcomeDialog({
     try {
       const res = await api<OutcomeResponse>(`/hearings/${hearing.id}/outcome`, {
         method: correcting ? 'PUT' : 'POST',
-        body: values.adjourned ? values : { outcome: values.outcome, adjourned: false },
+        body: values.adjourned
+          ? values
+          : { outcome: values.outcome, adjourned: false, clientUpdate: values.clientUpdate },
       });
       const status = clientUpdate.data;
       if (!correcting && tell && res.nextHearing && status && !status.blocked)
@@ -474,6 +487,25 @@ export function OutcomeDialog({
               />
               Adjourned to another date
             </label>
+
+            {linkOn ? (
+              <Field
+                id="clientUpdate"
+                label="Client update"
+                optional
+                hint="Shown on the client's case update link. Write it for the client: the outcome above is never shown to them."
+                error={formState.errors.clientUpdate?.message}
+              >
+                <Textarea
+                  id="clientUpdate"
+                  rows={3}
+                  maxLength={1000}
+                  aria-invalid={!!formState.errors.clientUpdate}
+                  placeholder="For example: The court heard your witness. The next date is fixed."
+                  {...register('clientUpdate')}
+                />
+              </Field>
+            ) : null}
 
             {adjourned ? (
               <div className="space-y-4 rounded-xl border border-border p-4">

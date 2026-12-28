@@ -289,11 +289,21 @@ For Gaskiya staff, not firms. A separate Next.js app (`apps/ops`) on `ops.gaskiy
 
 A Bolt-style link a firm can send a client to follow one case, with no account. Added 28 Dec 2026; the full client portal stays in Phase 3.
 
-- [ ] It never shows hearing outcomes or case notes: those can hold privileged information.
-- [ ] It shows: the case title as the firm labels it for the client, court, current status, next hearing date, and an optional "Client update" text the lawyer writes separately when recording an outcome (empty unless they fill it in).
-- [ ] Off by default per case. A Lawyer or Admin turns it on and can revoke it at any time. It expires after 90 days unless renewed.
-- [ ] Every visit asks for a 6-digit code sent to the client's email on file (phone once SMS is on). The code lasts 10 minutes; 5 wrong tries lock the link for 1 hour.
-- [ ] Every view is written to the audit log.
+- [x] It never shows hearing outcomes or case notes: those can hold privileged information. Nor adjournment reasons, documents, parties, the suit number, lawyers' names or the firm's own case title.
+- [x] It shows: the case title as the firm labels it for the client, court, current status, next hearing date, and an optional "Client update" text the lawyer writes separately when recording an outcome (empty unless they fill it in).
+- [x] Off by default per case. A Lawyer or Admin turns it on and can revoke it at any time. It expires after 90 days unless renewed.
+- [x] Every visit asks for a 6-digit code sent to the client's email on file (phone once SMS is on). The code lasts 10 minutes; 5 wrong tries lock the link for 1 hour.
+- [x] Every view is written to the audit log.
+
+Decided 28 Dec 2026, built the same day:
+
+- [x] Firm plan and above (`CLIENT_LINKS`); the trial has everything. On a lower plan links stop working but are kept; turning off always works.
+- [x] Turning on needs the client's recorded consent ("Agreed to receive updates") and an email address. The client title is pre-filled with the case title, and the lawyer must tick "this is what the client will see" (also when changing it later).
+- [x] `gaskiya.ng/case-update#<token>`: the token sits in the fragment and leaves the address bar once read; only its SHA-256 hash is stored. The link is shown once to copy; **Email to client** and **Get a new link** make a fresh one and the old one stops working.
+- [x] After the right code the page stays open 30 minutes in that browser tab; a new tab or visit needs a new code. Codes: one a minute, 5 an hour per link.
+- [x] "Gaskiya will never ask for a password or payment on this page." on the page, the link email and the code email.
+- [x] Every view, code sent, wrong code, lock and change is on the case's History. The client update is shown under the outcome on the firm's side as "On the client link".
+- [x] The page is `no-store`, `no-referrer` and `noindex`.
 
 ### SMS and WhatsApp reminders (Termii)
 

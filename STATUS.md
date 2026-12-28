@@ -191,11 +191,12 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 4d. [x] **Operator console** (28 Dec): `apps/ops` on ops.gaskiya.ng, served by the API's `/ops/*` module only when `OPS_ENABLED=true`, through the console's proxy (shared secret, real IP, no firm cookies). Separate operator accounts with mandatory two-step; CLI `ops:create-operator` and `ops:reset-two-step --reason`. Dashboard (MRR in ₦, trials ending, failed payments, sign-ups, emails today), Firms and firm detail (counts only, no client data), Operations (emails per day vs `EMAIL_DAILY_LIMIT` with 70%/90% alerts, failed jobs redacted, backups), Enquiries, Activity (insert-only log). Actions with a reason: founding, extend trial, resend verification/invite. Screens: docs/screens/ops/.
    - [x] Only Resend sends count toward the email limit.
    - [x] Production safety: `db:seed:demo` (local demo firm) and test helpers refuse outside development/test; test passwords refused in production and flagged everywhere; production won't start with a flagged account (`ALLOW_TEST_PASSWORD_ACCOUNTS` for emergencies); operator passwords 14+ characters.
-5. [ ] **Case update link for clients** (no login):
-   - [ ] Shows the case title for the client, court, status, next hearing, and an optional "Client update"; never outcomes or notes.
-   - [ ] Off by default; a Lawyer or Admin turns it on or revokes it; expires after 90 days unless renewed.
-   - [ ] 6-digit code to the client on each visit (10 minutes; 5 wrong tries lock it for 1 hour).
-   - [ ] Every view audited.
+5. [x] **Case update link for clients** (no login, 28 Dec):
+   - [x] Shows the case title for the client, court, status, next hearing, and an optional "Client update"; never outcomes or notes.
+   - [x] Off by default; a Lawyer or Admin turns it on or revokes it; expires after 90 days unless renewed.
+   - [x] 6-digit code to the client on each visit (10 minutes; 5 wrong tries lock it for 1 hour).
+   - [x] Every view audited.
+   - [x] Firm plan and above; consent + email required; confirmed client title; link shown once (hash only), "Get a new link" / "Email to client"; 30 minutes open after the right code; anti-phishing line on the page and both emails. Screens: docs/screens/case-link/.
 6. [ ] **Excel import and export**:
    - [ ] Import clients and cases from a template with a preview and row-by-row errors; nothing saved until confirmed.
    - [ ] Export clients, cases, hearings and invoices; Admin exports everything as one file.

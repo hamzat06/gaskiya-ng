@@ -315,6 +315,7 @@ model Firm {
   sessionFirms         SessionFirm[]
   pushSubscriptions    PushSubscription[]
   invites              Invite[]
+  caseLinks            CaseLink[]
   clients              Client[]
   cases                Case[]
   caseParties          CaseParty[]
@@ -554,6 +555,7 @@ model Case {
   notes       CaseNote[]
   documents   Document[]
   invoices    Invoice[]
+  link        CaseLink?
 
   @@unique([firmId, suitNumberNorm])
   @@unique([firmId, id])
@@ -600,34 +602,37 @@ model CaseAssignment {
 }
 
 model Hearing {
-  id                String         @id @default(uuid(7)) @db.Uuid
-  firmId            String         @map("firm_id") @db.Uuid
-  caseId            String         @map("case_id") @db.Uuid
-  date              DateTime       @db.Date // calendar date in Africa/Lagos
-  time              String? // "HH:mm" Lagos wall-clock time, optional
-  startsAt          DateTime       @map("starts_at") @db.Timestamptz(3) // UTC instant used for reminders and sorting
-  purpose           HearingPurpose
-  purposeDetail     String?        @map("purpose_detail")
-  outcome           String?
-  adjournmentReason String?        @map("adjournment_reason")
-  outcomeRecordedAt DateTime?      @map("outcome_recorded_at") @db.Timestamptz(3)
-  nextHearingId     String?        @unique @map("next_hearing_id") @db.Uuid
-  createdById       String?        @map("created_by") @db.Uuid
-  createdByName     String         @map("created_by_name")
-  recordedById      String?        @map("recorded_by") @db.Uuid
-  recordedByName    String?        @map("recorded_by_name")
+  id                 String         @id @default(uuid(7)) @db.Uuid
+  firmId             String         @map("firm_id") @db.Uuid
+  caseId             String         @map("case_id") @db.Uuid
+  date               DateTime       @db.Date // calendar date in Africa/Lagos
+  time               String? // "HH:mm" Lagos wall-clock time, optional
+  startsAt           DateTime       @map("starts_at") @db.Timestamptz(3) // UTC instant used for reminders and sorting
+  purpose            HearingPurpose
+  purposeDetail      String?        @map("purpose_detail")
+  outcome            String?
+  adjournmentReason  String?        @map("adjournment_reason")
+  outcomeRecordedAt  DateTime?      @map("outcome_recorded_at") @db.Timestamptz(3)
+  nextHearingId      String?        @unique @map("next_hearing_id") @db.Uuid
+  createdById        String?        @map("created_by") @db.Uuid
+  createdByName      String         @map("created_by_name")
+  recordedById       String?        @map("recorded_by") @db.Uuid
+  recordedByName     String?        @map("recorded_by_name")
   /// Taken off the list (it stays on the case's history). Reminders and lists skip it.
-  cancelledAt       DateTime?      @map("cancelled_at") @db.Timestamptz(3)
-  cancelledById     String?        @map("cancelled_by") @db.Uuid
-  cancelledByName   String?        @map("cancelled_by_name")
-  cancelReason      String?        @map("cancel_reason")
+  cancelledAt        DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById      String?        @map("cancelled_by") @db.Uuid
+  cancelledByName    String?        @map("cancelled_by_name")
+  cancelReason       String?        @map("cancel_reason")
   /// The client was told about this hearing (reset when the date or time changes).
-  clientToldAt      DateTime?      @map("client_told_at") @db.Timestamptz(3)
-  clientToldById    String?        @map("client_told_by") @db.Uuid
-  clientToldByName  String?        @map("client_told_by_name")
-  externalRef       String?        @map("external_ref") // CauseList.ng, later
-  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+  clientToldAt       DateTime?      @map("client_told_at") @db.Timestamptz(3)
+  clientToldById     String?        @map("client_told_by") @db.Uuid
+  clientToldByName   String?        @map("client_told_by_name")
+  /// Optional text for the client's case update link, written with the outcome (28 Dec 2026). Never the outcome itself.
+  clientUpdate       String?        @map("client_update")
+  clientUpdateByName String?        @map("client_update_by_name")
+  externalRef        String?        @map("external_ref") // CauseList.ng, later
+  createdAt          DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt          DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   firm            Firm      @relation(fields: [firmId], references: [id], onDelete: Restrict)
   case            Case      @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
@@ -997,6 +1002,71 @@ model NotificationPreference {
 
   @@unique([firmId, membershipId])
   @@map("notification_preferences")
+}
+
+/**
+ * Case update link for clients (SPEC "Case update link", built 28 Dec 2026). One per case. The
+ * token is only stored as a SHA-256 hash; "Get a new link" or emailing the link replaces it, and
+ * the old link stops working. Off by default; expires 90 days after turning on or renewing.
+ */
+model CaseLink {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  firmId        String    @map("firm_id") @db.Uuid
+  caseId        String    @map("case_id") @db.Uuid
+  tokenHash     String    @unique @map("token_hash")
+  /// The case title as the firm labels it for the client, confirmed when turned on.
+  clientTitle   String    @map("client_title")
+  expiresAt     DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt     DateTime? @map("revoked_at") @db.Timestamptz(3)
+  /// Wrong codes since the last right one; 5 lock the link for an hour.
+  failedTries   Int       @default(0) @map("failed_tries")
+  lockedUntil   DateTime? @map("locked_until") @db.Timestamptz(3)
+  lastViewedAt  DateTime? @map("last_viewed_at") @db.Timestamptz(3)
+  viewCount     Int       @default(0) @map("view_count")
+  createdById   String?   @map("created_by") @db.Uuid
+  createdByName String    @map("created_by_name")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm   Firm            @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  case   Case            @relation(fields: [firmId, caseId], references: [firmId, id], onDelete: Cascade)
+  codes  CaseLinkCode[]
+  visits CaseLinkVisit[]
+
+  @@unique([firmId, caseId])
+  @@unique([firmId, id])
+  @@map("case_links")
+}
+
+/// A 6-digit code emailed to the client for one visit. HMAC-hashed, single-use, 10 minutes.
+model CaseLinkCode {
+  id        String    @id @default(uuid(7)) @db.Uuid
+  firmId    String    @map("firm_id") @db.Uuid
+  linkId    String    @map("link_id") @db.Uuid
+  codeHash  String    @map("code_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(3)
+  usedAt    DateTime? @map("used_at") @db.Timestamptz(3)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  link CaseLink @relation(fields: [firmId, linkId], references: [firmId, id], onDelete: Cascade)
+
+  @@index([linkId, createdAt])
+  @@map("case_link_codes")
+}
+
+/// After the right code, the page stays open 30 minutes in that browser tab (token hashed).
+model CaseLinkVisit {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  firmId    String   @map("firm_id") @db.Uuid
+  linkId    String   @map("link_id") @db.Uuid
+  tokenHash String   @unique @map("token_hash")
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  link CaseLink @relation(fields: [firmId, linkId], references: [firmId, id], onDelete: Cascade)
+
+  @@index([linkId])
+  @@map("case_link_visits")
 }
 
 /**

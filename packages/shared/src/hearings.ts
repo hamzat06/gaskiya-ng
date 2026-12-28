@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { PersonRef } from './cases.js';
 import { CaseStatus, HearingPurpose } from './enums.js';
+import { CLIENT_UPDATE_MAX } from './case-links.js';
 
 // ───────────── Labels ─────────────
 
@@ -85,6 +86,13 @@ export const OutcomeBody = z
       .nullish()
       .transform((v) => (v ? v : null)),
     next: NextHearingBody.nullish().transform((v) => v ?? null),
+    /** For the client's case update link only; never the outcome. Empty shows nothing new. */
+    clientUpdate: z
+      .string()
+      .trim()
+      .max(CLIENT_UPDATE_MAX, 'Keep this under 1,000 characters')
+      .nullish()
+      .transform((v) => (v ? v : null)),
   })
   .superRefine((v, ctx) => {
     if (!v.adjourned) return;
@@ -176,6 +184,9 @@ export const Hearing = z.object({
   /** The client was sent an update about this hearing (its current date and time). */
   clientToldAt: z.iso.datetime().nullable(),
   clientToldByName: z.string().nullable(),
+  /** Shown on the client's case update link (written with the outcome). */
+  clientUpdate: z.string().nullable(),
+  clientUpdateByName: z.string().nullable(),
   nextHearing: z
     .object({
       id: z.string(),

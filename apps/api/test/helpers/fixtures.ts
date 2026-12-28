@@ -192,6 +192,32 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       auth: 'fixture',
     },
   });
+  const caseLink = await unscoped.caseLink.create({
+    data: {
+      firmId: firm.id,
+      caseId: kase.id,
+      tokenHash: `link-${n}`,
+      clientTitle: `${label} matter`,
+      expiresAt: new Date(Date.now() + 90 * 864e5),
+      createdByName: user.fullName,
+    },
+  });
+  await unscoped.caseLinkCode.create({
+    data: {
+      firmId: firm.id,
+      linkId: caseLink.id,
+      codeHash: `code-${n}`,
+      expiresAt: new Date(Date.now() + 600_000),
+    },
+  });
+  await unscoped.caseLinkVisit.create({
+    data: {
+      firmId: firm.id,
+      linkId: caseLink.id,
+      tokenHash: `visit-${n}`,
+      expiresAt: new Date(Date.now() + 1_800_000),
+    },
+  });
   await unscoped.auditLog.create({
     data: {
       firmId: firm.id,
