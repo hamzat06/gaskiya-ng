@@ -111,6 +111,12 @@ function FocusHearing({ h }: { h: Hearing }) {
             {purposeText(h)} <HearingStateBadge h={h} />
           </p>
           <p className="text-sm text-muted-foreground">{whenText(h)}</p>
+          {h.clientToldAt ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">
+              Client told{h.clientToldByName ? ` by ${h.clientToldByName}` : ''},{' '}
+              {formatDateTime(h.clientToldAt)}
+            </p>
+          ) : null}
         </div>
       </div>
       <div className="flex flex-wrap gap-2">
@@ -168,6 +174,12 @@ function TimelineItem({ h, last }: { h: Hearing; last: boolean }) {
               </p>
             ) : null}
           </div>
+        ) : null}
+        {h.clientToldAt && h.state !== 'CANCELLED' ? (
+          <p className="mt-1 text-xs text-muted-foreground">
+            Client told{h.clientToldByName ? ` by ${h.clientToldByName}` : ''},{' '}
+            {formatDateTime(h.clientToldAt)}
+          </p>
         ) : null}
         {h.state === 'CANCELLED' ? (
           <div className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-[0.8125rem] text-muted-foreground">

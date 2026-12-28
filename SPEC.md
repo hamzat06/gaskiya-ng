@@ -269,14 +269,14 @@ A Bolt-style link a firm can send a client to follow one case, with no account. 
 
 The Termii plumbing was built early, switched off, on 28 Dec 2026 (CLAUDE.md "Notification channels"): client, SMS and WhatsApp services, logging, staging number list, and hearing reminders for people who chose SMS or WhatsApp. Choosing channels is still Phase 2, so nothing is sent by SMS or WhatsApp until then.
 
-- [ ] Hearing reminders by SMS and WhatsApp to assigned lawyers, and optionally “notify client” updates to clients.
-- [ ] Sent through the job queue with retries; each send logged with delivery status.
-- [ ] If WhatsApp approval is not through yet, the channel stays off and email plus SMS run.
+- [x] Hearing reminders by SMS and WhatsApp to assigned lawyers, and optionally “notify client” updates to clients. Built 28 Dec 2026 and switched off until the Termii keys are added. Client updates are a fixed message: “{Firm}: Your matter {case} is next in {court} on {date} for {purpose}.” (the firm name from firm settings; never note text or adjournment reasons). They go by email today, plus SMS and WhatsApp once those are on.
+- [x] Sent through the job queue with retries; each send logged with its status from Termii’s answer (SENT, FAILED or SKIPPED). Termii delivery receipts: LATER.md.
+- [x] If WhatsApp approval is not through yet, the channel stays off and email plus SMS run. WhatsApp counts as available only once `TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER` is set too.
 
 ### Notification settings
 
-- [ ] Each user picks channels (email, SMS, WhatsApp) and timing (24 hours before, the morning of, both).
-- [ ] Admins set whether client notifications are on for the firm.
+- [x] Each user picks channels (email, SMS, WhatsApp) and timing (24 hours before, the morning of, both). The default is email, both times. The API refuses SMS or WhatsApp while they’re off, and needs a phone number on the account for them. The morning-of email is the 7:00 am digest; by SMS or WhatsApp it is one short message per hearing. If none of a person’s chosen channels can send, email goes.
+- [x] Admins set whether client notifications are on for the firm (“Send updates to clients”, off by default). Added 28 Dec 2026: who can send is Admins and Lawyers assigned to the case, plus a second Admin setting, “Staff assigned to the case can send updates” (off by default). Each client has “Agreed to receive updates” (yes/no, when, who recorded it), editable by anyone who can edit the client; nothing is sent without it. The API enforces all of this, and every change is audited.
 
 ### Audit log
 

@@ -230,9 +230,11 @@ export class HearingsService {
         throw Errors.conflict('This hearing already has an outcome. Correct the outcome instead.');
       if (h.cancelledAt) throw Errors.conflict(CANCELLED);
       const data = schedule(body);
+      // A moved hearing (or a new purpose) means the client's update is out of date: they can be told again.
+      const moved = changedFields(h, data).length > 0;
       const { count } = await tx.hearing.updateMany({
         where: { id, outcomeRecordedAt: null, cancelledAt: null },
-        data,
+        data: moved ? { ...data, ...NOT_TOLD } : data,
       });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
       const fields = changedFields(h, data).filter((f) => f !== 'startsAt');
@@ -408,7 +410,11 @@ export class HearingsService {
 
       let next = h.nextHearing?.id ?? null;
       if (body.adjourned && body.next) {
-        if (next) await tx.hearing.update({ where: { id: next }, data: schedule(body.next) });
+        if (next)
+          await tx.hearing.update({
+            where: { id: next },
+            data: { ...schedule(body.next), ...NOT_TOLD },
+          });
         else next = await this.createNext(tx, me, h.caseId, id, body.next);
       } else if (next) {
         await tx.hearing.delete({ where: { id: next } });
@@ -503,6 +509,9 @@ export class HearingsService {
   }
 }
 
+/** Clears "client told", so a moved hearing can be sent to the client again. */
+const NOT_TOLD = { clientToldAt: null, clientToldById: null, clientToldByName: null };
+
 /** "Recently updated cases" on the dashboard follow hearing activity too. */
 async function touchCase(tx: ScopedTx, caseId: string) {
   await tx.case.update({
@@ -560,10 +569,15 @@ function outcomeNote(h: HearingRow, body: OutcomeInput): string {
 /** Labels for whoever scheduled, recorded or cancelled each hearing. */
 function hearingLabels(
   db: Parameters<typeof authorLabels>[0],
-  rows: { createdById: string | null; recordedById: string | null; cancelledById: string | null }[],
+  rows: {
+    createdById: string | null;
+    recordedById: string | null;
+    cancelledById: string | null;
+    clientToldById: string | null;
+  }[],
 ): Promise<AuthorLabel> {
   return authorLabels(
     db,
-    rows.flatMap((h) => [h.createdById, h.recordedById, h.cancelledById]),
+    rows.flatMap((h) => [h.createdById, h.recordedById, h.cancelledById, h.clientToldById]),
   );
 }

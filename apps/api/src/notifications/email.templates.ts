@@ -18,13 +18,15 @@ const esc = (s: string) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
 
-function layout(title: string, body: string): string {
+const supportFooter = `Questions? Reply to this email or write to <a href="mailto:${SUPPORT_EMAIL}" style="color:#047857">${SUPPORT_EMAIL}</a>.`;
+
+function layout(title: string, body: string, footer = supportFooter): string {
   return `<!doctype html><html><body style="margin:0;background:#f7f5ee;font-family:Inter,Arial,sans-serif;color:#1a1f1d">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px 12px">
 <table role="presentation" width="100%" style="max-width:520px;background:#ffffff;border-radius:8px;overflow:hidden">
 <tr><td style="background:#012821;color:#ffffff;padding:16px 24px;font-size:18px;font-weight:600">Gaskiya<span style="color:#c8a05a">.</span></td></tr>
 <tr><td style="padding:24px"><h1 style="font-size:18px;margin:0 0 12px">${esc(title)}</h1>${body}</td></tr>
-<tr><td style="padding:14px 24px;border-top:1px solid #e7e4da;color:#4b5550;font-size:13px">Questions? Reply to this email or write to <a href="mailto:${SUPPORT_EMAIL}" style="color:#047857">${SUPPORT_EMAIL}</a>.</td></tr>
+<tr><td style="padding:14px 24px;border-top:1px solid #e7e4da;color:#4b5550;font-size:13px">${footer}</td></tr>
 </table></td></tr></table></body></html>`;
 }
 
@@ -582,6 +584,29 @@ export function enterpriseEnquiryTemplate(p: {
         .join(
           '',
         )}</table><p style="white-space:pre-wrap;margin-top:16px">${esc(message)}</p><p style="color:#4b5550">Reply to this email to answer ${esc(p.name)}.</p>`,
+    ),
+  };
+}
+
+/**
+ * To a firm's client, when a lawyer ticks "Tell the client" (decided 28 Dec 2026). The same fixed
+ * words as the SMS: no note text, no adjournment reason. Replies go to the firm, not Gaskiya.
+ */
+export function clientUpdateTemplate(p: {
+  firmName: string;
+  firmEmail: string;
+  /** The fixed sentence from clientUpdateText(). */
+  text: string;
+}): RenderedEmail {
+  return {
+    template: 'client.hearing-update',
+    subject: `${p.firmName}: update on your matter`,
+    replyTo: p.firmEmail,
+    text: `${p.text}\n\nAll times are Lagos time. To ask about your matter, reply to this email to reach ${p.firmName}.`,
+    html: layout(
+      'Update on your matter',
+      `<p style="font-size:15px;line-height:1.6">${esc(p.text)}</p><p style="color:#4b5550;font-size:13px">All times are Lagos time.</p>`,
+      `To ask about your matter, reply to this email to reach ${esc(p.firmName)}. Sent for ${esc(p.firmName)} by Gaskiya.`,
     ),
   };
 }

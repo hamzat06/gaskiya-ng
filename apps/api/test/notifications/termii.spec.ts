@@ -6,7 +6,10 @@ import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
 import type { Env } from '../../src/config/env.js';
 import { RemindersService } from '../../src/hearings/reminders.service.js';
-import { hearingReminderMessage } from '../../src/notifications/phone-messages.js';
+import {
+  clientUpdateMessage,
+  hearingReminderMessage,
+} from '../../src/notifications/phone-messages.js';
 import { SmsService } from '../../src/notifications/sms.service.js';
 import { WhatsAppService } from '../../src/notifications/whatsapp.service.js';
 import type { Client } from '../helpers/client.js';
@@ -121,13 +124,16 @@ describe('Switched off (the default)', () => {
 describe('Switched on with settings only', () => {
   it('adding the keys and the termii driver offers SMS and WhatsApp, no code change', async () => {
     const { admin } = await h.newFirm();
+    // WhatsApp also needs its approved hearing-reminder template (SPEC: until then it stays off).
     termiiOn();
+    expect((await admin.get('/notifications/channels')).body.channels).toEqual(['EMAIL', 'SMS']);
+    termiiOn({ TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: 'tmpl-42' });
     expect((await admin.get('/notifications/channels')).body.channels).toEqual([
       'EMAIL',
       'SMS',
       'WHATSAPP',
     ]);
-    termiiOn({ WHATSAPP_DRIVER: 'log' });
+    termiiOn({ WHATSAPP_DRIVER: 'log', TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: 'tmpl-42' });
     expect((await admin.get('/notifications/channels')).body.channels).toEqual(['EMAIL', 'SMS']);
   });
 
@@ -151,15 +157,26 @@ describe('Switched on with settings only', () => {
     expect(JSON.stringify(row)).not.toContain('Okafor'); // the log never holds the text
   });
 
-  it('WhatsApp uses the approved template; with no template ID set it is skipped', async () => {
-    termiiOn();
+  it('WhatsApp uses the approved template; a message whose template isn’t set is skipped', async () => {
+    // On (the hearing-reminder template is approved), but the client-update one isn't yet.
+    termiiOn({ TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: 'tmpl-42' });
     const calls = fakeTermii();
     const skipped = uniqKey();
-    await whatsapp.send({ to: '+2348031234567', message, dedupeKey: skipped });
+    await whatsapp.send({
+      to: '+2348031234567',
+      message: clientUpdateMessage({
+        firmName: 'Okafor Chambers',
+        caseTitle: 'Okafor v Lagos State',
+        court: null,
+        when: 'Tue 14 Jan 2027',
+        purpose: 'mention',
+      }),
+      dedupeKey: skipped,
+    });
     expect(calls).toHaveLength(0);
     expect(await logRow(skipped)).toMatchObject({
       status: 'SKIPPED',
-      error: 'TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER not set',
+      error: 'TERMII_WHATSAPP_TEMPLATE_CLIENT_UPDATE not set',
     });
 
     termiiOn({ TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: 'tmpl-42' });

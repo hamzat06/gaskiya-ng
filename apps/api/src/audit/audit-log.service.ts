@@ -12,6 +12,8 @@ import {
   formatDateKey,
   lagosInstant,
   CASE_STATUS_LABEL,
+  CHANNEL_LABEL,
+  type NotificationChannel,
   PLAN_LABEL,
   ROLE_LABEL,
   type Role,
@@ -347,6 +349,10 @@ function details(changes: Prisma.JsonValue): string[] {
   if (typeof c.casesLeft === 'number' && c.casesLeft > 0) out.push(`Cases left: ${c.casesLeft}`);
   if (typeof c.method === 'string' && METHOD_WORDS[c.method])
     out.push(`How: ${METHOD_WORDS[c.method]}`);
+  if (Array.isArray(c.channels) && c.channels.length)
+    out.push(
+      `By: ${c.channels.map((ch) => CHANNEL_LABEL[ch as NotificationChannel] ?? String(ch)).join(', ')}`,
+    );
   if (c.newAccount === true) out.push('New account');
   if (c.rejoined === true) out.push('Rejoined');
   return out;

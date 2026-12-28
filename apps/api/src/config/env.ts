@@ -79,6 +79,8 @@ const Env = z.object({
   TERMII_WHATSAPP_DEVICE_ID: z.string().optional(),
   /** Approved WhatsApp template IDs, one per message (notifications/phone-messages.ts). */
   TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: z.string().optional(),
+  /** Approved template for client updates ("{Firm}: Your matter … is next in …"). */
+  TERMII_WHATSAPP_TEMPLATE_CLIENT_UPDATE: z.string().optional(),
   /** Staging only: comma-separated E.164 numbers that SMS and WhatsApp may go to. */
   SMS_ALLOWED_NUMBERS: z.string().default(''),
   /**

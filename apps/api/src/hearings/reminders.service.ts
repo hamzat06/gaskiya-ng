@@ -1,5 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { formatDateKey, formatTime, HEARING_PURPOSE_LABEL, lagosDateKey } from '@gaskiya/shared';
+import {
+  DEFAULT_CHANNELS,
+  DEFAULT_TIMING,
+  formatDateKey,
+  formatTime,
+  HEARING_PURPOSE_LABEL,
+  lagosDateKey,
+  type NotificationChannel,
+} from '@gaskiya/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { runAsFirm } from '../common/context/request-context.js';
 import { firmUrl } from '../common/urls.js';
@@ -36,7 +44,7 @@ const recipientSelect = {
   id: true,
   role: true,
   user: { select: { email: true, fullName: true, phone: true } },
-  notificationPreference: { select: { channels: true } },
+  notificationPreference: { select: { channels: true, timing: true } },
 } satisfies Prisma.MembershipSelect;
 
 const lineSelect = {
@@ -47,6 +55,7 @@ const lineSelect = {
   startsAt: true,
   purpose: true,
   purposeDetail: true,
+  outcomeRecordedAt: true,
   case: {
     select: {
       title: true,
@@ -61,6 +70,23 @@ const lineSelect = {
 } satisfies Prisma.HearingSelect;
 
 type LineRow = Prisma.HearingGetPayload<{ select: typeof lineSelect }>;
+type Recipient = Prisma.MembershipGetPayload<{ select: typeof recipientSelect }>;
+
+/**
+ * How to reach someone (Settings → Notifications): the channels they chose that are switched on
+ * and that they can receive (an email, a phone for SMS and WhatsApp). If none is left (say SMS
+ * was switched off again), email, so nobody silently stops getting reminders.
+ */
+export function reachVia(m: Recipient, available: NotificationChannel[]): NotificationChannel[] {
+  const chosen = m.notificationPreference?.channels ?? DEFAULT_CHANNELS;
+  const out = chosen.filter(
+    (c) => available.includes(c) && (c === 'EMAIL' ? !!m.user.email : !!m.user.phone),
+  );
+  return out.length ? out : ['EMAIL'];
+}
+
+/** When they want reminders: the day before, the morning of, or both (the default). */
+const timingOf = (m: Recipient) => m.notificationPreference?.timing ?? DEFAULT_TIMING;
 
 /**
  * Hearing reminders and the daily digest (SPEC "Hearings and reminders"). Reminders also go by
@@ -104,9 +130,11 @@ export class RemindersService {
           const key = dateKey(h.date);
           const day = key === lagosDateKey(now) ? 'today' : 'tomorrow';
           for (const { membership: m } of h.case.assignments) {
+            if (!timingOf(m).includes('DAY_BEFORE')) continue;
+            const via = reachVia(m, available);
             const dedupe = `hearing-reminder:${h.id}:${h.startsAt.toISOString()}:${m.id}`;
             const hearing = line(h, firm.slug);
-            if (m.user.email) {
+            if (via.includes('EMAIL') && m.user.email) {
               const ok = await this.email.send({
                 to: m.user.email,
                 firmId,
@@ -120,31 +148,7 @@ export class RemindersService {
               });
               if (ok) sent++;
             }
-            // SMS / WhatsApp: only channels that are switched on AND that this person chose,
-            // to a phone number they gave. Nobody can choose them yet (Phase 2 settings).
-            const phone = m.user.phone;
-            const chosen = m.notificationPreference?.channels ?? ['EMAIL'];
-            if (!phone) continue;
-            for (const channel of available) {
-              if (channel === 'EMAIL' || !chosen.includes(channel)) continue;
-              const message = hearingReminderMessage({
-                caseTitle: h.case.title,
-                // "tomorrow at 9:00am, Tue 14 Jan 2027"
-                when: h.time
-                  ? `${day} at ${hearing.time}, ${formatDateKey(key)}`
-                  : `${day}, ${formatDateKey(key)}`,
-                purpose: hearing.purpose,
-                link: hearing.link,
-              });
-              const service = channel === 'SMS' ? this.sms : this.whatsapp;
-              const ok = await service.send({
-                to: phone,
-                firmId,
-                dedupeKey: `${dedupe}:${channel}`,
-                message,
-              });
-              if (ok) sent++;
-            }
+            sent += await this.sendPhone(m, via, firmId, dedupe, h, hearing, day, key);
           }
         }
       });
@@ -165,6 +169,7 @@ export class RemindersService {
       case: { deletedAt: null },
     };
     const firmIds = await this.firmsWith(where);
+    const available = availableChannels();
     let sent = 0;
     for (const firmId of firmIds) {
       await runAsFirm({ id: firmId }, async () => {
@@ -181,6 +186,24 @@ export class RemindersService {
           select: recipientSelect,
         });
         for (const m of members) {
+          if (!timingOf(m).includes('MORNING_OF')) continue;
+          const via = reachVia(m, available);
+          // By SMS / WhatsApp: one short message per hearing on their own cases still to happen.
+          const assigned = hearings.filter(
+            (h) => !h.outcomeRecordedAt && h.case.assignments.some((a) => a.membership.id === m.id),
+          );
+          for (const h of assigned)
+            sent += await this.sendPhone(
+              m,
+              via,
+              firmId,
+              `hearing-morning:${h.id}:${h.startsAt.toISOString()}:${m.id}`,
+              h,
+              line(h, firm.slug),
+              'today',
+              today,
+            );
+          if (!via.includes('EMAIL')) continue;
           const mine =
             m.role === 'ADMIN'
               ? hearings
@@ -203,6 +226,43 @@ export class RemindersService {
       });
     }
     if (sent) this.logger.log(`daily digest: ${sent} sent`);
+    return sent;
+  }
+
+  /** A hearing reminder by each phone channel in `via` (SMS / WhatsApp), to the person's phone. */
+  private async sendPhone(
+    m: Recipient,
+    via: NotificationChannel[],
+    firmId: string,
+    dedupe: string,
+    h: LineRow,
+    hearing: HearingLine,
+    day: 'today' | 'tomorrow',
+    key: string,
+  ): Promise<number> {
+    const phone = m.user.phone;
+    if (!phone) return 0;
+    let sent = 0;
+    for (const channel of via) {
+      if (channel === 'EMAIL') continue;
+      const message = hearingReminderMessage({
+        caseTitle: h.case.title,
+        // "tomorrow at 9:00am, Tue 14 Jan 2027"
+        when: h.time
+          ? `${day} at ${hearing.time}, ${formatDateKey(key)}`
+          : `${day}, ${formatDateKey(key)}`,
+        purpose: hearing.purpose,
+        link: hearing.link,
+      });
+      const service = channel === 'SMS' ? this.sms : this.whatsapp;
+      const ok = await service.send({
+        to: phone,
+        firmId,
+        dedupeKey: `${dedupe}:${channel}`,
+        message,
+      });
+      if (ok) sent++;
+    }
     return sent;
   }
 

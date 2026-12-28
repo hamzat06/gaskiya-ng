@@ -121,7 +121,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 ## From the Termii plumbing (28 Dec)
 
-- To switch on: set `SMS_DRIVER=termii`, `TERMII_BASE_URL` (from the Termii dashboard; each account has its own), `TERMII_API_KEY` and `TERMII_SENDER_ID` once "Gaskiya" is approved. WhatsApp also needs `WHATSAPP_DRIVER=termii`, `TERMII_WHATSAPP_DEVICE_ID` and `TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER`.
+- To switch on: set `SMS_DRIVER=termii`, `TERMII_BASE_URL` (from the Termii dashboard; each account has its own), `TERMII_API_KEY` and `TERMII_SENDER_ID` once "Gaskiya" is approved. WhatsApp also needs `WHATSAPP_DRIVER=termii`, `TERMII_WHATSAPP_DEVICE_ID` and `TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER` (the channel stays off without it), plus `TERMII_WHATSAPP_TEMPLATE_CLIENT_UPDATE` for client updates. Templates to submit are in `apps/api/src/notifications/phone-messages.ts`.
 - WhatsApp template to submit for approval (hearing reminder): "Gaskiya: {{1}} hearing {{2}}. {{3}}. Details: {{4}}" (case title, when, purpose, link). Client update and invoice reminder templates come with those Phase 2 features.
 - Phase 2 notification settings: let people pick SMS/WhatsApp (refused by the API while a channel isn't available), and ask for a phone number when they do. Until then nobody receives SMS or WhatsApp even with Termii on.
 - Delivery reports: Termii can POST delivery status to a webhook signed with `X-Termii-Signature` (HMAC SHA-512). Needs a public address; then move rows from SENT to DELIVERED/FAILED. SPEC asks for "each send logged with delivery status".
@@ -183,3 +183,6 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Parked idea: **Case discussion + @mentions** (per-case threads, access follows case assignment, mentions inbox). Separate from case notes; history stays with the case when someone leaves; @mentions notify by email (SMS/WhatsApp once Termii is on).
 - Ask the 6 testers from 5 Jan: where do you discuss matters today, and has anything been lost or leaked that way? Spec it for Phase 3 only if the answers show a real problem.
 
+## From 28 Dec (notification settings)
+- Termii delivery receipts: a webhook that moves SMS and WhatsApp entries in NotificationLog from SENT to DELIVERED or FAILED. Build it once the keys exist, so the signature check can be tested against real Termii requests.
+- A "Tell the client" button on an upcoming hearing, for when the tick was missed while adding it.

@@ -36,6 +36,7 @@ export function ClientForm({
       email: existing?.email ?? '',
       address: existing?.address ?? '',
       notes: existing?.notes ?? '',
+      agreedToUpdates: existing?.updates.agreed ?? false,
     },
   });
   const { errors, isSubmitting } = formState;
@@ -121,6 +122,21 @@ export function ClientForm({
       <Field id="notes" label="Notes" optional error={errors.notes?.message}>
         <Textarea placeholder="Enter notes" id="notes" {...register('notes')} />
       </Field>
+      <div className="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
+        <label className="flex min-h-9 cursor-pointer items-center gap-3 text-sm font-medium">
+          <input
+            type="checkbox"
+            className="size-4 accent-emerald-strong"
+            aria-describedby="agreed-hint"
+            {...register('agreedToUpdates')}
+          />
+          Agreed to receive updates
+        </label>
+        <p id="agreed-hint" className="mt-0.5 pl-7 text-[0.8125rem] text-muted-foreground">
+          Tick only if the client said yes to hearing dates by email or text. Your name and the date
+          are recorded.
+        </p>
+      </div>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="ghost" onClick={onCancel}>
           Cancel

@@ -126,6 +126,8 @@ export const ClientBody = z.object({
   email: optionalEmail,
   address: optionalText(500),
   notes: optionalText(5000),
+  /** "Agreed to receive updates". Left out = unchanged. Who and when are recorded by the API. */
+  agreedToUpdates: z.boolean().optional(),
 });
 export type ClientBody = z.input<typeof ClientBody>;
 
@@ -211,11 +213,20 @@ const caseFields = {
 };
 
 function caseRules(
-  v: { caseType: CaseType; caseTypeDetail: string | null; courtId: string | null; judgeId: string | null },
+  v: {
+    caseType: CaseType;
+    caseTypeDetail: string | null;
+    courtId: string | null;
+    judgeId: string | null;
+  },
   ctx: z.RefinementCtx,
 ) {
   if (v.caseType === 'OTHER' && !v.caseTypeDetail)
-    ctx.addIssue({ code: 'custom', path: ['caseTypeDetail'], message: 'Say what kind of case this is' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['caseTypeDetail'],
+      message: 'Say what kind of case this is',
+    });
   if (v.judgeId && !v.courtId)
     ctx.addIssue({ code: 'custom', path: ['judgeId'], message: 'Pick the court first' });
 }
@@ -284,6 +295,12 @@ export type CaseDetail = z.infer<typeof CaseDetail>;
 export const ClientDetail = ClientSummary.extend({
   address: z.string().nullable(),
   notes: z.string().nullable(),
+  /** "Agreed to receive updates" (decided 28 Dec 2026). */
+  updates: z.object({
+    agreed: z.boolean(),
+    at: z.iso.datetime().nullable(),
+    byName: z.string().nullable(),
+  }),
   createdAt: z.iso.datetime(),
   cases: z.array(CaseSummary),
 });
@@ -293,7 +310,9 @@ export type ClientDetail = z.infer<typeof ClientDetail>;
 
 /** Active colleagues, for assignee pickers and filters. Names and roles only, no emails. */
 export const DirectoryResponse = z.object({
-  members: z.array(z.object({ membershipId: z.string(), fullName: z.string(), role: Role, isYou: z.boolean() })),
+  members: z.array(
+    z.object({ membershipId: z.string(), fullName: z.string(), role: Role, isYou: z.boolean() }),
+  ),
 });
 export type DirectoryResponse = z.infer<typeof DirectoryResponse>;
 

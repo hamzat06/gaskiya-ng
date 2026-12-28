@@ -11,6 +11,9 @@ export function availableChannels(): NotificationChannel[] {
   const termii = !!e.TERMII_API_KEY && !!e.TERMII_SENDER_ID;
   const out: NotificationChannel[] = ['EMAIL'];
   if (termii && e.SMS_DRIVER === 'termii') out.push('SMS');
-  if (termii && e.WHATSAPP_DRIVER === 'termii') out.push('WHATSAPP');
+  // WhatsApp also needs Meta's approval of the hearing-reminder template (SPEC: until then the
+  // channel stays off and email plus SMS run).
+  if (termii && e.WHATSAPP_DRIVER === 'termii' && e.TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER)
+    out.push('WHATSAPP');
   return out;
 }

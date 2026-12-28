@@ -12,9 +12,9 @@ import type { Prisma } from '../../generated/prisma/client.js';
 import { auditFirm, changedFields } from '../audit/audit.js';
 import { caseSummarySelect, toCaseSummary } from '../cases/case-summary.js';
 import { visibleCases } from '../cases/case-access.js';
-import { currentMember } from '../common/context/current-member.js';
+import { type CurrentMember, currentMember } from '../common/context/current-member.js';
 import { Errors } from '../common/http/app-error.js';
-import { lockFirm } from '../prisma/prisma.factory.js';
+import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type ClientInput = z.output<typeof ClientBody>;
@@ -81,6 +81,9 @@ export class ClientsService {
         address: true,
         notes: true,
         createdAt: true,
+        updatesAgreed: true,
+        updatesAgreedAt: true,
+        updatesAgreedByName: true,
         cases: {
           where: visibleCases(me),
           orderBy: { updatedAt: 'desc' },
@@ -89,28 +92,59 @@ export class ClientsService {
       },
     });
     if (!c) throw Errors.notFound();
+    const { updatesAgreed, updatesAgreedAt, updatesAgreedByName, ...rest } = c;
     const cases = c.cases.map(toCaseSummary);
-    return { ...c, createdAt: c.createdAt.toISOString(), caseCount: cases.length, cases };
+    return {
+      ...rest,
+      createdAt: c.createdAt.toISOString(),
+      caseCount: cases.length,
+      cases,
+      updates: {
+        agreed: updatesAgreed,
+        at: updatesAgreedAt?.toISOString() ?? null,
+        byName: updatesAgreedByName,
+      },
+    };
   }
 
-  async create(body: ClientInput): Promise<ClientDetail> {
+  async create(input: ClientInput): Promise<ClientDetail> {
     const me = currentMember();
+    const { agreedToUpdates, ...body } = input;
     const row = await this.prisma.db.$transaction(async (tx) => {
       const row = await tx.client.create({
-        data: { ...body, firmId: me.firmId, nameNorm: cleanUp(body.name), createdById: me.userId },
+        data: {
+          ...body,
+          ...consentData(me, !!agreedToUpdates),
+          firmId: me.firmId,
+          nameNorm: cleanUp(body.name),
+          createdById: me.userId,
+        },
         select: { id: true },
       });
       await auditFirm(tx, { action: 'client.created', entity: 'client', entityId: row.id });
+      if (agreedToUpdates) await auditConsent(tx, row.id, true);
       return row;
     });
     return this.get(row.id);
   }
 
-  async update(id: string, body: ClientInput): Promise<ClientDetail> {
+  async update(id: string, input: ClientInput): Promise<ClientDetail> {
+    const me = currentMember();
+    const { agreedToUpdates, ...body } = input;
     await this.prisma.db.$transaction(async (tx) => {
       const before = await tx.client.findFirst({ where: { id, deletedAt: null } });
       if (!before) throw Errors.notFound();
-      await tx.client.update({ where: { id }, data: { ...body, nameNorm: cleanUp(body.name) } });
+      const consentChanged =
+        agreedToUpdates !== undefined && agreedToUpdates !== before.updatesAgreed;
+      await tx.client.update({
+        where: { id },
+        data: {
+          ...body,
+          ...(consentChanged ? consentData(me, agreedToUpdates) : {}),
+          nameNorm: cleanUp(body.name),
+        },
+      });
+      if (consentChanged) await auditConsent(tx, id, agreedToUpdates);
       const fields = changedFields(before, body);
       if (fields.length)
         await auditFirm(tx, {
@@ -149,4 +183,22 @@ export class ClientsService {
       await auditFirm(tx, { action: 'client.trashed', entity: 'client', entityId: id });
     });
   }
+}
+
+/** "Agreed to receive updates" turned on or off: who changed it and when. */
+function consentData(me: CurrentMember, agreed: boolean) {
+  return {
+    updatesAgreed: agreed,
+    updatesAgreedAt: new Date(),
+    updatesAgreedById: me.userId,
+    updatesAgreedByName: me.userName,
+  };
+}
+
+async function auditConsent(tx: Pick<ScopedTx, 'auditLog'>, clientId: string, agreed: boolean) {
+  await auditFirm(tx, {
+    action: agreed ? 'client.updates_agreed' : 'client.updates_withdrawn',
+    entity: 'client',
+    entityId: clientId,
+  });
 }

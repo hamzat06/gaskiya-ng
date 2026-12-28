@@ -34,6 +34,7 @@ import { api } from '@/lib/api';
 import { applyApiError } from '@/lib/forms';
 import { cn } from '@/lib/utils';
 import { purposeText, whenText } from './hearing-bits';
+import { TellClientTick, tellClient, useClientUpdate } from './tell-client';
 
 /** Everything that shows hearings, notes or a case's next hearing date. */
 export function useRefreshHearings() {
@@ -66,6 +67,8 @@ export function HearingFormDialog({
   const [open, setOpen] = useState(false);
   const refresh = useRefreshHearings();
   const [formError, setFormError] = useState('');
+  const [tell, setTell] = useState(false);
+  const clientUpdate = useClientUpdate(caseId, open && !hearing);
   const form = useForm<HearingValues>({
     resolver: zodResolver(HearingBody),
     defaultValues: hearing
@@ -83,10 +86,13 @@ export function HearingFormDialog({
   const submit = handleSubmit(async (values) => {
     setFormError('');
     try {
-      await api(hearing ? `/hearings/${hearing.id}` : `/cases/${caseId}/hearings`, {
-        method: hearing ? 'PUT' : 'POST',
-        body: values,
-      });
+      const saved = await api<Hearing>(
+        hearing ? `/hearings/${hearing.id}` : `/cases/${caseId}/hearings`,
+        { method: hearing ? 'PUT' : 'POST', body: values },
+      );
+      const status = clientUpdate.data;
+      if (!hearing && tell && status && !status.blocked)
+        await tellClient(saved.id, status.client.name);
       await refresh(caseId);
       toast.success(hearing ? 'Hearing updated' : 'Hearing added', {
         description: hearing
@@ -94,6 +100,7 @@ export function HearingFormDialog({
           : 'Everyone assigned gets an email reminder the day before.',
       });
       setOpen(false);
+      setTell(false);
       if (!hearing) reset();
     } catch (err) {
       setFormError(applyApiError(err, setError));
@@ -126,6 +133,9 @@ export function HearingFormDialog({
               purpose={watch('purpose')}
               minDate={undefined}
             />
+            {!hearing ? (
+              <TellClientTick status={clientUpdate.data} checked={tell} onChange={setTell} />
+            ) : null}
           </DialogBody>
           <DialogFooter className={cn(hearing && 'sm:justify-between')}>
             {hearing ? (
@@ -327,7 +337,9 @@ export function OutcomeDialog({
   const [open, setOpen] = useState(false);
   const refresh = useRefreshHearings();
   const [formError, setFormError] = useState('');
+  const [tell, setTell] = useState(false);
   const correcting = mode === 'correct';
+  const clientUpdate = useClientUpdate(hearing.caseId, open && !correcting);
   const defaults = (): OutcomeValues =>
     correcting
       ? {
@@ -369,6 +381,9 @@ export function OutcomeDialog({
         method: correcting ? 'PUT' : 'POST',
         body: values.adjourned ? values : { outcome: values.outcome, adjourned: false },
       });
+      const status = clientUpdate.data;
+      if (!correcting && tell && res.nextHearing && status && !status.blocked)
+        await tellClient(res.nextHearing.id, status.client.name);
       await refresh(hearing.caseId);
       toast.success(correcting ? 'Outcome corrected' : 'Outcome recorded', {
         description: correcting
@@ -390,8 +405,10 @@ export function OutcomeDialog({
       open={open}
       onOpenChange={(o) => {
         setOpen(o);
-        if (o) reset(defaults());
-        else setFormError('');
+        if (o) {
+          reset(defaults());
+          setTell(false);
+        } else setFormError('');
       }}
     >
       <DialogTrigger asChild>{trigger}</DialogTrigger>
@@ -465,6 +482,9 @@ export function OutcomeDialog({
                     ? 'The next hearing moves to this date.'
                     : 'The next hearing is added to the case, and everyone assigned is reminded the day before.'}
                 </p>
+                {!correcting ? (
+                  <TellClientTick status={clientUpdate.data} checked={tell} onChange={setTell} />
+                ) : null}
               </div>
             ) : correcting && hearing.nextHearing ? (
               <p className="text-[0.8125rem] text-muted-foreground">

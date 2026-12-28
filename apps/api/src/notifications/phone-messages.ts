@@ -35,3 +35,36 @@ export function hearingReminderMessage(p: {
     },
   };
 }
+
+/**
+ * Client update (decided 28 Dec 2026), the same words by email, SMS and WhatsApp:
+ * "{Firm}: Your matter {case} is next in {court} on {date} for {purpose}."
+ * Never note text or adjournment reasons. WhatsApp template to submit, placeholders in order:
+ * "{{1}}: Your matter {{2}} is next in {{3}} on {{4}} for {{5}}."
+ */
+export function clientUpdateText(p: {
+  firmName: string;
+  caseTitle: string;
+  court: string | null;
+  when: string;
+  purpose: string;
+}): string {
+  return `${p.firmName}: Your matter ${p.caseTitle} is next in ${p.court ?? 'court'} on ${p.when} for ${p.purpose}.`;
+}
+
+export function clientUpdateMessage(p: Parameters<typeof clientUpdateText>[0]): PhoneMessage {
+  return {
+    template: 'client.hearing-update',
+    text: clientUpdateText(p),
+    whatsapp: {
+      templateEnv: 'TERMII_WHATSAPP_TEMPLATE_CLIENT_UPDATE',
+      data: {
+        '1': p.firmName,
+        '2': p.caseTitle,
+        '3': p.court ?? 'court',
+        '4': p.when,
+        '5': p.purpose,
+      },
+    },
+  };
+}

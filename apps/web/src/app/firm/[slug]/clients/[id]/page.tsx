@@ -1,7 +1,17 @@
 'use client';
-import { CLIENT_TYPE_LABEL, type ClientDetail } from '@gaskiya/shared';
+import { CLIENT_TYPE_LABEL, type ClientDetail, formatDate } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Briefcase, History, Mail, MapPin, Pencil, Phone, Plus, Trash2 } from 'lucide-react';
+import {
+  BellRing,
+  Briefcase,
+  History,
+  Mail,
+  MapPin,
+  Pencil,
+  Phone,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { CaseRow } from '@/components/cases/case-row';
@@ -130,6 +140,15 @@ export default function ClientPage() {
                 href={c.email ? `mailto:${c.email}` : undefined}
               />
               <Detail icon={MapPin} label="Address" value={c.address} />
+              <Detail
+                icon={BellRing}
+                label="Updates about their matter"
+                value={
+                  c.updates.agreed
+                    ? `Agreed${c.updates.byName ? `, recorded by ${c.updates.byName}` : ''}${c.updates.at ? ` on ${formatDate(c.updates.at)}` : ''}`
+                    : 'Not agreed yet'
+                }
+              />
             </dl>
             {c.notes ? (
               <div className="border-t border-border pt-4">

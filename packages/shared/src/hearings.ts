@@ -2,7 +2,6 @@ import { z } from 'zod';
 import { PersonRef } from './cases.js';
 import { CaseStatus, HearingPurpose } from './enums.js';
 
-
 // ───────────── Labels ─────────────
 
 export const HEARING_PURPOSE_LABEL: Record<HearingPurpose, string> = {
@@ -47,9 +46,16 @@ const purposeDetail = z
 
 const hearingFields = { date: DateKey, time: Time, purpose: HearingPurpose, purposeDetail };
 
-function purposeRule(v: { purpose: HearingPurpose; purposeDetail: string | null }, ctx: z.RefinementCtx) {
+function purposeRule(
+  v: { purpose: HearingPurpose; purposeDetail: string | null },
+  ctx: z.RefinementCtx,
+) {
   if (v.purpose === 'OTHER' && !v.purposeDetail)
-    ctx.addIssue({ code: 'custom', path: ['purposeDetail'], message: 'Say what the hearing is for' });
+    ctx.addIssue({
+      code: 'custom',
+      path: ['purposeDetail'],
+      message: 'Say what the hearing is for',
+    });
 }
 
 // ───────────── Hearings ─────────────
@@ -66,7 +72,11 @@ export const NextHearingBody = z.object(hearingFields).superRefine(purposeRule);
  */
 export const OutcomeBody = z
   .object({
-    outcome: z.string().trim().min(2, 'Say what happened in court').max(2000, 'Keep this under 2,000 characters'),
+    outcome: z
+      .string()
+      .trim()
+      .min(2, 'Say what happened in court')
+      .max(2000, 'Keep this under 2,000 characters'),
     adjourned: z.boolean().default(false),
     adjournmentReason: z
       .string()
@@ -79,8 +89,13 @@ export const OutcomeBody = z
   .superRefine((v, ctx) => {
     if (!v.adjourned) return;
     if (!v.adjournmentReason)
-      ctx.addIssue({ code: 'custom', path: ['adjournmentReason'], message: 'Give the reason for the adjournment' });
-    if (!v.next) ctx.addIssue({ code: 'custom', path: ['next', 'date'], message: 'Pick the next date' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['adjournmentReason'],
+        message: 'Give the reason for the adjournment',
+      });
+    if (!v.next)
+      ctx.addIssue({ code: 'custom', path: ['next', 'date'], message: 'Pick the next date' });
   });
 export type OutcomeBody = z.input<typeof OutcomeBody>;
 
@@ -119,7 +134,11 @@ export const HearingsQuery = z
   })
   .superRefine((v, ctx) => {
     if (v.from && v.to && v.from > v.to) {
-      ctx.addIssue({ code: 'custom', path: ['to'], message: 'The end date is before the start date' });
+      ctx.addIssue({
+        code: 'custom',
+        path: ['to'],
+        message: 'The end date is before the start date',
+      });
     } else if (v.from && v.to && daysBetween(v.from, v.to) > MAX_RANGE_DAYS) {
       ctx.addIssue({ code: 'custom', path: ['to'], message: 'Pick a range of a year or less' });
     }
@@ -154,6 +173,9 @@ export const Hearing = z.object({
   cancelledAt: z.iso.datetime().nullable(),
   cancelledByName: z.string().nullable(),
   cancelReason: z.string().nullable(),
+  /** The client was sent an update about this hearing (its current date and time). */
+  clientToldAt: z.iso.datetime().nullable(),
+  clientToldByName: z.string().nullable(),
   nextHearing: z
     .object({
       id: z.string(),
@@ -242,7 +264,11 @@ export type OutcomeResponse = z.infer<typeof OutcomeResponse>;
 // ───────────── Case notes ─────────────
 
 export const NoteBody = z.object({
-  body: z.string().trim().min(1, 'Write something first').max(5000, 'Keep notes under 5,000 characters'),
+  body: z
+    .string()
+    .trim()
+    .min(1, 'Write something first')
+    .max(5000, 'Keep notes under 5,000 characters'),
 });
 export type NoteBody = z.input<typeof NoteBody>;
 

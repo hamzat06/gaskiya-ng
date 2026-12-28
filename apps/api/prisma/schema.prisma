@@ -273,6 +273,10 @@ model Firm {
   expiredAt           DateTime?          @map("expired_at") @db.Timestamptz(3)
   onboardingCompleted Boolean            @default(false) @map("onboarding_completed")
   requireTwoStep      Boolean            @default(false) @map("require_two_step")
+  /// "Send updates to clients" (Admin, 28 Dec 2026). Off by default.
+  clientUpdates       Boolean            @default(false) @map("client_updates")
+  /// "Staff assigned to the case can send updates". Off by default; Admins and assigned Lawyers always can.
+  staffClientUpdates  Boolean            @default(false) @map("staff_client_updates")
   storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
   /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
   storageWarnLevel    Int                @default(0) @map("storage_warn_level")
@@ -466,20 +470,25 @@ model Judge {
 // ───────────────────────── Practice data (firm-owned) ─────────────────────────
 
 model Client {
-  id          String     @id @default(uuid(7)) @db.Uuid
-  firmId      String     @map("firm_id") @db.Uuid
-  type        ClientType
-  name        String
-  nameNorm    String     @map("name_norm") // for conflict check
-  phone       String? // E.164
-  email       String?
-  address     String?
-  notes       String?
-  createdById String?    @map("created_by") @db.Uuid
-  deletedAt   DateTime?  @map("deleted_at") @db.Timestamptz(3)
-  deletedById String?    @map("deleted_by") @db.Uuid
-  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id                  String     @id @default(uuid(7)) @db.Uuid
+  firmId              String     @map("firm_id") @db.Uuid
+  type                ClientType
+  name                String
+  nameNorm            String     @map("name_norm") // for conflict check
+  phone               String? // E.164
+  email               String?
+  address             String?
+  notes               String?
+  /// "Agreed to receive updates" (28 Dec 2026): who recorded it and when. Needed before any client update.
+  updatesAgreed       Boolean    @default(false) @map("updates_agreed")
+  updatesAgreedAt     DateTime?  @map("updates_agreed_at") @db.Timestamptz(3)
+  updatesAgreedById   String?    @map("updates_agreed_by") @db.Uuid
+  updatesAgreedByName String?    @map("updates_agreed_by_name")
+  createdById         String?    @map("created_by") @db.Uuid
+  deletedAt           DateTime?  @map("deleted_at") @db.Timestamptz(3)
+  deletedById         String?    @map("deleted_by") @db.Uuid
+  createdAt           DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   firm     Firm      @relation(fields: [firmId], references: [id], onDelete: Restrict)
   cases    Case[]
@@ -588,6 +597,10 @@ model Hearing {
   cancelledById     String?        @map("cancelled_by") @db.Uuid
   cancelledByName   String?        @map("cancelled_by_name")
   cancelReason      String?        @map("cancel_reason")
+  /// The client was told about this hearing (reset when the date or time changes).
+  clientToldAt      DateTime?      @map("client_told_at") @db.Timestamptz(3)
+  clientToldById    String?        @map("client_told_by") @db.Uuid
+  clientToldByName  String?        @map("client_told_by_name")
   externalRef       String?        @map("external_ref") // CauseList.ng, later
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -904,7 +917,7 @@ model NotificationPreference {
   membershipId String                @id @map("membership_id") @db.Uuid
   firmId       String                @map("firm_id") @db.Uuid
   channels     NotificationChannel[] @default([EMAIL])
-  timing       String[]              @default(["DAY_BEFORE"]) // DAY_BEFORE, MORNING_OF
+  timing       String[]              @default(["DAY_BEFORE", "MORNING_OF"]) // DAY_BEFORE, MORNING_OF
   createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 

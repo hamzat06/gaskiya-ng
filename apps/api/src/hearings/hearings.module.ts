@@ -3,6 +3,7 @@ import { Module, type OnApplicationBootstrap } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
+import { ClientUpdatesService } from './client-updates.service.js';
 import { HearingsController } from './hearings.controller.js';
 import { HearingsService } from './hearings.service.js';
 import { RemindersProcessor } from './reminders.processor.js';
@@ -11,7 +12,7 @@ import { RemindersService } from './reminders.service.js';
 @Module({
   imports: [BullModule.registerQueue({ name: QUEUES.reminders })],
   controllers: [HearingsController],
-  providers: [HearingsService, RemindersService, RemindersProcessor],
+  providers: [HearingsService, RemindersService, RemindersProcessor, ClientUpdatesService],
 })
 export class HearingsModule implements OnApplicationBootstrap {
   constructor(@InjectQueue(QUEUES.reminders) private readonly queue: Queue) {}

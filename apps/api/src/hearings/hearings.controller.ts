@@ -12,6 +12,8 @@ import {
 } from '@nestjs/common';
 import {
   CancelHearingBody,
+  type ClientUpdateStatus,
+  type TellClientResponse,
   type CaseHearingsResponse,
   type Hearing,
   HearingBody,
@@ -24,6 +26,7 @@ import {
 } from '@gaskiya/shared';
 import type { z } from 'zod';
 import { ZodPipe } from '../common/http/zod.pipe.js';
+import { ClientUpdatesService } from './client-updates.service.js';
 import { HearingsService } from './hearings.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
@@ -31,7 +34,23 @@ const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
 /** SPEC roles: every role records hearings and outcomes on cases they can see. */
 @Controller()
 export class HearingsController {
-  constructor(private readonly hearings: HearingsService) {}
+  constructor(
+    private readonly hearings: HearingsService,
+    private readonly clientUpdates: ClientUpdatesService,
+  ) {}
+
+  /** Whether "Tell the client" can be ticked on this case's hearing forms, and why not. */
+  @Get('cases/:id/client-update')
+  clientUpdateStatus(@Param('id', uuid) caseId: string): Promise<ClientUpdateStatus> {
+    return this.clientUpdates.status(caseId);
+  }
+
+  /** Sends the client the fixed update about this upcoming hearing (once per date). */
+  @Post('hearings/:id/tell-client')
+  @HttpCode(202)
+  tellClient(@Param('id', uuid) id: string): Promise<TellClientResponse> {
+    return this.clientUpdates.tell(id);
+  }
 
   @Get('hearings')
   list(
