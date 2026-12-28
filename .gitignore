@@ -11,3 +11,4 @@ apps/api/generated/
 next-env.d.ts
 apps/api/.storage/
 apps/api/.storage-test/
+apps/api/.backups/

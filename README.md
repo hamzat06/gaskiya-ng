@@ -62,3 +62,41 @@ unless `VIRUS_SCAN_DRIVER=clamav`. Locally it defaults to `off` (files are marke
   the uploader and Admins get an email.
 - To try it locally: `docker run -d -p 3310:3310 clamav/clamav-debian:stable`, then set
   `VIRUS_SCAN_DRIVER=clamav` in `apps/api/.env` and upload the EICAR test file.
+
+### Backups
+
+Two layers (SPEC "Backups"):
+
+1. **Railway's own database backups.** Switch them on in the Postgres service's Backups tab when
+   deploying (daily, kept 7 days or more).
+2. **A nightly encrypted dump in a separate private Bunny zone.** At 02:00 Lagos the API runs
+   `pg_dump`, encrypts the file with AES-256-GCM, and uploads it as `db/gaskiya-YYYY-MM-DD.dump.enc`.
+   Backups older than 14 days are deleted. A day that already has a backup is skipped, so retries
+   are safe. If every retry fails, the error goes to Sentry.
+
+Settings on the API:
+
+- `BACKUP_DRIVER=bunny` (staging and production refuse to start without it), `BUNNY_BACKUP_ZONE`,
+  `BUNNY_BACKUP_KEY` and, ideally, `BUNNY_BACKUP_REGION` set to a different region from documents.
+- `BACKUP_ENCRYPTION_KEY`: make it with `openssl rand -base64 32`. **Keep a copy outside Railway**
+  (a password manager the partners can reach). Without it no backup can be read.
+- `pg_dump` must be the same Postgres version as the database or newer. `nixpacks.toml` installs
+  the Postgres 17 tools. Locally, set `PG_BIN_DIR=/opt/homebrew/opt/postgresql@17/bin` if `pg_dump`
+  on your PATH is older.
+
+Commands (on the server use `node dist/src/cli/backup-now.js` and `restore-check.js`):
+
+- `pnpm --filter @gaskiya/api backup:now`: takes today's backup straight away.
+- `pnpm --filter @gaskiya/api backup:restore-check`: restores the newest backup into a scratch
+  database (`<name>_restore_check`), compares every table with the live one, then drops it. It
+  never touches the live database.
+
+**Restore test: once a month**, and after any Postgres upgrade. Record it here.
+
+| Date | Where | Backup | Result |
+| --- | --- | --- | --- |
+| 28 Dec 2026 | Local | gaskiya-2026-12-28.dump.enc (8.4 MB) | Passed: 30 tables, all counts equal |
+
+To restore for real (only after a decision to roll back): download the file, decrypt it with
+`decryptFile` from `apps/api/src/backups/backup-crypto.ts`, then
+`pg_restore --no-owner --no-acl --clean --dbname <target> db.dump`.

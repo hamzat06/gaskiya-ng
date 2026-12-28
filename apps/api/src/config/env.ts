@@ -90,6 +90,25 @@ const Env = z.object({
     .min(32)
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  /**
+   * Nightly database backups (SPEC "Backups"). off: none (tests, and local unless asked).
+   * local: encrypted dumps in BACKUP_LOCAL_DIR. bunny: the separate private backup zone.
+   * Staging and production must use bunny.
+   */
+  BACKUP_DRIVER: z.enum(['off', 'local', 'bunny']).default('off'),
+  BACKUP_LOCAL_DIR: z.string().default('.backups'),
+  /** Encrypts every dump (AES-256-GCM). 32 bytes, base64. Required outside development. */
+  BACKUP_ENCRYPTION_KEY: z
+    .string()
+    .optional()
+    .or(z.literal('').transform(() => undefined))
+    .refine((v) => !v || Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
+  BUNNY_BACKUP_ZONE: z.string().optional(),
+  BUNNY_BACKUP_KEY: z.string().optional(),
+  /** Empty for the main region; a different region from the documents zone is better. */
+  BUNNY_BACKUP_REGION: z.string().optional(),
+  /** Folder holding pg_dump and pg_restore, when the ones on PATH are older than the server. */
+  PG_BIN_DIR: z.string().optional(),
   SENTRY_DSN: z
     .url()
     .optional()
@@ -148,6 +167,20 @@ export function env(): Env {
         'Invalid environment variables: TOTP_ENCRYPTION_KEY_PREVIOUS (same as the current key)',
       );
     }
+  }
+  const deployed = parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging';
+  if (deployed && parsed.data.BACKUP_DRIVER !== 'bunny') {
+    throw new Error('Invalid environment variables: BACKUP_DRIVER (must be bunny)');
+  }
+  if (
+    parsed.data.BACKUP_DRIVER === 'bunny' &&
+    (!parsed.data.BUNNY_BACKUP_ZONE ||
+      !parsed.data.BUNNY_BACKUP_KEY ||
+      !parsed.data.BACKUP_ENCRYPTION_KEY)
+  ) {
+    throw new Error(
+      'Invalid environment variables: BUNNY_BACKUP_ZONE, BUNNY_BACKUP_KEY, BACKUP_ENCRYPTION_KEY (needed when BACKUP_DRIVER=bunny)',
+    );
   }
   if (
     parsed.data.VIRUS_SCAN_DRIVER !== 'clamav' &&

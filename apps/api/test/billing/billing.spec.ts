@@ -520,7 +520,7 @@ describe('Plan changes', () => {
   });
 
   it('someone added between choosing a smaller plan and paying: newest invites are cancelled, Admins told', async () => {
-    const { admin, firm, adminEmail } = await h.newFirm();
+    const { admin, adminEmail } = await h.newFirm();
     // Solo has 1 seat; the Admin alone fits when choosing.
     const chosen = await admin.post('/billing/choose', {
       plan: 'SOLO',

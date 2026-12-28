@@ -1,3 +1,7 @@
 # Shared by both Railway services: Node 22 and pnpm from package.json's packageManager.
 [variables]
 NIXPACKS_NODE_VERSION = "22"
+
+# The API's nightly backup runs pg_dump, which must match the database's Postgres version (17).
+[phases.setup]
+nixPkgs = ["...", "postgresql_17"]

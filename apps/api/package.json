@@ -17,7 +17,9 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "totp:rekey": "tsx src/cli/totp-rekey.ts"
+    "totp:rekey": "tsx src/cli/totp-rekey.ts",
+    "backup:now": "tsx src/cli/backup-now.ts",
+    "backup:restore-check": "tsx src/cli/restore-check.ts"
   },
   "dependencies": {
     "@gaskiya/shared": "workspace:*",
