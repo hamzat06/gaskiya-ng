@@ -32,7 +32,7 @@ export function AddFirmDialog({
       <DialogContent>
         <DialogHeader
           title="Add a firm"
-          description="All your firms sit under one login. Switch between them here."
+          description="All your firms sit under one login. Switch between them here, without signing out."
         />
         <DialogBody className="space-y-5">
           <section className="flex gap-3">
@@ -69,7 +69,8 @@ export function AddFirmDialog({
             <div className="min-w-0 space-y-2">
               <h3 className="text-sm font-semibold">Invited with a different email?</h3>
               <p className="text-sm text-muted-foreground">
-                Sign out, then sign in with that email.
+                Ask the firm to invite this email instead, so all your firms stay under one login.
+                Or sign out and sign in with the other email.
               </p>
               <Button size="sm" variant="outline" disabled={leaving} onClick={signOut}>
                 Sign out

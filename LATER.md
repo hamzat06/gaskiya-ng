@@ -142,3 +142,11 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Decide: an Admin's two-step reset (decision A) clears it for the person's whole account, so it
   also affects their other firms. Options: keep; or only allow it when the person has no other
   firm; or make the reset ask them to set it up again at the next login.
+
+## Firm switcher (28 Dec)
+
+- Firms under one email already share one login and switch with no sign-out ("Add a firm" in the
+  switcher explains joining by invite or creating a firm).
+- Later, if asked for: several accounts (different emails) signed in at once in one browser, Slack
+  style. Needs per-account cookie pairs, an account picker, per-tab account choice and refresh
+  rotation per account. Until then, firms are asked to invite the email a person already uses.
