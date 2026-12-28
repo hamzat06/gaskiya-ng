@@ -211,6 +211,5 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [ ] Changing a firm's web address.
 - [ ] Passkeys as a second sign-in option.
 - [ ] Business address, CAC number and VAT statement on the website.
-- [ ] Fix the `Invoice.case` link before invoicing.
 - [ ] Tune conflict-check closeness with real names.
 - [ ] Let a Lawyer take themselves off a case in the web app (the API allows it).

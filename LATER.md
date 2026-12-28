@@ -38,7 +38,6 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 - "Sort by next hearing" ranks the firm's matching cases in memory, then loads one page. Fine for a few thousand cases. If a firm grows past that, add a `next_hearing_at` column on `cases`, kept up to date by hearing writes (31 Dec onwards).
 - The trash purge deletes case rows (hearings, notes and document rows cascade). Done 1 Jan: it deletes each document's stored file first.
-- `Invoice.case` references `cases.id` alone, not `(firm_id, id)` like the other firm-owned relations. Fix the relation before invoicing is built (Phase 2).
 - The web app doesn't let a Lawyer take themselves off a case (the API allows it). Decide with testers whether that should be possible.
 - Editing a case replaces its party rows (new ids). Fine until something links to a party id.
 - Firm-added judges: an Admin page to tidy or merge them, if testers add many duplicates by spelling.

@@ -867,6 +867,13 @@ describe('Trash', () => {
     const keptCase = await addCase(admin, keptClient.id);
     const otherClient = await addClient(other.admin, 'Other firm old');
     await hearing(firm.id, oldCase.id, -40);
+    const invoice = (caseId: string, clientId: string, firmId = firm.id) =>
+      unscoped.invoice.create({
+        data: { firmId, clientId, caseId, number: `T-${caseId}`, createdByName: 'Test' },
+      });
+    const kept = await invoice(oldCase.id, keptClient.id);
+    // An invoice can only point at a case in its own firm (composite key).
+    await expect(invoice(oldCase.id, otherClient.id, other.firm.id)).rejects.toThrow();
 
     await unscoped.case.update({ where: { id: oldCase.id }, data: { deletedAt: ago(31) } });
     await unscoped.client.update({ where: { id: oldClient.id }, data: { deletedAt: ago(31) } });
@@ -884,6 +891,8 @@ describe('Trash', () => {
     expect(await unscoped.case.findUnique({ where: { id: recentCase.id } })).not.toBeNull();
     expect(await unscoped.client.findUnique({ where: { id: keptClient.id } })).not.toBeNull();
     expect(await unscoped.case.findUnique({ where: { id: keptCase.id } })).not.toBeNull();
+    // The invoice outlives its case, unlinked.
+    expect((await unscoped.invoice.findUnique({ where: { id: kept.id } }))?.caseId).toBeNull();
 
     // Idempotent.
     expect(await purge()).toEqual({ cases: 0, clients: 0, documents: 0 });

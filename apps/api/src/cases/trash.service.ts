@@ -185,11 +185,17 @@ export class TrashService {
             (c) => c.id,
           );
           const d = (await tx.document.deleteMany({ where: { id: { in: docIds } } })).count;
+          // Invoices outlive their case: they keep the case title they were written with.
+          await tx.invoice.updateMany({
+            where: { caseId: { in: caseIds } },
+            data: { caseId: null },
+          });
           const c = (await tx.case.deleteMany({ where: { id: { in: caseIds } } })).count;
-          // A client keeps waiting while any case (restored or still in trash) points at it.
+          // A client keeps waiting while any case (restored or still in trash) points at it, and
+          // stays for good once invoiced: invoices are the firm's financial records.
           const clientIds = (
             await tx.client.findMany({
-              where: { ...expired, cases: { none: {} } },
+              where: { ...expired, cases: { none: {} }, invoices: { none: {} } },
               select: { id: true },
             })
           ).map((x) => x.id);
