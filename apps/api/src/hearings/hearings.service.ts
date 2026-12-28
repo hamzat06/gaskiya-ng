@@ -1,4 +1,5 @@
 import { type AuthorLabel, authorLabels } from '../common/author-labels.js';
+import { auditFirm, changedFields } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
 import {
   addDays,
@@ -199,7 +200,7 @@ export class HearingsService {
     const row = await this.prisma.db.$transaction(async (tx) => {
       await this.findCase(tx, me, caseId);
       await touchCase(tx, caseId);
-      return tx.hearing.create({
+      const row = await tx.hearing.create({
         data: {
           ...schedule(body),
           firmId: me.firmId,
@@ -209,6 +210,13 @@ export class HearingsService {
         },
         select: hearingSelect,
       });
+      await auditFirm(tx, {
+        action: 'hearing.created',
+        entity: 'hearing',
+        entityId: row.id,
+        changes: { caseId, date: dateKey(row.date) },
+      });
+      return row;
     });
     return toHearing(row, me);
   }
@@ -221,11 +229,26 @@ export class HearingsService {
       if (h.outcomeRecordedAt)
         throw Errors.conflict('This hearing already has an outcome. Correct the outcome instead.');
       if (h.cancelledAt) throw Errors.conflict(CANCELLED);
+      const data = schedule(body);
       const { count } = await tx.hearing.updateMany({
         where: { id, outcomeRecordedAt: null, cancelledAt: null },
-        data: schedule(body),
+        data,
       });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
+      const fields = changedFields(h, data).filter((f) => f !== 'startsAt');
+      if (fields.length)
+        await auditFirm(tx, {
+          action: 'hearing.updated',
+          entity: 'hearing',
+          entityId: id,
+          changes: {
+            caseId: h.caseId,
+            fields,
+            ...(fields.includes('date')
+              ? { date: { from: dateKey(h.date), to: dateKey(data.date) } }
+              : {}),
+          },
+        });
       return tx.hearing.findUniqueOrThrow({ where: { id }, select: hearingSelect });
     });
     return toHearing(row, me);
@@ -265,6 +288,12 @@ export class HearingsService {
           body: `The ${purposeText(h).toLowerCase()} on ${formatDateKey(dateKey(h.date))} was cancelled by ${me.userName}.${body.reason ? ` Reason: ${body.reason}` : ''}`,
         },
       });
+      await auditFirm(tx, {
+        action: 'hearing.cancelled',
+        entity: 'hearing',
+        entityId: id,
+        changes: { caseId: h.caseId, date: dateKey(h.date), withReason: !!body.reason },
+      });
     });
     const row = await this.prisma.db.hearing.findUniqueOrThrow({
       where: { id },
@@ -291,6 +320,12 @@ export class HearingsService {
       }
       const { count } = await tx.hearing.deleteMany({ where: { id, outcomeRecordedAt: null } });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
+      await auditFirm(tx, {
+        action: 'hearing.deleted',
+        entity: 'hearing',
+        entityId: id,
+        changes: { caseId: h.caseId, date: dateKey(h.date), wasCancelled: !!h.cancelledAt },
+      });
     });
   }
 
@@ -332,6 +367,12 @@ export class HearingsService {
           hearingId: id,
           body: outcomeNote(h, body),
         },
+      });
+      await auditFirm(tx, {
+        action: 'hearing.outcome_recorded',
+        entity: 'hearing',
+        entityId: id,
+        changes: { caseId: h.caseId, adjourned: !!body.adjourned, nextHearingId: nextId },
       });
       return { nextId };
     });
@@ -390,6 +431,12 @@ export class HearingsService {
             body: noteBody,
           },
         });
+      await auditFirm(tx, {
+        action: 'hearing.outcome_corrected',
+        entity: 'hearing',
+        entityId: id,
+        changes: { caseId: h.caseId, adjourned: !!body.adjourned, nextHearingId: next },
+      });
       return next;
     });
     return this.outcomeResponse(me, id, nextId);

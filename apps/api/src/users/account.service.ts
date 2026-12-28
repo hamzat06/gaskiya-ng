@@ -1,4 +1,5 @@
 import { LimitsService, MAX_CODE_ATTEMPTS } from '../auth/limits.service.js';
+import { accountEntry, auditAccount, changedFields } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
 import type { ChangeEmailBody, ChangePasswordBody, UpdateProfileBody } from '@gaskiya/shared';
 import type { z } from 'zod';
@@ -64,9 +65,22 @@ export class AccountService {
 
   /** Name and phone. Notes, hearings and documents keep the name they were written under. */
   async updateProfile(userId: string, body: z.output<typeof UpdateProfileBody>): Promise<void> {
-    await this.prisma.unscoped.user.update({
+    const before = await this.prisma.unscoped.user.findUniqueOrThrow({
       where: { id: userId },
-      data: { fullName: body.fullName, phone: body.phone },
+      select: { fullName: true, phone: true },
+    });
+    const fields = changedFields(before, { fullName: body.fullName, phone: body.phone });
+    await this.prisma.unscoped.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { fullName: body.fullName, phone: body.phone },
+      });
+      if (fields.length)
+        await auditAccount(
+          tx,
+          { id: userId, name: body.fullName },
+          { action: 'account.profile_updated', entity: 'user', changes: { fields } },
+        );
     });
   }
 
@@ -124,6 +138,9 @@ export class AccountService {
           },
           data: { revokedAt: new Date() },
         }),
+        this.prisma.unscoped.auditLog.create({
+          data: accountEntry(userId, user.fullName, 'account.email_changed'),
+        }),
       ]);
     } catch {
       // Someone signed up with that address in the meantime.
@@ -159,6 +176,9 @@ export class AccountService {
       this.prisma.unscoped.refreshToken.updateMany({
         where: { userId, revokedAt: null, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
         data: { revokedAt: new Date() },
+      }),
+      this.prisma.unscoped.auditLog.create({
+        data: accountEntry(userId, user.fullName, 'account.password_changed'),
       }),
     ]);
     if (user.email) {
@@ -223,6 +243,9 @@ export class AccountService {
       this.prisma.unscoped.emailCode.deleteMany({ where: { userId } }),
       this.prisma.unscoped.backupCode.deleteMany({ where: { userId } }),
       this.prisma.unscoped.trustedDevice.deleteMany({ where: { userId } }),
+      this.prisma.unscoped.auditLog.create({
+        data: accountEntry(userId, user.fullName, 'account.closed'),
+      }),
     ]);
     await this.sessions.revokeAllForUser(userId);
   }

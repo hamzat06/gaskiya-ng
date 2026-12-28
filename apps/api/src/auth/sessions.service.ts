@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Role } from '@gaskiya/shared';
+import { auditAccount } from '../audit/audit.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import {
   REFRESH_TTL_SECONDS,
@@ -163,6 +164,17 @@ export class SessionsService {
     });
     if (reason === 'reuse' || reason === 'race')
       this.logger.warn(`Refresh token ${reason}: session ended (${count} tokens)`);
+    if (!count && reason !== 'reuse') return;
+    const row = await this.prisma.unscoped.refreshToken.findFirst({
+      where: { familyId },
+      select: { userId: true, user: { select: { fullName: true } } },
+    });
+    if (row)
+      await auditAccount(
+        this.prisma.unscoped,
+        { id: row.userId, name: row.user.fullName },
+        { action: SESSION_END_ACTION[reason], entity: 'user', changes: { session: familyId } },
+      );
   }
 
   async revokeAllForUser(userId: string): Promise<void> {
@@ -208,3 +220,11 @@ export class SessionsService {
     return count > 0;
   }
 }
+
+const SESSION_END_ACTION = {
+  logout: 'account.signed_out',
+  ended: 'account.session_ended',
+  // A refresh token was used twice: maybe stolen. The whole login was ended.
+  reuse: 'account.refresh_reuse_detected',
+  race: 'account.session_ended_race',
+} as const;

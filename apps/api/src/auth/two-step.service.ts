@@ -1,4 +1,5 @@
 import { randomUUID, createHash } from 'node:crypto';
+import { accountEntry, auditAccount, auditFirm } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
 import {
   BACKUP_CODE_COUNT,
@@ -163,6 +164,9 @@ export class TwoStepService {
         where: { userId, revokedAt: null, familyId: { not: sessionId } },
         data: { revokedAt: new Date() },
       }),
+      this.prisma.unscoped.auditLog.create({
+        data: accountEntry(userId, user.fullName, 'account.two_step_on'),
+      }),
     ]);
     if (user.email) {
       this.email.sendInBackground({
@@ -198,6 +202,11 @@ export class TwoStepService {
     }
     await this.limits.resetAttempts(`two-step-off:${userId}`);
     await this.clear(userId);
+    await auditAccount(
+      this.prisma.unscoped,
+      { id: userId, name: user.fullName },
+      { action: 'account.two_step_off', entity: 'user' },
+    );
     if (user.email) {
       this.email.sendInBackground({
         to: user.email,
@@ -218,6 +227,9 @@ export class TwoStepService {
       this.prisma.unscoped.backupCode.deleteMany({ where: { userId } }),
       this.prisma.unscoped.backupCode.createMany({
         data: codes.map((c) => ({ userId, codeHash: sha256(c) })),
+      }),
+      this.prisma.unscoped.auditLog.create({
+        data: accountEntry(userId, user.fullName, 'account.backup_codes_replaced'),
       }),
     ]);
     return { backupCodes: codes.map(formatBackupCode) };
@@ -309,6 +321,11 @@ export class TwoStepService {
       where: { id: membership.userId },
       data: { twoStepResetAt: new Date() },
     });
+    await auditFirm(this.prisma.db, {
+      action: 'member.two_step_reset',
+      entity: 'membership',
+      entityId: membershipId,
+    });
     await this.tellOtherFirms(membership.userId, ctx.firm!.id, membership.user.fullName);
     if (membership.user.email) {
       this.email.sendInBackground({
@@ -338,7 +355,10 @@ export class TwoStepService {
         user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
         firm: { memberships: { some: { userId, status: 'ACTIVE' } } },
       },
-      select: { user: { select: { fullName: true, email: true } }, firm: { select: { name: true } } },
+      select: {
+        user: { select: { fullName: true, email: true } },
+        firm: { select: { name: true } },
+      },
     });
     for (const a of admins) {
       if (!a.user.email) continue;

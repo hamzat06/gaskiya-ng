@@ -11,6 +11,7 @@ import {
 } from '@gaskiya/shared';
 import type { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
+import { auditFirm, changedFields } from '../audit/audit.js';
 import { type CurrentMember, currentMember } from '../common/context/current-member.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
@@ -78,7 +79,11 @@ export class CasesService {
         id: true,
         updatedAt: true,
         hearings: {
-          where: { startsAt: { gte: startOfLagosToday(now) }, outcomeRecordedAt: null, cancelledAt: null },
+          where: {
+            startsAt: { gte: startOfLagosToday(now) },
+            outcomeRecordedAt: null,
+            cancelledAt: null,
+          },
           orderBy: { startsAt: 'asc' },
           take: 1,
           select: { startsAt: true },
@@ -157,6 +162,12 @@ export class CasesService {
         select: { id: true },
       });
       await this.writeParties(tx, me, row.id, body.parties);
+      await auditFirm(tx, {
+        action: 'case.created',
+        entity: 'case',
+        entityId: row.id,
+        changes: { status: body.status, assignees: assignees.size },
+      });
       if (assignees.size)
         await tx.caseAssignment.createMany({
           data: [...assignees].map((membershipId) => ({
@@ -177,9 +188,33 @@ export class CasesService {
       await this.findVisible(tx, me, id);
       await this.checkRefs(tx, me, body);
       await this.checkSuitNumber(tx, me, body.suitNumber, id);
-      await tx.case.update({ where: { id }, data: caseData(body) });
+      const before = await tx.case.findUniqueOrThrow({
+        where: { id },
+        include: { parties: { select: { name: true, role: true } } },
+      });
+      const data = caseData(body);
+      await tx.case.update({ where: { id }, data });
       await tx.caseParty.deleteMany({ where: { caseId: id } });
       await this.writeParties(tx, me, id, body.parties);
+      const fields = changedFields(before, data).filter((f) => f !== 'suitNumberNorm');
+      const key = (ps: { name: string; role: string }[]) =>
+        ps
+          .map((p) => `${p.role}:${p.name}`)
+          .sort()
+          .join('\n');
+      if (key(before.parties) !== key(body.parties)) fields.push('parties');
+      if (fields.length)
+        await auditFirm(tx, {
+          action: 'case.updated',
+          entity: 'case',
+          entityId: id,
+          changes: {
+            fields,
+            ...(before.status !== data.status
+              ? { status: { from: before.status, to: data.status } }
+              : {}),
+          },
+        });
     });
     return this.get(id);
   }
@@ -190,6 +225,20 @@ export class CasesService {
     await this.write(me, async (tx) => {
       await this.findVisible(tx, me, id);
       await this.checkAssignees(tx, me, membershipIds);
+      const current = await tx.caseAssignment.findMany({
+        where: { caseId: id },
+        select: { membershipId: true },
+      });
+      const had = new Set(current.map((a) => a.membershipId));
+      const added = membershipIds.filter((m) => !had.has(m));
+      const removed = [...had].filter((m) => !membershipIds.includes(m));
+      if (added.length || removed.length)
+        await auditFirm(tx, {
+          action: 'case.assignees_changed',
+          entity: 'case',
+          entityId: id,
+          changes: { added, removed },
+        });
       await tx.caseAssignment.deleteMany({
         where: { caseId: id, membershipId: { notIn: membershipIds } },
       });
@@ -208,11 +257,14 @@ export class CasesService {
   /** Admin only (route guard). */
   async trash(id: string): Promise<void> {
     const me = currentMember();
-    const { count } = await this.prisma.db.case.updateMany({
-      where: { id, deletedAt: null },
-      data: { deletedAt: new Date(), deletedById: me.userId },
+    await this.prisma.db.$transaction(async (tx) => {
+      const { count } = await tx.case.updateMany({
+        where: { id, deletedAt: null },
+        data: { deletedAt: new Date(), deletedById: me.userId },
+      });
+      if (!count) throw Errors.notFound();
+      await auditFirm(tx, { action: 'case.trashed', entity: 'case', entityId: id });
     });
-    if (!count) throw Errors.notFound();
   }
 
   // ───────────── helpers ─────────────

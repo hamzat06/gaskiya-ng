@@ -1,4 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
+import { auditFirm, auditUnscoped } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
 import {
   type AuthResult,
@@ -124,7 +125,7 @@ export class InvitesService {
         await tx.invite.update({ where: { id: pending.id }, data: { cancelledAt: now } });
       await this.seats.assertRoom(tx);
       await this.assertFirmPace(ctx.firm!.id);
-      return tx.invite.create({
+      const created = await tx.invite.create({
         data: {
           firmId: ctx.firm!.id,
           email: body.email,
@@ -135,6 +136,13 @@ export class InvitesService {
         },
         include: { invitedBy: { select: { fullName: true } } },
       });
+      await auditFirm(tx, {
+        action: 'invite.created',
+        entity: 'invite',
+        entityId: created.id,
+        changes: { role: body.role },
+      });
+      return created;
     });
     await this.send(invite, token);
     return this.info(invite, now);
@@ -157,11 +165,13 @@ export class InvitesService {
         throw new AppError('RESEND_TOO_SOON', 429, 'Please wait a minute before sending it again.');
       }
       await this.assertFirmPace(ctx.firm!.id);
-      return tx.invite.update({
+      const updated = await tx.invite.update({
         where: { id },
         data: { tokenHash: sha256(token), expiresAt: new Date(now.getTime() + INVITE_TTL_MS) },
         include: { invitedBy: { select: { fullName: true } } },
       });
+      await auditFirm(tx, { action: 'invite.resent', entity: 'invite', entityId: id });
+      return updated;
     });
     await this.send(invite, token);
     return this.info(invite, now);
@@ -179,11 +189,14 @@ export class InvitesService {
   }
 
   async cancel(id: string): Promise<void> {
-    const { count } = await this.prisma.db.invite.updateMany({
-      where: { id, acceptedAt: null, cancelledAt: null },
-      data: { cancelledAt: new Date() },
+    await this.prisma.db.$transaction(async (tx) => {
+      const { count } = await tx.invite.updateMany({
+        where: { id, acceptedAt: null, cancelledAt: null },
+        data: { cancelledAt: new Date() },
+      });
+      if (count === 0) throw Errors.notFound();
+      await auditFirm(tx, { action: 'invite.cancelled', entity: 'invite', entityId: id });
     });
-    if (count === 0) throw Errors.notFound();
   }
 
   private async send(
@@ -278,6 +291,17 @@ export class InvitesService {
         const m = await tx.membership.create({
           data: { userId: user.id, firmId: invite.firmId, role: invite.role },
         });
+        await auditUnscoped(
+          tx,
+          invite.firmId,
+          { id: user.id, name: fullName },
+          {
+            action: 'invite.accepted',
+            entity: 'invite',
+            entityId: invite.id,
+            changes: { membershipId: m.id, role: m.role, newAccount: true },
+          },
+        );
         return {
           userId: user.id,
           firm: { firmId: invite.firmId, membershipId: m.id, role: m.role },
@@ -332,6 +356,17 @@ export class InvitesService {
         : await tx.membership.create({
             data: { userId, firmId: invite.firmId, role: invite.role },
           });
+      await auditUnscoped(
+        tx,
+        invite.firmId,
+        { id: userId, name: user.fullName },
+        {
+          action: 'invite.accepted',
+          entity: 'invite',
+          entityId: invite.id,
+          changes: { membershipId: m.id, role: m.role, rejoined: !!existing },
+        },
+      );
       return { firmId: m.firmId, membershipId: m.id, role: m.role } satisfies ActiveFirm;
     });
     await this.sessions.setActiveFirm(sessionId, firm.firmId);

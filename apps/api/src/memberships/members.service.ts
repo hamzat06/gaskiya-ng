@@ -9,6 +9,7 @@ import {
   type RemoveMemberBody,
   type Role,
 } from '@gaskiya/shared';
+import { auditFirm } from '../audit/audit.js';
 import { RequestContextStore } from '../common/context/request-context.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
@@ -106,6 +107,12 @@ export class MembersService {
       if (target.role === role) return;
       if (target.role === 'ADMIN') await this.assertNotLastAdmin(tx);
       await tx.membership.update({ where: { id: membershipId }, data: { role } });
+      await auditFirm(tx, {
+        action: 'member.role_changed',
+        entity: 'membership',
+        entityId: membershipId,
+        changes: { role: { from: target.role, to: role } },
+      });
     });
   }
 
@@ -194,6 +201,12 @@ export class MembersService {
         where: { id: membershipId },
         data: { status: 'DEACTIVATED', deactivatedAt: new Date(), deactivatedById: me.userId },
       });
+      await auditFirm(tx, {
+        action: 'member.removed',
+        entity: 'membership',
+        entityId: membershipId,
+        changes: { role: target.role, reassignments: Object.fromEntries(given) },
+      });
       return target.user;
     });
     await this.tellPerson(removed, (firm) =>
@@ -235,6 +248,11 @@ export class MembersService {
       await tx.membership.update({
         where: { id: membershipId },
         data: { status: 'ACTIVE', deactivatedAt: null, deactivatedById: null },
+      });
+      await auditFirm(tx, {
+        action: 'member.reactivated',
+        entity: 'membership',
+        entityId: membershipId,
       });
       return target.user;
     });
@@ -290,6 +308,17 @@ export class MembersService {
         where: { id: membershipId },
         data: { status: 'DEACTIVATED', deactivatedAt: new Date(), deactivatedById: userId },
       });
+      await auditFirm(
+        tx,
+        {
+          action: opts.soleMemberMayGo ? 'member.left_account_closed' : 'member.left',
+          entity: 'membership',
+          entityId: membershipId,
+          changes: { role: target.role, casesLeft: cases.length },
+        },
+        // Closing an account runs as the system for each firm; the person still acted.
+        { id: userId, name: target.user.fullName },
+      );
       return {
         name: target.user.fullName,
         cases: cases.filter((c) => c.others.length === 0),

@@ -8,6 +8,7 @@ import {
 } from '@gaskiya/shared';
 import type { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { auditFirm } from '../audit/audit.js';
 import { visibleCases } from '../cases/case-access.js';
 import { type CurrentMember, currentMember } from '../common/context/current-member.js';
 import { AppError, Errors } from '../common/http/app-error.js';
@@ -59,8 +60,8 @@ export class NotesService {
   async create(caseId: string, body: NoteInput): Promise<CaseNote> {
     const me = currentMember();
     await this.findCase(me, caseId);
-    const [row] = await this.prisma.db.$transaction([
-      this.prisma.db.caseNote.create({
+    const row = await this.prisma.db.$transaction(async (tx) => {
+      const row = await tx.caseNote.create({
         data: {
           firmId: me.firmId,
           caseId,
@@ -69,14 +70,21 @@ export class NotesService {
           body: body.body,
         },
         select: noteSelect,
-      }),
+      });
       // "Recently updated cases" on the dashboard.
-      this.prisma.db.case.update({
+      await tx.case.update({
         where: { id: caseId },
         data: { updatedAt: new Date() },
         select: { id: true },
-      }),
-    ]);
+      });
+      await auditFirm(tx, {
+        action: 'note.created',
+        entity: 'note',
+        entityId: row.id,
+        changes: { caseId },
+      });
+      return row;
+    });
     return toNote(row, me, Date.now());
   }
 
@@ -92,10 +100,14 @@ export class NotesService {
     const now = new Date();
     if (now.getTime() - note.createdAt.getTime() >= WINDOW_MS)
       throw Errors.conflict('Notes can only be edited for 24 hours after they are written.');
-    const row = await this.prisma.db.caseNote.update({
-      where: { id },
-      data: { body: body.body, editedAt: now },
-      select: noteSelect,
+    const row = await this.prisma.db.$transaction(async (tx) => {
+      const row = await tx.caseNote.update({
+        where: { id },
+        data: { body: body.body, editedAt: now },
+        select: noteSelect,
+      });
+      await auditFirm(tx, { action: 'note.edited', entity: 'note', entityId: id });
+      return row;
     });
     return toNote(row, me, now.getTime());
   }

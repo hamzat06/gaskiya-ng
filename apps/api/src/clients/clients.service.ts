@@ -9,6 +9,7 @@ import {
 } from '@gaskiya/shared';
 import type { z } from 'zod';
 import type { Prisma } from '../../generated/prisma/client.js';
+import { auditFirm, changedFields } from '../audit/audit.js';
 import { caseSummarySelect, toCaseSummary } from '../cases/case-summary.js';
 import { visibleCases } from '../cases/case-access.js';
 import { currentMember } from '../common/context/current-member.js';
@@ -94,19 +95,31 @@ export class ClientsService {
 
   async create(body: ClientInput): Promise<ClientDetail> {
     const me = currentMember();
-    const row = await this.prisma.db.client.create({
-      data: { ...body, firmId: me.firmId, nameNorm: cleanUp(body.name), createdById: me.userId },
-      select: { id: true },
+    const row = await this.prisma.db.$transaction(async (tx) => {
+      const row = await tx.client.create({
+        data: { ...body, firmId: me.firmId, nameNorm: cleanUp(body.name), createdById: me.userId },
+        select: { id: true },
+      });
+      await auditFirm(tx, { action: 'client.created', entity: 'client', entityId: row.id });
+      return row;
     });
     return this.get(row.id);
   }
 
   async update(id: string, body: ClientInput): Promise<ClientDetail> {
-    const { count } = await this.prisma.db.client.updateMany({
-      where: { id, deletedAt: null },
-      data: { ...body, nameNorm: cleanUp(body.name) },
+    await this.prisma.db.$transaction(async (tx) => {
+      const before = await tx.client.findFirst({ where: { id, deletedAt: null } });
+      if (!before) throw Errors.notFound();
+      await tx.client.update({ where: { id }, data: { ...body, nameNorm: cleanUp(body.name) } });
+      const fields = changedFields(before, body);
+      if (fields.length)
+        await auditFirm(tx, {
+          action: 'client.updated',
+          entity: 'client',
+          entityId: id,
+          changes: { fields },
+        });
     });
-    if (!count) throw Errors.notFound();
     return this.get(id);
   }
 
@@ -133,6 +146,7 @@ export class ClientsService {
         where: { id },
         data: { deletedAt: new Date(), deletedById: me.userId },
       });
+      await auditFirm(tx, { action: 'client.trashed', entity: 'client', entityId: id });
     });
   }
 }

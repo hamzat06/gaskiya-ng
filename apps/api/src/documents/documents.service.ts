@@ -1,4 +1,5 @@
 import { type AuthorLabel, asStored, authorLabels } from '../common/author-labels.js';
+import { auditFirm } from '../audit/audit.js';
 import { randomUUID } from 'node:crypto';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
@@ -160,6 +161,12 @@ export class DocumentsService {
           select: documentSelect,
         });
         await tx.case.update({ where: { id: caseId }, data: { updatedAt: new Date() } });
+        await auditFirm(tx, {
+          action: 'document.uploaded',
+          entity: 'document',
+          entityId: created.id,
+          changes: { caseId, docType, sizeBytes: file.size },
+        });
         return created;
       });
     } catch (e) {
@@ -243,6 +250,12 @@ export class DocumentsService {
       throw new AppError('CONFLICT', 409, 'This file was blocked: a virus was found in it.');
     }
     const { token, expiresAt } = createFileToken({ d: doc.id, f: me.firmId, x: disposition });
+    // Who opened or downloaded which file, and when.
+    await auditFirm(this.prisma.db, {
+      action: disposition === 'inline' ? 'document.viewed' : 'document.downloaded',
+      entity: 'document',
+      entityId: doc.id,
+    });
     return { path: `/files/${token}`, expiresAt: expiresAt.toISOString() };
   }
 
@@ -251,7 +264,7 @@ export class DocumentsService {
     const me = currentMember();
     const doc = await this.prisma.db.document.findFirst({
       where: { id, deletedAt: null, case: visibleCases(me) },
-      select: { fileName: true, uploadedById: true },
+      select: { fileName: true, docType: true, uploadedById: true },
     });
     if (!doc) throw Errors.notFound();
     if (!me.isAdmin && doc.uploadedById !== me.userId) {
@@ -264,10 +277,24 @@ export class DocumentsService {
     const data: Prisma.DocumentUpdateInput = {};
     if (body.docType) data.docType = body.docType;
     if (body.fileName !== undefined) data.fileName = renamed(doc.fileName, body.fileName);
-    const row = await this.prisma.db.document.update({
-      where: { id },
-      data,
-      select: documentSelect,
+    const fields: string[] = [];
+    if (data.fileName !== undefined && data.fileName !== doc.fileName) fields.push('fileName');
+    if (data.docType && data.docType !== doc.docType) fields.push('docType');
+    const row = await this.prisma.db.$transaction(async (tx) => {
+      const row = await tx.document.update({ where: { id }, data, select: documentSelect });
+      if (fields.length)
+        await auditFirm(tx, {
+          action: 'document.updated',
+          entity: 'document',
+          entityId: id,
+          changes: {
+            fields,
+            ...(fields.includes('docType')
+              ? { docType: { from: doc.docType, to: data.docType } }
+              : {}),
+          },
+        });
+      return row;
     });
     return toDocument(row, me);
   }
@@ -275,11 +302,14 @@ export class DocumentsService {
   /** Admin only (route guard). */
   async trash(id: string): Promise<void> {
     const me = currentMember();
-    const { count } = await this.prisma.db.document.updateMany({
-      where: { id, deletedAt: null, case: { deletedAt: null } },
-      data: { deletedAt: new Date(), deletedById: me.userId },
+    await this.prisma.db.$transaction(async (tx) => {
+      const { count } = await tx.document.updateMany({
+        where: { id, deletedAt: null, case: { deletedAt: null } },
+        data: { deletedAt: new Date(), deletedById: me.userId },
+      });
+      if (!count) throw Errors.notFound();
+      await auditFirm(tx, { action: 'document.trashed', entity: 'document', entityId: id });
     });
-    if (!count) throw Errors.notFound();
   }
 
   /** Settings → Storage (Admins). */

@@ -10,6 +10,7 @@ import {
 import type { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
 import { verifyAccessToken } from '../common/auth/access-token.js';
+import { auditAccount, auditUnscoped } from '../audit/audit.js';
 import { AppError } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
 import { EmailService } from '../notifications/email.service.js';
@@ -196,6 +197,16 @@ export class AuthService {
     const membership = await tx.membership.create({
       data: { userId, firmId: firm.id, role: 'ADMIN' },
     });
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { fullName: true },
+    });
+    await auditUnscoped(
+      tx,
+      firm.id,
+      { id: userId, name: user.fullName },
+      { action: 'firm.created', entity: 'firm', entityId: firm.id, changes: { type: body.type } },
+    );
     return { firmId: firm.id, membershipId: membership.id, role: 'ADMIN' };
   }
 
@@ -318,6 +329,13 @@ export class AuthService {
     );
     if (!user || !ok) {
       await this.limits.failAttempt(failKey, LOGIN_WINDOW_SECONDS);
+      // Only for real accounts, and not awaited: the answer and its timing stay the same either way.
+      if (user)
+        void auditAccount(
+          this.prisma.unscoped,
+          { id: user.id, name: user.fullName },
+          { action: 'account.sign_in_failed', entity: 'user' },
+        ).catch(() => undefined);
       throw invalidCredentials();
     }
     await this.limits.resetAttempts(failKey);
@@ -336,6 +354,7 @@ export class AuthService {
   private async finishLogin(userId: string, meta: ClientMeta): Promise<AuthOutcome> {
     const firm = await this.sessions.landingFirm(userId);
     const session = await this.sessions.start(userId, firm, meta);
+    await this.auditSignIn(userId);
     return { result: await this.landing(userId, firm), session, clearTwoStep: true };
   }
 
@@ -366,6 +385,7 @@ export class AuthService {
       // The sign-up that was waiting for this code: create its firm now and land on it.
       const firm = await this.createFirm(userId, pending as unknown as Signup);
       const session = await this.sessions.start(userId, firm, meta);
+      await this.auditSignIn(userId);
       outcome = {
         result: { next: 'firm', firm: await this.firmSummary(firm.firmId) },
         session,
@@ -376,6 +396,18 @@ export class AuthService {
     }
     if (trustDevice) outcome.trustToken = await this.twoStep.trust(userId, meta.userAgent);
     return outcome;
+  }
+
+  private async auditSignIn(userId: string) {
+    const user = await this.prisma.unscoped.user.findUniqueOrThrow({
+      where: { id: userId },
+      select: { fullName: true },
+    });
+    await auditAccount(
+      this.prisma.unscoped,
+      { id: userId, name: user.fullName },
+      { action: 'account.signed_in', entity: 'user' },
+    );
   }
 
   private async landing(userId: string, firm: ActiveFirm | null): Promise<AuthResult> {
@@ -443,6 +475,11 @@ export class AuthService {
       data: { passwordHash, emailVerifiedAt: user!.emailVerifiedAt ?? new Date() },
     });
     await this.sessions.revokeAllForUser(user!.id);
+    await auditAccount(
+      this.prisma.unscoped,
+      { id: user!.id, name: user!.fullName },
+      { action: 'account.password_reset', entity: 'user' },
+    );
     // A reset also means "someone may have my password": trusted devices ask for the code again.
     await this.twoStep.forgetDevices(user!.id);
   }

@@ -262,9 +262,12 @@ describe('Hearing reminders by SMS', () => {
       assigneeIds: [lawyer.membershipId, quiet.membershipId],
     });
     const at = new Date(Date.now() + 20 * 3600_000);
+    // With a time, so it is inside the next 24 hours whatever the hour the test runs
+    // (a hearing with no time counts from the morning, which can fall outside it).
     const res = await f.admin.post(`/cases/${kase.body.id}/hearings`, {
       purpose: 'MENTION',
       date: lagosDateKey(at),
+      time: `${String((at.getUTCHours() + 1) % 24).padStart(2, '0')}:00`,
     });
     expect(res.status, JSON.stringify(res.body)).toBe(201);
     return {

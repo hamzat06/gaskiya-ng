@@ -6,6 +6,7 @@ import {
   type TrashItem,
   type TrashResponse,
 } from '@gaskiya/shared';
+import { auditFirm } from '../audit/audit.js';
 import { runAsFirm } from '../common/context/request-context.js';
 import { currentMember } from '../common/context/current-member.js';
 import { Errors } from '../common/http/app-error.js';
@@ -89,11 +90,14 @@ export class TrashService {
   }
 
   async restoreClient(id: string): Promise<void> {
-    const { count } = await this.prisma.db.client.updateMany({
-      where: { id, deletedAt: { not: null } },
-      data: { deletedAt: null, deletedById: null },
+    await this.prisma.db.$transaction(async (tx) => {
+      const { count } = await tx.client.updateMany({
+        where: { id, deletedAt: { not: null } },
+        data: { deletedAt: null, deletedById: null },
+      });
+      if (!count) throw Errors.notFound();
+      await auditFirm(tx, { action: 'client.restored', entity: 'client', entityId: id });
     });
-    if (!count) throw Errors.notFound();
   }
 
   /** Restoring a case whose client is in trash restores the client too (decision 4). */
@@ -106,11 +110,19 @@ export class TrashService {
         select: { clientId: true },
       });
       if (!c) throw Errors.notFound();
-      await tx.client.updateMany({
+      const client = await tx.client.updateMany({
         where: { id: c.clientId, deletedAt: { not: null } },
         data: { deletedAt: null, deletedById: null },
       });
       await tx.case.update({ where: { id }, data: { deletedAt: null, deletedById: null } });
+      await auditFirm(tx, { action: 'case.restored', entity: 'case', entityId: id });
+      if (client.count)
+        await auditFirm(tx, {
+          action: 'client.restored',
+          entity: 'client',
+          entityId: c.clientId,
+          changes: { withCase: id },
+        });
     });
   }
 
@@ -121,9 +133,9 @@ export class TrashService {
     });
     if (!doc) throw Errors.notFound();
     if (doc.case.deletedAt) throw Errors.conflict('Its case is in trash. Restore the case first.');
-    await this.prisma.db.document.update({
-      where: { id },
-      data: { deletedAt: null, deletedById: null },
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.document.update({ where: { id }, data: { deletedAt: null, deletedById: null } });
+      await auditFirm(tx, { action: 'document.restored', entity: 'document', entityId: id });
     });
   }
 
@@ -167,14 +179,31 @@ export class TrashService {
           select: { id: true, storageKey: true },
         });
         for (const d of docs) await this.storage.delete(d.storageKey);
-        documents += (
-          await this.prisma.db.document.deleteMany({ where: { id: { in: docs.map((d) => d.id) } } })
-        ).count;
-        cases += (await this.prisma.db.case.deleteMany({ where: expired })).count;
-        // A client keeps waiting while any case (restored or still in trash) points at it.
-        clients += (
-          await this.prisma.db.client.deleteMany({ where: { ...expired, cases: { none: {} } } })
-        ).count;
+        await this.prisma.db.$transaction(async (tx) => {
+          const docIds = docs.map((d) => d.id);
+          const caseIds = (await tx.case.findMany({ where: expired, select: { id: true } })).map(
+            (c) => c.id,
+          );
+          const d = (await tx.document.deleteMany({ where: { id: { in: docIds } } })).count;
+          const c = (await tx.case.deleteMany({ where: { id: { in: caseIds } } })).count;
+          // A client keeps waiting while any case (restored or still in trash) points at it.
+          const clientIds = (
+            await tx.client.findMany({
+              where: { ...expired, cases: { none: {} } },
+              select: { id: true },
+            })
+          ).map((x) => x.id);
+          const k = (await tx.client.deleteMany({ where: { id: { in: clientIds } } })).count;
+          documents += d;
+          cases += c;
+          clients += k;
+          if (d || c || k)
+            await auditFirm(tx, {
+              action: 'trash.purged',
+              entity: 'trash',
+              changes: { documents: docIds, cases: caseIds, clients: clientIds },
+            });
+        });
       });
     }
     if (cases || clients || documents)

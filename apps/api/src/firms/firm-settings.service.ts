@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { auditFirm, changedFields } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
 import {
   type FirmProfile,
@@ -76,9 +77,14 @@ export class FirmSettingsService {
     const before = await this.prisma.db.firm.findFirstOrThrow({
       select: { requireTwoStep: true, name: true, slug: true },
     });
-    await this.prisma.db.firm.update({
-      where: { id: me.firmId },
-      data: { requireTwoStep: required },
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.firm.update({ where: { id: me.firmId }, data: { requireTwoStep: required } });
+      if (required !== before.requireTwoStep)
+        await auditFirm(tx, {
+          action: required ? 'firm.two_step_required' : 'firm.two_step_not_required',
+          entity: 'firm',
+          entityId: me.firmId,
+        });
     });
     if (required && !before.requireTwoStep) await this.askToSetUp(before, me.userName);
   }
@@ -109,7 +115,18 @@ export class FirmSettingsService {
   /** The web address (slug) never changes here (decision 6, 2 Jan). */
   async update(body: z.output<typeof UpdateFirmBody>): Promise<FirmProfile> {
     const me = currentMember();
-    await this.prisma.db.firm.update({ where: { id: me.firmId }, data: body });
+    await this.prisma.db.$transaction(async (tx) => {
+      const before = await tx.firm.findFirstOrThrow();
+      await tx.firm.update({ where: { id: me.firmId }, data: body });
+      const fields = changedFields(before, body);
+      if (fields.length)
+        await auditFirm(tx, {
+          action: 'firm.updated',
+          entity: 'firm',
+          entityId: me.firmId,
+          changes: { fields },
+        });
+    });
     return this.profile();
   }
 
@@ -125,9 +142,12 @@ export class FirmSettingsService {
     const name = `${randomBytes(6).toString('hex')}.${ext}`;
     await this.storage.put(logoKey(me.firmId, name), file.buffer, kind.mime);
     const old = await this.prisma.db.firm.findFirstOrThrow({ select: { logoUrl: true } });
-    await this.prisma.db.firm.update({
-      where: { id: me.firmId },
-      data: { logoUrl: `/logos/${me.firmId}/${name}` },
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.firm.update({
+        where: { id: me.firmId },
+        data: { logoUrl: `/logos/${me.firmId}/${name}` },
+      });
+      await auditFirm(tx, { action: 'firm.logo_changed', entity: 'firm', entityId: me.firmId });
     });
     await this.removeStored(old.logoUrl);
     return this.profile();
@@ -136,7 +156,11 @@ export class FirmSettingsService {
   async removeLogo(): Promise<FirmProfile> {
     const me = currentMember();
     const old = await this.prisma.db.firm.findFirstOrThrow({ select: { logoUrl: true } });
-    await this.prisma.db.firm.update({ where: { id: me.firmId }, data: { logoUrl: null } });
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.firm.update({ where: { id: me.firmId }, data: { logoUrl: null } });
+      if (old.logoUrl)
+        await auditFirm(tx, { action: 'firm.logo_removed', entity: 'firm', entityId: me.firmId });
+    });
     await this.removeStored(old.logoUrl);
     return this.profile();
   }

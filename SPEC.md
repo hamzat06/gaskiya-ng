@@ -248,8 +248,15 @@ The Termii plumbing was built early, switched off, on 28 Dec 2026 (CLAUDE.md "No
 
 ### Audit log
 
-- [ ] Logs auth events and every create, update, delete and restore on key records, with user, firm, time and IP.
+- [x] Logs auth events and every create, update, delete and restore on key records, with user, firm, time and IP.
 - [ ] Nobody can edit or delete entries, Admins included. Admins can view and filter it.
+
+Recording started early, on 28 Dec 2026, so the log has history when the screen ships: clients,
+cases (including assignees), notes, documents (including each view and download), hearings and
+outcomes, trash restores and purges, members, invites, firm settings, subscriptions, and account
+events (sign-in, failed sign-in for real accounts, sign-out, password, email, two-step, closing).
+Entries hold field names, roles and statuses, never client text. Entries already can't be edited or
+deleted (database triggers); the Admin screen to view and filter them is still Phase 2.
 
 ### Excel import and export
 
