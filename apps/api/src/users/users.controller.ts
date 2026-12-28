@@ -99,6 +99,7 @@ export class UsersController {
 
   /** Asks for the password again. Logs out everywhere. */
   @Post('close')
+  @AuthRateLimit()
   @HttpCode(204)
   async close(
     @Body(new ZodPipe(CloseAccountBody)) body: z.output<typeof CloseAccountBody>,

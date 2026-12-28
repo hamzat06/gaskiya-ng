@@ -68,6 +68,8 @@ export const UpdateDocumentBody = z
       .trim()
       .min(1, 'Give the file a name')
       .max(200, 'Keep the name under 200 characters')
+      // Control characters are refused on purpose: they break downloads and file systems.
+      // eslint-disable-next-line no-control-regex
       .refine((v) => !/[\\/:*?"<>|\u0000-\u001f]/.test(v), 'Leave out / \\ : * ? " < > |')
       .optional(),
     docType: DocumentType.optional(),

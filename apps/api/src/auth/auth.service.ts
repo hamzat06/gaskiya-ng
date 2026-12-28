@@ -113,14 +113,18 @@ export class AuthService {
       if (!passwordOk) return this.decoySignup(existing.email!, existing.fullName);
 
       // Right password: this is a login that also creates a new firm under the same account.
+      // With two-step login on, the firm waits (inside the encrypted ticket) until the code is
+      // right, so a password alone can't add firms to someone's account.
+      if (existing.emailVerifiedAt) {
+        const challenge = await this.twoStepChallenge(existing, trustToken, firmFields(body));
+        if (challenge) return challenge;
+      }
       const firm = await this.createFirm(existing.id, body);
       if (!existing.emailVerifiedAt) {
         await this.sendVerifyCode(existing.id, existing.email!, existing.fullName, { force: true });
         const session = await this.sessions.start(existing.id, null, meta);
         return { result: { next: 'verify', firm: null }, session };
       }
-      const challenge = await this.twoStepChallenge(existing, trustToken);
-      if (challenge) return challenge;
       const session = await this.sessions.start(existing.id, firm, meta);
       return { result: { next: 'firm', firm: await this.firmSummary(firm.firmId) }, session };
     }
@@ -305,12 +309,18 @@ export class AuthService {
     meta: ClientMeta,
     trustToken?: string,
   ): Promise<AuthOutcome> {
+    const failKey = `login:${email.toLowerCase()}`;
+    if ((await this.limits.attempts(failKey)) >= LOGIN_MAX_FAILURES) throw loginLocked();
     const user = await this.prisma.unscoped.user.findUnique({ where: { email } });
     const ok = await this.passwords.check(
       password,
       user?.status === 'ACTIVE' ? user.passwordHash : null,
     );
-    if (!user || !ok) throw invalidCredentials();
+    if (!user || !ok) {
+      await this.limits.failAttempt(failKey, LOGIN_WINDOW_SECONDS);
+      throw invalidCredentials();
+    }
+    await this.limits.resetAttempts(failKey);
 
     if (!user.emailVerifiedAt) {
       await this.sendVerifyCode(user.id, user.email!, user.fullName);
@@ -333,12 +343,13 @@ export class AuthService {
   private async twoStepChallenge(
     user: { id: string; totpEnabledAt: Date | null },
     trustToken: string | undefined,
+    pendingFirm?: Record<string, unknown>,
   ): Promise<AuthOutcome | null> {
     if (!user.totpEnabledAt) return null;
     if (await this.twoStep.isTrusted(user.id, trustToken)) return null;
     return {
       result: { next: 'two-step', firm: null },
-      twoStepTicket: await this.twoStep.ticketFor(user.id),
+      twoStepTicket: await this.twoStep.ticketFor(user.id, pendingFirm),
     };
   }
 
@@ -349,8 +360,20 @@ export class AuthService {
     trustDevice: boolean,
     meta: ClientMeta,
   ): Promise<AuthOutcome> {
-    const { userId } = await this.twoStep.verifyLogin(ticketToken, proof);
-    const outcome = await this.finishLogin(userId, meta);
+    const { userId, pending } = await this.twoStep.verifyLogin(ticketToken, proof);
+    let outcome: AuthOutcome;
+    if (pending) {
+      // The sign-up that was waiting for this code: create its firm now and land on it.
+      const firm = await this.createFirm(userId, pending as unknown as Signup);
+      const session = await this.sessions.start(userId, firm, meta);
+      outcome = {
+        result: { next: 'firm', firm: await this.firmSummary(firm.firmId) },
+        session,
+        clearTwoStep: true,
+      };
+    } else {
+      outcome = await this.finishLogin(userId, meta);
+    }
     if (trustDevice) outcome.trustToken = await this.twoStep.trust(userId, meta.userAgent);
     return outcome;
   }
@@ -408,9 +431,8 @@ export class AuthService {
       user?.status === 'ACTIVE' ? await this.codes.check(user.id, 'RESET', code) : 'invalid';
     if (result !== 'ok') {
       const n = await this.limits.failAttempt(key, CODE_TTL_SECONDS.RESET);
-      throw codeError(
-        n >= MAX_CODE_ATTEMPTS ? 'locked' : result === 'expired' ? 'expired' : 'invalid',
-      );
+      // "Expired" would show that the address has an account, so it reads as a wrong code.
+      throw codeError(n >= MAX_CODE_ATTEMPTS ? 'locked' : 'invalid');
     }
     await this.limits.resetAttempts(key);
 
@@ -425,3 +447,21 @@ export class AuthService {
     await this.twoStep.forgetDevices(user!.id);
   }
 }
+
+/** A sign-up's firm details without the password, to wait inside a two-step ticket. */
+function firmFields(body: Signup): Record<string, unknown> {
+  const { password: _password, ...rest } = body;
+  return rest;
+}
+
+/** Wrong passwords for one email address, from anywhere, before it pauses (SPEC "Rate limits"). */
+export const LOGIN_MAX_FAILURES = 10;
+const LOGIN_WINDOW_SECONDS = 15 * 60;
+
+/** Same answer whether or not the address has an account. */
+const loginLocked = () =>
+  new AppError(
+    'RATE_LIMITED',
+    429,
+    'Too many wrong passwords for this email. Wait 15 minutes, or reset your password.',
+  );

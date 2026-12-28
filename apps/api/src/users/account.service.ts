@@ -1,3 +1,4 @@
+import { LimitsService, MAX_CODE_ATTEMPTS } from '../auth/limits.service.js';
 import { Injectable } from '@nestjs/common';
 import type { ChangeEmailBody, ChangePasswordBody, UpdateProfileBody } from '@gaskiya/shared';
 import type { z } from 'zod';
@@ -32,7 +33,34 @@ export class AccountService {
     private readonly members: MembersService,
     private readonly email: EmailService,
     private readonly codes: CodesService,
+    private readonly limits: LimitsService,
   ) {}
+
+  /**
+   * The password check behind changing email or password and closing the account: 5 wrong
+   * tries in 15 minutes pause it, so a stolen session can't be used to guess the password.
+   */
+  private async confirmPassword(
+    user: { id: string; passwordHash: string | null },
+    password: string,
+    field: string,
+  ): Promise<void> {
+    const key = `confirm-password:${user.id}`;
+    if ((await this.limits.attempts(key)) >= MAX_CODE_ATTEMPTS) {
+      throw new AppError(
+        'RATE_LIMITED',
+        429,
+        'Too many wrong passwords. Wait 15 minutes, then try again.',
+      );
+    }
+    if (!(await this.passwords.check(password, user.passwordHash))) {
+      await this.limits.failAttempt(key, 15 * 60);
+      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
+        [field]: ['That password is not right.'],
+      });
+    }
+    await this.limits.resetAttempts(key);
+  }
 
   /** Name and phone. Notes, hearings and documents keep the name they were written under. */
   async updateProfile(userId: string, body: z.output<typeof UpdateProfileBody>): Promise<void> {
@@ -50,11 +78,7 @@ export class AccountService {
   async requestEmailChange(userId: string, body: z.output<typeof ChangeEmailBody>): Promise<void> {
     const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
     if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
-    if (!(await this.passwords.check(body.password, user.passwordHash))) {
-      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
-        password: ['That password is not right.'],
-      });
-    }
+    await this.confirmPassword(user, body.password, 'password');
     if (body.newEmail === user.email) {
       throw Errors.validation({ newEmail: ['This is already your sign-in email.'] });
     }
@@ -125,11 +149,7 @@ export class AccountService {
   ): Promise<void> {
     const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
     if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
-    if (!(await this.passwords.check(body.currentPassword, user.passwordHash))) {
-      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
-        currentPassword: ['That password is not right.'],
-      });
-    }
+    await this.confirmPassword(user, body.currentPassword, 'currentPassword');
     if (body.currentPassword === body.newPassword) {
       throw Errors.validation({ newPassword: ['Choose a password you are not using now.'] });
     }
@@ -153,11 +173,7 @@ export class AccountService {
   async close(userId: string, password: string): Promise<void> {
     const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
     if (!user || user.status !== 'ACTIVE') throw Errors.unauthenticated();
-    if (!(await this.passwords.check(password, user.passwordHash))) {
-      throw new AppError('INVALID_CREDENTIALS', 400, 'That password is not right.', {
-        password: ['That password is not right.'],
-      });
-    }
+    await this.confirmPassword(user, password, 'password');
 
     // The person's own memberships, across firms: unscoped on purpose.
     const memberships = await this.prisma.unscoped.membership.findMany({

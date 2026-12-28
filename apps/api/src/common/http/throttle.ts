@@ -2,6 +2,7 @@ import type { ExecutionContext } from '@nestjs/common';
 import type { Request } from 'express';
 import { verifyAccessToken } from '../auth/access-token.js';
 import { ACCESS_COOKIE, readCookie } from '../auth/cookies.js';
+import { AUTH_LIMITED } from '../auth/decorators.js';
 
 /**
  * Request limits (decided 27 Dec). A firm's whole office often shares one internet address, so
@@ -25,8 +26,16 @@ function userOf(req: Tagged): Promise<string | null> {
   return req[USER];
 }
 
-export async function throttleTracker(raw: Record<string, unknown>): Promise<string> {
+export async function throttleTracker(
+  raw: Record<string, unknown>,
+  context?: ExecutionContext,
+): Promise<string> {
   const req = raw as unknown as Tagged;
+  const authLimited =
+    context &&
+    (Reflect.getMetadata(AUTH_LIMITED, context.getHandler()) ??
+      Reflect.getMetadata(AUTH_LIMITED, context.getClass()));
+  if (authLimited) return `ip:${req.ip}`;
   const user = await userOf(req);
   return user ? `user:${user}` : `ip:${req.ip}`;
 }

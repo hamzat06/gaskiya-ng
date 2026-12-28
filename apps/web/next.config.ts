@@ -5,6 +5,20 @@ const nextConfig: NextConfig = {
   devIndicators: { position: 'bottom-right' },
   transpilePackages: ['@gaskiya/shared'],
   poweredByHeader: false,
+  // No other site may show Gaskiya inside a frame (clickjacking).
+  async headers() {
+    return [
+      {
+        source: '/:path*',
+        headers: [
+          { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+          { key: 'X-Frame-Options', value: 'DENY' },
+          { key: 'X-Content-Type-Options', value: 'nosniff' },
+          { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+        ],
+      },
+    ];
+  },
 };
 
 export default withSentryConfig(nextConfig, {

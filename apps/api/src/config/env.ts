@@ -129,8 +129,13 @@ export type Env = z.infer<typeof Env>;
 let cached: Env | undefined;
 
 export function env(): Env {
-  if (cached) return cached;
-  const parsed = Env.safeParse(process.env);
+  cached ??= validateEnv(process.env);
+  return cached;
+}
+
+/** Parses and cross-checks a set of variables. Throws naming the variables, never their values. */
+export function validateEnv(source: Record<string, string | undefined>): Env {
+  const parsed = Env.safeParse(source);
   if (!parsed.success) {
     // Names only, never values.
     const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
@@ -218,8 +223,18 @@ export function env(): Env {
       'Invalid environment variables: PAYSTACK_SECRET_KEY (needed when PAYMENTS_DRIVER=paystack)',
     );
   }
-  cached = parsed.data;
-  return cached;
+  // Staging and production never run on the local stand-ins (security review, 28 Dec).
+  if (deployed) {
+    const wrong = [
+      parsed.data.PAYMENTS_DRIVER !== 'paystack' && 'PAYMENTS_DRIVER (must be paystack)',
+      parsed.data.STORAGE_DRIVER !== 'bunny' && 'STORAGE_DRIVER (must be bunny)',
+      parsed.data.EMAIL_DRIVER !== 'resend' && 'EMAIL_DRIVER (must be resend)',
+      !parsed.data.COOKIE_SECURE && 'COOKIE_SECURE (must be true)',
+      !parsed.data.COOKIE_DOMAIN.startsWith('.') && 'COOKIE_DOMAIN (must start with a dot)',
+    ].filter(Boolean);
+    if (wrong.length) throw new Error(`Invalid environment variables: ${wrong.join(', ')}`);
+  }
+  return parsed.data;
 }
 
 export function inspectorEnabled(): boolean {

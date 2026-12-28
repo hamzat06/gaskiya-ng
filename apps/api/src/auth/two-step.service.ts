@@ -278,8 +278,9 @@ export class TwoStepService {
         'To change your own two-step login, use Settings → Your account.',
       );
     }
+    // Only for someone who is still a member here: a former firm has no say over the account.
     const membership = await this.prisma.db.membership.findFirst({
-      where: { id: membershipId },
+      where: { id: membershipId, status: 'ACTIVE' },
       select: {
         userId: true,
         user: { select: { fullName: true, email: true, totpEnabledAt: true } },
@@ -307,8 +308,12 @@ export class TwoStepService {
   // ───────────── Login ─────────────
 
   /** After a right password: an encrypted, 5-minute ticket for the code screen. */
-  async ticketFor(userId: string): Promise<string> {
-    return new EncryptJWT({ uid: userId })
+  /**
+   * `pending` rides inside the encrypted ticket: the new firm from a sign-up with an existing
+   * account, created only once the code is right (never before).
+   */
+  async ticketFor(userId: string, pending?: Record<string, unknown>): Promise<string> {
+    return new EncryptJWT({ uid: userId, ...(pending ? { pending } : {}) })
       .setProtectedHeader({ alg: 'dir', enc: 'A256GCM' })
       .setJti(randomUUID())
       .setIssuedAt()
@@ -321,7 +326,11 @@ export class TwoStepService {
     try {
       const { payload } = await jwtDecrypt(token, this.ticketKey);
       return typeof payload.uid === 'string' && payload.jti
-        ? { userId: payload.uid, jti: payload.jti }
+        ? {
+            userId: payload.uid,
+            jti: payload.jti,
+            pending: (payload.pending as Record<string, unknown> | undefined) ?? null,
+          }
         : null;
     } catch {
       return null;
@@ -335,7 +344,7 @@ export class TwoStepService {
   async verifyLogin(
     ticketToken: string | undefined,
     proof: LoginProof,
-  ): Promise<{ userId: string }> {
+  ): Promise<{ userId: string; pending: Record<string, unknown> | null }> {
     const ticket = await this.readTicket(ticketToken);
     if (!ticket) throw ticketGone();
     const ticketKey = `two-step-ticket:${ticket.jti}`;
@@ -400,7 +409,7 @@ export class TwoStepService {
     }
     await this.limits.resetAttempts(ticketKey);
     await this.limits.resetAttempts(userKey);
-    return { userId: ticket.userId };
+    return { userId: ticket.userId, pending: ticket.pending };
   }
 
   // ───────────── Trusted devices ─────────────

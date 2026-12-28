@@ -15,8 +15,14 @@ let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
 let email: EmailService;
 
-const png = { name: 'logo.png', data: readFileSync(resolve(import.meta.dirname, '../fixtures/scan.png')) };
-const svg = { name: 'logo.svg', data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>') };
+const png = {
+  name: 'logo.png',
+  data: readFileSync(resolve(import.meta.dirname, '../fixtures/scan.png')),
+};
+const svg = {
+  name: 'logo.svg',
+  data: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'),
+};
 
 beforeAll(async () => {
   const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -51,11 +57,21 @@ describe('Onboarding checklist', () => {
       ],
     });
     const client = await admin.post('/clients', { type: 'INDIVIDUAL', name: 'First Client' });
-    const kase = await admin.post('/cases', { title: 'First v. Case', caseType: 'CIVIL', clientId: client.body.id });
+    const kase = await admin.post('/cases', {
+      title: 'First v. Case',
+      caseType: 'CIVIL',
+      clientId: client.body.id,
+    });
     await admin.post(`/cases/${kase.body.id}/hearings`, { date: '2027-03-01', purpose: 'MENTION' });
     await h.join(admin, slug, 'LAWYER');
     r = (await admin.get('/onboarding')).body;
-    expect(steps(r)).toEqual({ CLIENT: true, CASE: true, HEARING: true, INVITE: true, NOTIFICATIONS: false });
+    expect(steps(r)).toEqual({
+      CLIENT: true,
+      CASE: true,
+      HEARING: true,
+      INVITE: true,
+      NOTIFICATIONS: false,
+    });
     expect(r.completed).toBe(false);
 
     expect((await admin.post('/notifications/reviewed')).status).toBe(204);
@@ -67,9 +83,16 @@ describe('Onboarding checklist', () => {
   it('a solo firm has no invite step; dismissing sets onboarding_completed', async () => {
     const { admin, firm } = await h.newFirm('SOLO');
     const r = (await admin.get('/onboarding')).body;
-    expect(r.steps.map((s: { key: string }) => s.key)).toEqual(['CLIENT', 'CASE', 'HEARING', 'NOTIFICATIONS']);
+    expect(r.steps.map((s: { key: string }) => s.key)).toEqual([
+      'CLIENT',
+      'CASE',
+      'HEARING',
+      'NOTIFICATIONS',
+    ]);
     expect((await admin.post('/onboarding/dismiss')).status).toBe(204);
-    expect((await unscoped.firm.findUniqueOrThrow({ where: { id: firm.id } })).onboardingCompleted).toBe(true);
+    expect(
+      (await unscoped.firm.findUniqueOrThrow({ where: { id: firm.id } })).onboardingCompleted,
+    ).toBe(true);
   });
 
   it('is for Admins only', async () => {
@@ -84,9 +107,14 @@ describe('Notification channels', () => {
   it('only email is available until Termii is switched on; anyone can confirm their settings', async () => {
     const { admin, slug } = await h.newFirm();
     const staff = await h.join(admin, slug, 'STAFF');
-    expect((await staff.person.get('/notifications/channels')).body).toEqual({ channels: ['EMAIL'], reviewedAt: null });
+    expect((await staff.person.get('/notifications/channels')).body).toEqual({
+      channels: ['EMAIL'],
+      reviewedAt: null,
+    });
     expect((await staff.person.post('/notifications/reviewed')).status).toBe(204);
-    expect((await staff.person.get('/notifications/channels')).body.reviewedAt).toEqual(expect.any(String));
+    expect((await staff.person.get('/notifications/channels')).body.reviewedAt).toEqual(
+      expect.any(String),
+    );
     // Per person: the Admin hasn't confirmed theirs.
     expect((await admin.get('/notifications/channels')).body.reviewedAt).toBeNull();
   });
@@ -106,8 +134,17 @@ describe('Firm settings', () => {
       brandColour: '#0e9f6e',
     });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body).toMatchObject({ name: 'Renamed & Partners', slug, phone: '+2348090001111', brandColour: '#0E9F6E' });
-    expect((await admin.get('/firms/current')).body).toMatchObject({ name: 'Renamed & Partners', slug, brandColour: '#0E9F6E' });
+    expect(res.body).toMatchObject({
+      name: 'Renamed & Partners',
+      slug,
+      phone: '+2348090001111',
+      brandColour: '#0E9F6E',
+    });
+    expect((await admin.get('/firms/current')).body).toMatchObject({
+      name: 'Renamed & Partners',
+      slug,
+      brandColour: '#0E9F6E',
+    });
     const bad = await admin.put('/firm', { name: 'X Firm', email: 'a@b.ng', brandColour: 'green' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.fields.brandColour).toBeDefined();
@@ -141,8 +178,14 @@ describe('Firm settings', () => {
     expect((await request(app.getHttpServer()).get(first)).status).toBe(404); // the old one is gone
 
     expect((await admin.upload('/firm/logo', {}, svg)).status).toBe(400);
-    expect((await admin.upload('/firm/logo', {}, { name: 'renamed.png', data: svg.data })).status).toBe(400);
-    const big = await admin.upload('/firm/logo', {}, { name: 'big.png', data: Buffer.concat([png.data, Buffer.alloc(1024 * 1024)]) });
+    expect(
+      (await admin.upload('/firm/logo', {}, { name: 'renamed.png', data: svg.data })).status,
+    ).toBe(400);
+    const big = await admin.upload(
+      '/firm/logo',
+      {},
+      { name: 'big.png', data: Buffer.concat([png.data, Buffer.alloc(1024 * 1024)]) },
+    );
     expect(big.status).toBe(413);
     expect(big.body.error.message).toContain('1 MB');
 
@@ -157,41 +200,89 @@ describe('Firm settings', () => {
     const up = await a.admin.upload('/firm/logo', {}, png);
     const forged = (up.body.logoUrl as string).replace(a.firm.id, b.firm.id);
     expect((await request(app.getHttpServer()).get(forged)).status).toBe(404);
-    expect((await request(app.getHttpServer()).get(`/logos/${a.firm.id}/../../etc`)).status).toBe(404);
+    expect((await request(app.getHttpServer()).get(`/logos/${a.firm.id}/../../etc`)).status).toBe(
+      404,
+    );
   });
 });
 
 describe('Your account', () => {
   it('edit name and phone (stored as +234…)', async () => {
     const { admin } = await h.newFirm();
-    expect((await admin.put('/me', { fullName: 'Ada Okafor', phone: '0803 123 4567' })).status).toBe(204);
-    expect((await admin.get('/me')).body.user).toMatchObject({ fullName: 'Ada Okafor', phone: '+2348031234567' });
+    expect(
+      (await admin.put('/me', { fullName: 'Ada Okafor', phone: '0803 123 4567' })).status,
+    ).toBe(204);
+    expect((await admin.get('/me')).body.user).toMatchObject({
+      fullName: 'Ada Okafor',
+      phone: '+2348031234567',
+    });
     expect((await admin.put('/me', { fullName: 'A', phone: 'abc' })).status).toBe(400);
+  });
+
+  it('5 wrong passwords pause password checks for 15 minutes (close account, change email or password)', async () => {
+    const { admin } = await h.newFirm();
+    for (let i = 0; i < 5; i++) {
+      const r = await admin.post('/me/close', { password: 'not my password' });
+      expect(r.status).toBe(400);
+    }
+    const locked = await admin.post('/me/email', {
+      password: PASSWORD,
+      newEmail: 'new-address@example.ng',
+    });
+    expect(locked.status).toBe(429);
+    expect(locked.body.error.code).toBe('RATE_LIMITED');
+    expect((await admin.get('/me')).status).toBe(200);
   });
 
   it('changing the password needs the current one, signs out other sessions, keeps this one, and sends a notice', async () => {
     const { admin, adminEmail } = await h.newFirm();
     const other = new Client(app);
-    expect((await other.post('/auth/login', { email: adminEmail, password: PASSWORD })).status).toBe(200);
+    expect(
+      (await other.post('/auth/login', { email: adminEmail, password: PASSWORD })).status,
+    ).toBe(200);
     expect((await other.get('/me')).status).toBe(200);
 
-    const wrong = await admin.post('/me/password', { currentPassword: 'not it at all', newPassword: 'a fresh long password 9' });
+    const wrong = await admin.post('/me/password', {
+      currentPassword: 'not it at all',
+      newPassword: 'a fresh long password 9',
+    });
     expect(wrong.status).toBe(400);
     expect(wrong.body.error.fields.currentPassword).toEqual(['That password is not right.']);
-    const same = await admin.post('/me/password', { currentPassword: PASSWORD, newPassword: PASSWORD });
+    const same = await admin.post('/me/password', {
+      currentPassword: PASSWORD,
+      newPassword: PASSWORD,
+    });
     expect(same.status).toBe(400);
 
-    expect((await admin.post('/me/password', { currentPassword: PASSWORD, newPassword: 'a fresh long password 9' })).status).toBe(204);
+    expect(
+      (
+        await admin.post('/me/password', {
+          currentPassword: PASSWORD,
+          newPassword: 'a fresh long password 9',
+        })
+      ).status,
+    ).toBe(204);
     expect((await admin.get('/me')).status).toBe(200);
     expect((await admin.post('/auth/refresh')).status).toBe(204); // this session lives on
     expect((await other.post('/auth/refresh')).status).toBe(401); // the other was signed out
     await settle();
-    const notice = [...email.outbox].reverse().find((m) => m.to === adminEmail && m.template === 'auth.password-changed');
+    const notice = [...email.outbox]
+      .reverse()
+      .find((m) => m.to === adminEmail && m.template === 'auth.password-changed');
     expect(notice?.text).toContain('other devices were logged out');
     expect(notice?.text).not.toContain('a fresh long password 9');
 
-    expect((await new Client(app).post('/auth/login', { email: adminEmail, password: PASSWORD })).status).toBe(401);
-    expect((await new Client(app).post('/auth/login', { email: adminEmail, password: 'a fresh long password 9' })).status).toBe(200);
+    expect(
+      (await new Client(app).post('/auth/login', { email: adminEmail, password: PASSWORD })).status,
+    ).toBe(401);
+    expect(
+      (
+        await new Client(app).post('/auth/login', {
+          email: adminEmail,
+          password: 'a fresh long password 9',
+        })
+      ).status,
+    ).toBe(200);
   });
 
   it('changing the sign-in email: password, then a code sent to the new address; the old one is told', async () => {
@@ -205,20 +296,29 @@ describe('Your account', () => {
     const wrong = await admin.post('/me/email', { newEmail, password: 'not it at all' });
     expect(wrong.status).toBe(400);
     expect(wrong.body.error.fields.password).toEqual(['That password is not right.']);
-    expect((await admin.post('/me/email', { newEmail: adminEmail, password: PASSWORD })).status).toBe(400);
+    expect(
+      (await admin.post('/me/email', { newEmail: adminEmail, password: PASSWORD })).status,
+    ).toBe(400);
 
     // An address that already has an account: same answer, no code, a notice to that address.
     const taken = (await h.newFirm()).adminEmail;
-    expect((await admin.post('/me/email', { newEmail: taken, password: PASSWORD })).status).toBe(204);
+    expect((await admin.post('/me/email', { newEmail: taken, password: PASSWORD })).status).toBe(
+      204,
+    );
     await settle();
     expect(sent(taken, 'auth.change-email')).toBeUndefined();
     expect(sent(taken, 'auth.change-email-in-use')).toBeDefined();
 
-    expect((await admin.post('/me/email', { newEmail: newEmail.toUpperCase(), password: PASSWORD })).status).toBe(204);
+    expect(
+      (await admin.post('/me/email', { newEmail: newEmail.toUpperCase(), password: PASSWORD }))
+        .status,
+    ).toBe(204);
     await settle();
     const code = sent(newEmail, 'auth.change-email')!.subject.match(/^(\d{6})/)![1]!;
     expect(sent(adminEmail, 'auth.change-email')).toBeUndefined(); // the code goes to the NEW address only
-    const bad = await admin.post('/me/email/confirm', { code: code === '000000' ? '111111' : '000000' });
+    const bad = await admin.post('/me/email/confirm', {
+      code: code === '000000' ? '111111' : '000000',
+    });
     expect(bad.body.error.code).toBe('CODE_INVALID');
     const ok = await admin.post('/me/email/confirm', { code });
     expect(ok.status).toBe(201);
@@ -231,8 +331,12 @@ describe('Your account', () => {
     await settle();
     expect(sent(adminEmail, 'auth.email-changed')?.text).toContain(newEmail);
 
-    expect((await new Client(app).post('/auth/login', { email: adminEmail, password: PASSWORD })).status).toBe(401);
-    expect((await new Client(app).post('/auth/login', { email: newEmail, password: PASSWORD })).status).toBe(200);
+    expect(
+      (await new Client(app).post('/auth/login', { email: adminEmail, password: PASSWORD })).status,
+    ).toBe(401);
+    expect(
+      (await new Client(app).post('/auth/login', { email: newEmail, password: PASSWORD })).status,
+    ).toBe(200);
   });
 
   it('a code sent for one address cannot confirm another', async () => {
@@ -241,7 +345,10 @@ describe('Your account', () => {
     const second = `second-${Date.now()}@example.ng`;
     await admin.post('/me/email', { newEmail: first, password: PASSWORD });
     await settle();
-    const firstCode = [...email.outbox].reverse().find((m) => m.to === first)!.subject.slice(0, 6);
+    const firstCode = [...email.outbox]
+      .reverse()
+      .find((m) => m.to === first)!
+      .subject.slice(0, 6);
     await admin.post('/me/email', { newEmail: second, password: PASSWORD }); // retires the first
     expect((await admin.post('/me/email/confirm', { code: firstCode })).status).toBe(400);
     expect((await admin.get('/me')).body.user.email).not.toBe(first);

@@ -442,15 +442,50 @@ describe('Login', () => {
     expect(statuses.slice(0, 10).every((s) => s === 401)).toBe(true);
     expect(statuses[10]).toBe(429);
     expect(c.last!.body.error.code).toBe('RATE_LIMITED');
-    // Another IP is unaffected.
+    // Another IP is unaffected for other emails...
     expect(
       (
         await new Client(app).post('/auth/login', {
-          email: 'nobody@example.ng',
+          email: 'somebody-else@example.ng',
           password: 'whatever pass',
         })
       ).status,
     ).toBe(401);
+    // ...but this email has had 10 wrong passwords, from anywhere: it pauses for 15 minutes.
+    const other = new Client(app);
+    expect(
+      (await other.post('/auth/login', { email: 'nobody@example.ng', password: 'whatever pass' }))
+        .status,
+    ).toBe(429);
+  });
+
+  it('10 wrong passwords for one email pause it, from any address, account or not; the right one is then refused too', async () => {
+    const body = solo();
+    await verifiedUser(body);
+    const adminEmail = body.email;
+    for (let i = 0; i < 10; i++) {
+      const r = await new Client(app).post('/auth/login', {
+        email: adminEmail,
+        password: 'wrong password!',
+      });
+      expect(r.status).toBe(401);
+    }
+    const right = await new Client(app).post('/auth/login', {
+      email: adminEmail,
+      password: PASSWORD,
+    });
+    expect(right.status).toBe(429);
+    expect(right.body.error.code).toBe('RATE_LIMITED');
+    // An email with no account answers exactly the same way.
+    const ghost = `ghost-${Date.now()}@example.ng`;
+    for (let i = 0; i < 10; i++)
+      await new Client(app).post('/auth/login', { email: ghost, password: 'wrong password!' });
+    const g = await new Client(app).post('/auth/login', {
+      email: ghost,
+      password: 'wrong password!',
+    });
+    expect(g.status).toBe(429);
+    expect(g.body.error.message).toBe(right.body.error.message);
   });
 });
 
@@ -565,7 +600,7 @@ describe('Sessions and cookies', () => {
     expect((await stale.get('/me')).status).toBe(401);
   });
 
-  it('logging in again in the same browser ends the browser\'s old session', async () => {
+  it("logging in again in the same browser ends the browser's old session", async () => {
     const { c, body } = await verifiedUser();
     const oldRefresh = c.cookies.get('gsk_refresh')!;
     await c.post('/auth/login', { email: body.email, password: PASSWORD });

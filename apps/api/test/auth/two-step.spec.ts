@@ -355,9 +355,10 @@ describe('Logging in with two-step login', () => {
     );
   });
 
-  it('signing up again with an existing account and its right password still asks for the code', async () => {
+  it('signing up again with an existing account and its right password still asks for the code; the firm is created only after it', async () => {
     const { admin, adminEmail } = await h.newFirm();
-    await enable(admin);
+    const { secret } = await enable(admin);
+    nextStep();
     const c = new Client(app);
     const s = `again${Date.now() % 100000}`;
     const res = await c.post('/auth/signup', {
@@ -371,6 +372,17 @@ describe('Logging in with two-step login', () => {
     });
     expect(res.body).toEqual({ next: 'two-step', firm: null });
     expect(c.cookies.has('gsk_access')).toBe(false);
+    // The password alone created nothing.
+    expect(await unscoped.firm.count({ where: { slug: s } })).toBe(0);
+
+    const ok = await c.post('/auth/two-step', { code: code(secret) });
+    expect(ok.status).toBe(200);
+    expect(ok.body).toMatchObject({ next: 'firm', firm: { slug: s } });
+    const created = await unscoped.firm.findUniqueOrThrow({
+      where: { slug: s },
+      include: { memberships: { include: { user: true } } },
+    });
+    expect(created.memberships.map((m) => [m.role, m.user.email])).toEqual([['ADMIN', adminEmail]]);
   });
 });
 
@@ -521,6 +533,17 @@ describe('An Admin resets a member who lost their phone (decision A)', () => {
     const cross = await b.admin.post(`/members/${a.adminMembershipId}/reset-two-step`);
     expect(cross.status).toBe(404);
     expect((await a.admin.get('/me/two-step')).body.enabled).toBe(true);
+  });
+
+  it('a former firm cannot reset the two-step login of someone who has left', async () => {
+    const { admin, slug } = await h.newFirm();
+    const { person, membershipId } = await h.join(admin, slug, 'LAWYER', 'Bola Leaving');
+    await enable(person);
+    expect(
+      (await admin.post(`/members/${membershipId}/remove`, { reassignments: [] })).status,
+    ).toBe(204);
+    expect((await admin.post(`/members/${membershipId}/reset-two-step`)).status).toBe(404);
+    expect((await person.get('/me/two-step')).body.enabled).toBe(true);
   });
 });
 

@@ -54,6 +54,18 @@ describe('Request limits', () => {
     expect(statuses.filter((s) => s === 429).length).toBeGreaterThan(0);
   });
 
+  it('auth routes count per address even with a session, so extra accounts give no extra guesses', async () => {
+    const { admin, slug } = await h.newFirm();
+    const lawyer = await h.join(admin, slug, 'LAWYER');
+    sameOffice(lawyer.person, admin.ip);
+    const guess = (c: Client) =>
+      c.post('/auth/login', { email: `target-${Date.now()}@example.ng`, password: 'a guess here' });
+    const statuses: number[] = [];
+    for (let i = 0; i < 6; i++) statuses.push((await guess(admin)).status);
+    for (let i = 0; i < 6; i++) statuses.push((await guess(lawyer.person)).status);
+    expect(statuses.filter((s) => s === 429).length).toBe(2);
+  });
+
   it('requests without a session are counted per address', async () => {
     const anon = new Client(app);
     const statuses = await burst(anon, '/health', ANONYMOUS_LIMIT + 10);
