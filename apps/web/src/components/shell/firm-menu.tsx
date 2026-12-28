@@ -11,23 +11,26 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FirmTile } from '@/components/firm/firm-tile';
+import { AddFirmDialog } from './add-firm-dialog';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
-import { WEB_URL } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
-/** Current firm at the top of the sidebar: switch to another of the person's firms, or start a new one. */
+/** Current firm at the top of the sidebar: switch to another of the person's firms, or add one. */
 export function FirmMenu({
   firms,
   currentFirmId,
   collapsed,
+  email,
 }: {
   firms: MyFirm[];
   currentFirmId: string;
   collapsed: boolean;
+  email: string;
 }) {
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
   const current = firms.find((f) => f.firmId === currentFirmId);
   const others = firms.filter((f) => f.firmId !== currentFirmId);
   const name = current?.name ?? 'Your firm';
@@ -59,52 +62,47 @@ export function FirmMenu({
   const box = cn('flex w-full items-center gap-3 rounded-xl p-2', collapsed && 'justify-center');
 
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={busy}
-        aria-label={`${name}. Switch firm`}
-        className={cn(
-          box,
-          'hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne',
-        )}
-      >
-        {body}
-        {collapsed ? null : (
-          <ChevronsUpDown className="size-4 shrink-0 text-white/60" aria-hidden />
-        )}
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" side={collapsed ? 'right' : 'bottom'} className="w-64">
-        <DropdownMenuLabel className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
-          Your firms
-        </DropdownMenuLabel>
-        <DropdownMenuItem disabled className="justify-between !opacity-100">
-          <span className="truncate font-medium">{name}</span>
-          <Check className="!text-emerald-strong" aria-label="Current firm" />
-        </DropdownMenuItem>
-        {others.map((f) => (
-          <DropdownMenuItem
-            key={f.firmId}
-            onSelect={() => pick(f.firmId)}
-            className="justify-between"
-          >
-            <span className="truncate">{f.name}</span>
-            <span className="text-xs text-muted-foreground">{ROLE_LABEL[f.role]}</span>
-          </DropdownMenuItem>
-        ))}
-        <DropdownMenuSeparator />
-        {/* Same account: sign-up with the same email and password adds a firm to it. */}
-        <DropdownMenuItem
-          onSelect={() => window.location.assign(`${WEB_URL}/signup?add-firm=1`)}
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          disabled={busy}
+          aria-label={`${name}. Switch firm`}
+          className={cn(
+            box,
+            'hover:bg-white/[0.07] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-champagne',
+          )}
         >
-          <Plus aria-hidden className="self-start mt-0.5" />
-          <span>
-            <span className="block">Start a new firm</span>
-            <span className="block text-xs text-muted-foreground">
-              Separate from your current firms
-            </span>
-          </span>
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {body}
+          {collapsed ? null : (
+            <ChevronsUpDown className="size-4 shrink-0 text-white/60" aria-hidden />
+          )}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" side={collapsed ? 'right' : 'bottom'} className="w-64">
+          <DropdownMenuLabel className="text-[0.6875rem] font-semibold tracking-[0.08em] text-muted-foreground uppercase">
+            Your firms
+          </DropdownMenuLabel>
+          <DropdownMenuItem disabled className="justify-between !opacity-100">
+            <span className="truncate font-medium">{name}</span>
+            <Check className="!text-emerald-strong" aria-label="Current firm" />
+          </DropdownMenuItem>
+          {others.map((f) => (
+            <DropdownMenuItem
+              key={f.firmId}
+              onSelect={() => pick(f.firmId)}
+              className="justify-between"
+            >
+              <span className="truncate">{f.name}</span>
+              <span className="text-xs text-muted-foreground">{ROLE_LABEL[f.role]}</span>
+            </DropdownMenuItem>
+          ))}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => setAdding(true)}>
+            <Plus aria-hidden />
+            Add a firm
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <AddFirmDialog open={adding} onOpenChange={setAdding} email={email} />
+    </>
   );
 }

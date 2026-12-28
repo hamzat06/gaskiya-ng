@@ -160,7 +160,7 @@ function Sidebar({
         </Link>
       </div>
       <div className={cn('px-3 pt-4', collapsed && 'px-2')}>
-        <FirmMenu firms={me.firms} currentFirmId={firm.id} collapsed={collapsed} />
+        <FirmMenu firms={me.firms} currentFirmId={firm.id} collapsed={collapsed} email={me.user.email} />
       </div>
       <nav
         aria-label="Main"
