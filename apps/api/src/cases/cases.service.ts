@@ -29,6 +29,8 @@ const fieldError = (field: string, message: string) =>
 const SUIT_TAKEN = 'Another case in this firm already has this suit number.';
 const SUIT_IN_TRASH =
   'A case in trash has this suit number. An Admin can restore it from Trash instead.';
+/** For someone who can't see the case that has it: says no more than it must. */
+const SUIT_ASK_ADMIN = 'This suit number is already in use in your firm. Ask an Admin to check.';
 
 /**
  * Cases (SPEC "Cases"). Every read goes through `visibleCases`, so Lawyers and Staff only ever
@@ -76,7 +78,7 @@ export class CasesService {
         id: true,
         updatedAt: true,
         hearings: {
-          where: { startsAt: { gte: startOfLagosToday(now) }, outcomeRecordedAt: null },
+          where: { startsAt: { gte: startOfLagosToday(now) }, outcomeRecordedAt: null, cancelledAt: null },
           orderBy: { startsAt: 'asc' },
           take: 1,
           select: { startsAt: true },
@@ -149,7 +151,7 @@ export class CasesService {
     const id = await this.write(me, async (tx) => {
       await this.checkRefs(tx, me, body);
       await this.checkAssignees(tx, me, [...assignees]);
-      await this.checkSuitNumber(tx, body.suitNumber, null);
+      await this.checkSuitNumber(tx, me, body.suitNumber, null);
       const row = await tx.case.create({
         data: { ...caseData(body), firmId: me.firmId, createdById: me.userId },
         select: { id: true },
@@ -174,7 +176,7 @@ export class CasesService {
     await this.write(me, async (tx) => {
       await this.findVisible(tx, me, id);
       await this.checkRefs(tx, me, body);
-      await this.checkSuitNumber(tx, body.suitNumber, id);
+      await this.checkSuitNumber(tx, me, body.suitNumber, id);
       await tx.case.update({ where: { id }, data: caseData(body) });
       await tx.caseParty.deleteMany({ where: { caseId: id } });
       await this.writeParties(tx, me, id, body.parties);
@@ -278,15 +280,31 @@ export class CasesService {
       throw fieldError('assigneeIds', 'Pick people who are active members of this firm');
   }
 
-  private async checkSuitNumber(tx: ScopedTx, suitNumber: string | null, exceptId: string | null) {
+  /**
+   * Suit numbers are unique per firm, so a clash must be reported. Lawyers and Staff who can't
+   * see the other case get a plain "ask an Admin", without whether it's in trash.
+   */
+  private async checkSuitNumber(
+    tx: ScopedTx,
+    me: CurrentMember,
+    suitNumber: string | null,
+    exceptId: string | null,
+  ) {
     const norm = suitNumber ? cleanUp(suitNumber) : '';
     if (!norm) return;
     const taken = await tx.case.findFirst({
       where: { suitNumberNorm: norm, ...(exceptId ? { id: { not: exceptId } } : {}) },
-      select: { deletedAt: true },
+      select: { id: true, deletedAt: true },
     });
     if (taken) {
-      const msg = taken.deletedAt ? SUIT_IN_TRASH : SUIT_TAKEN;
+      const canSee =
+        me.isAdmin ||
+        (!taken.deletedAt &&
+          !!(await tx.case.findFirst({
+            where: { id: taken.id, ...visibleCases(me) },
+            select: { id: true },
+          })));
+      const msg = !canSee ? SUIT_ASK_ADMIN : taken.deletedAt ? SUIT_IN_TRASH : SUIT_TAKEN;
       throw new AppError('CONFLICT', 409, msg, { suitNumber: [msg] });
     }
   }

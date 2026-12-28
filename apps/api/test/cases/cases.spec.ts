@@ -26,10 +26,20 @@ beforeAll(async () => {
   const keys = await redis.keys('gaskiya-test:*');
   if (keys.length) await redis.del(...keys.map((k) => k.replace(/^gaskiya-test:/, '')));
   court = await unscoped.court.create({
-    data: { state: 'Lagos', courtType: 'HIGH_COURT', division: 'Ikeja', name: 'High Court of Lagos State, Ikeja' },
+    data: {
+      state: 'Lagos',
+      courtType: 'HIGH_COURT',
+      division: 'Ikeja',
+      name: 'High Court of Lagos State, Ikeja',
+    },
   });
   court2 = await unscoped.court.create({
-    data: { state: 'FCT', courtType: 'FEDERAL_HIGH_COURT', division: 'Abuja', name: 'Federal High Court, Abuja' },
+    data: {
+      state: 'FCT',
+      courtType: 'FEDERAL_HIGH_COURT',
+      division: 'Abuja',
+      name: 'Federal High Court, Abuja',
+    },
   });
 });
 
@@ -44,15 +54,31 @@ async function addClient(c: Client, name = `Client ${uniq('c')}`, extra: object 
 }
 
 async function addCase(c: Client, clientId: string, extra: object = {}) {
-  const res = await c.post('/cases', { title: `${uniq('Case')} v State`, caseType: 'CIVIL', clientId, ...extra });
+  const res = await c.post('/cases', {
+    title: `${uniq('Case')} v State`,
+    caseType: 'CIVIL',
+    clientId,
+    ...extra,
+  });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
-  return res.body as { id: string; title: string; assignees: { membershipId: string; name: string }[] };
+  return res.body as {
+    id: string;
+    title: string;
+    assignees: { membershipId: string; name: string }[];
+  };
 }
 
 async function hearing(firmId: string, caseId: string, inDays: number) {
   const at = new Date(Date.now() + inDays * 864e5);
   await unscoped.hearing.create({
-    data: { firmId, caseId, date: at, startsAt: at, purpose: 'MENTION', createdByName: 'Ada Admin' },
+    data: {
+      firmId,
+      caseId,
+      date: at,
+      startsAt: at,
+      purpose: 'MENTION',
+      createdByName: 'Ada Admin',
+    },
   });
 }
 
@@ -85,11 +111,21 @@ describe('Clients', () => {
     const row = await unscoped.client.findUniqueOrThrow({ where: { id: res.body.id } });
     expect(row).toMatchObject({ firmId: firm.id, nameNorm: 'ZENITHHOLDINGSLTD' });
 
-    const blank = await admin.post('/clients', { type: 'INDIVIDUAL', name: 'Chidi Eze', phone: '', email: '' });
+    const blank = await admin.post('/clients', {
+      type: 'INDIVIDUAL',
+      name: 'Chidi Eze',
+      phone: '',
+      email: '',
+    });
     expect(blank.status).toBe(201);
     expect(blank.body).toMatchObject({ phone: null, email: null, address: null, notes: null });
 
-    const bad = await admin.post('/clients', { type: 'INDIVIDUAL', name: 'X', phone: '12', email: 'nope' });
+    const bad = await admin.post('/clients', {
+      type: 'INDIVIDUAL',
+      name: 'X',
+      phone: '12',
+      email: 'nope',
+    });
     expect(bad.status).toBe(400);
     expect(Object.keys(bad.body.error.fields).sort()).toEqual(['email', 'name', 'phone']);
   });
@@ -139,7 +175,9 @@ describe('Clients', () => {
     const client = await addClient(admin);
     const kase = await addCase(admin, client.id);
 
-    expect((await admin.get(`/clients/${client.id}`)).body.cases.map((c: { id: string }) => c.id)).toEqual([kase.id]);
+    expect(
+      (await admin.get(`/clients/${client.id}`)).body.cases.map((c: { id: string }) => c.id),
+    ).toEqual([kase.id]);
     expect((await admin.get('/clients')).body.clients[0].caseCount).toBe(1);
 
     expect((await lawyer.delete(`/clients/${client.id}`)).status).toBe(403);
@@ -154,7 +192,11 @@ describe('Clients', () => {
     const put = await admin.put(`/clients/${client.id}`, { type: 'INDIVIDUAL', name: 'Again' });
     expect(put.status).toBe(404);
     // A trashed client can't get new cases.
-    const r = await admin.post('/cases', { title: 'New v Old', caseType: 'CIVIL', clientId: client.id });
+    const r = await admin.post('/cases', {
+      title: 'New v Old',
+      caseType: 'CIVIL',
+      clientId: client.id,
+    });
     expect(r.status).toBe(400);
     expect(r.body.error.fields.clientId).toBeDefined();
   });
@@ -184,7 +226,9 @@ describe('Cases', () => {
     const { admin, slug, firm } = await h.newFirm();
     const { membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
     const client = await addClient(admin, 'Adeyemi Holdings');
-    const judge = await admin.post(`/courts/${court.id}/judges`, { name: 'Hon. Justice A. O. Ogunbanjo' });
+    const judge = await admin.post(`/courts/${court.id}/judges`, {
+      name: 'Hon. Justice A. O. Ogunbanjo',
+    });
     expect(judge.status).toBe(201);
 
     const res = await admin.post('/cases', {
@@ -218,9 +262,15 @@ describe('Cases', () => {
       nextHearingAt: null,
       createdByName: 'Ada Admin',
     });
-    const row = await unscoped.case.findUniqueOrThrow({ where: { id: res.body.id }, include: { parties: true } });
+    const row = await unscoped.case.findUniqueOrThrow({
+      where: { id: res.body.id },
+      include: { parties: true },
+    });
     expect(row).toMatchObject({ firmId: firm.id, suitNumberNorm: 'LD12342025' });
-    expect(row.parties.map((p) => p.nameNorm).sort()).toEqual(['ADEYEMIHOLDINGSLTD', 'EMEKAOKAFOR']);
+    expect(row.parties.map((p) => p.nameNorm).sort()).toEqual([
+      'ADEYEMIHOLDINGSLTD',
+      'EMEKAOKAFOR',
+    ]);
 
     // Edit replaces the details and parties.
     const put = await admin.put(`/cases/${res.body.id}`, {
@@ -261,6 +311,38 @@ describe('Cases', () => {
     expect(r.body.error.fields.courtId).toBeDefined();
   });
 
+  it("a Lawyer who can't see the case holding a suit number is told to ask an Admin, nothing more", async () => {
+    const { admin, slug } = await h.newFirm();
+    const lawyer = await h.join(admin, slug, 'LAWYER');
+    const client = await addClient(admin);
+    const hidden = await addCase(admin, client.id, { suitNumber: 'LD/77/2026' });
+    const mine = await addCase(admin, client.id, {
+      suitNumber: 'LD/78/2026',
+      assigneeIds: [lawyer.membershipId],
+    });
+    const post = (suitNumber: string) =>
+      lawyer.person.post('/cases', {
+        title: 'A v B',
+        caseType: 'CIVIL',
+        clientId: client.id,
+        suitNumber,
+      });
+
+    const r = await post('LD/77/2026');
+    expect(r.status).toBe(409);
+    expect(r.body.error.fields.suitNumber).toEqual([
+      'This suit number is already in use in your firm. Ask an Admin to check.',
+    ]);
+    // Their own case: the usual message.
+    expect((await post('LD/78/2026')).body.error.fields.suitNumber[0]).toMatch(
+      /already has this suit number/,
+    );
+    // In trash: they aren't told it's in trash.
+    expect((await admin.delete(`/cases/${hidden.id}`)).status).toBe(204);
+    expect((await post('LD/77/2026')).body.error.fields.suitNumber[0]).toMatch(/Ask an Admin/);
+    expect(mine).toBeDefined();
+  });
+
   it('suit numbers are unique per firm in cleaned-up form', async () => {
     const { admin } = await h.newFirm();
     const other = await h.newFirm();
@@ -268,7 +350,12 @@ describe('Cases', () => {
     const first = await addCase(admin, client.id, { suitNumber: 'LD/1234/2025' });
 
     for (const s of ['ld 1234 2025', 'LD-1234-2025', ' ld/1234/2025 ']) {
-      const r = await admin.post('/cases', { title: 'Dup v Dup', caseType: 'CIVIL', clientId: client.id, suitNumber: s });
+      const r = await admin.post('/cases', {
+        title: 'Dup v Dup',
+        caseType: 'CIVIL',
+        clientId: client.id,
+        suitNumber: s,
+      });
       expect(r.status, s).toBe(409);
       expect(r.body.error.fields.suitNumber[0]).toMatch(/already has this suit number/);
     }
@@ -279,13 +366,23 @@ describe('Cases', () => {
     // Editing another case onto the number is refused; re-saving the same case is fine.
     const second = await addCase(admin, client.id, { suitNumber: 'FHC/L/CS/9/2026' });
     const put = (id: string, suitNumber: string) =>
-      admin.put(`/cases/${id}`, { title: 'T v T', caseType: 'CIVIL', clientId: client.id, suitNumber });
+      admin.put(`/cases/${id}`, {
+        title: 'T v T',
+        caseType: 'CIVIL',
+        clientId: client.id,
+        suitNumber,
+      });
     expect((await put(second.id, 'ld 1234 2025')).status).toBe(409);
     expect((await put(first.id, 'LD 1234 2025')).status).toBe(200);
 
     // A case in trash still holds its number, and the message says so.
     expect((await admin.delete(`/cases/${first.id}`)).status).toBe(204);
-    const r = await admin.post('/cases', { title: 'X v Y', caseType: 'CIVIL', clientId: client.id, suitNumber: 'LD/1234/2025' });
+    const r = await admin.post('/cases', {
+      title: 'X v Y',
+      caseType: 'CIVIL',
+      clientId: client.id,
+      suitNumber: 'LD/1234/2025',
+    });
     expect(r.status).toBe(409);
     expect(r.body.error.fields.suitNumber[0]).toMatch(/in trash/);
 
@@ -298,7 +395,12 @@ describe('Cases', () => {
     const { admin, slug } = await h.newFirm();
     const { person: lawyer } = await h.join(admin, slug, 'LAWYER');
     const client = await addClient(admin);
-    const body = { title: 'Race v Race', caseType: 'CIVIL', clientId: client.id, suitNumber: 'ID/77/2026' };
+    const body = {
+      title: 'Race v Race',
+      caseType: 'CIVIL',
+      clientId: client.id,
+      suitNumber: 'ID/77/2026',
+    };
     const results = await Promise.all([
       admin.post('/cases', body),
       lawyer.post('/cases', body),
@@ -312,9 +414,17 @@ describe('Cases', () => {
     const { membershipId: bola } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
     const c1 = await addClient(admin, 'First Client');
     const c2 = await addClient(admin, 'Second Client');
-    const a = await addCase(admin, c1.id, { status: 'ACTIVE', courtId: court.id, assigneeIds: [bola] });
+    const a = await addCase(admin, c1.id, {
+      status: 'ACTIVE',
+      courtId: court.id,
+      assigneeIds: [bola],
+    });
     const b = await addCase(admin, c1.id, { status: 'CLOSED', courtId: court2.id });
-    const c = await addCase(admin, c2.id, { status: 'ACTIVE', courtId: court.id, suitNumber: 'LD/55/2026' });
+    const c = await addCase(admin, c2.id, {
+      status: 'ACTIVE',
+      courtId: court.id,
+      suitNumber: 'LD/55/2026',
+    });
     const d = await addCase(admin, c2.id, { status: 'ADJOURNED' });
 
     const q = async (s: string) => ids(await admin.get(`/cases?${s}`)).sort();
@@ -343,8 +453,12 @@ describe('Cases', () => {
 
   it('a hearing earlier today still counts as the next hearing (Lagos day)', () => {
     // 23:30 UTC on 1 Jan is 00:30 on 2 Jan in Lagos: "today" starts at 23:00 UTC on 1 Jan.
-    expect(startOfLagosToday(new Date('2027-01-01T23:30:00Z')).toISOString()).toBe('2027-01-01T23:00:00.000Z');
-    expect(startOfLagosToday(new Date('2027-01-02T10:00:00Z')).toISOString()).toBe('2027-01-01T23:00:00.000Z');
+    expect(startOfLagosToday(new Date('2027-01-01T23:30:00Z')).toISOString()).toBe(
+      '2027-01-01T23:00:00.000Z',
+    );
+    expect(startOfLagosToday(new Date('2027-01-02T10:00:00Z')).toISOString()).toBe(
+      '2027-01-01T23:00:00.000Z',
+    );
   });
 
   it('next-hearing sort pages correctly across more than 50 cases', async () => {
@@ -376,7 +490,12 @@ describe('Cases', () => {
 describe('Case access: Lawyers and Staff see only assigned cases', () => {
   it('an unassigned Lawyer or Staff member cannot see a case anywhere', async () => {
     const { admin, slug, firm } = await h.newFirm();
-    const { person: lawyer, membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
+    const { person: lawyer, membershipId: lawyerId } = await h.join(
+      admin,
+      slug,
+      'LAWYER',
+      'Bola Lawyer',
+    );
     const { person: staff } = await h.join(admin, slug, 'STAFF', 'Sade Staff');
     const client = await addClient(admin);
     const mine = await addCase(admin, client.id, { assigneeIds: [lawyerId] });
@@ -391,28 +510,52 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
       expect(list.status).toBe(200);
       expect(JSON.stringify(list.body), who).not.toContain(hidden.id);
       expect((await person.get(`/cases?q=LD%2F9`)).body.cases).toEqual([]);
-      expect((await person.get(`/cases?clientId=${client.id}`)).body.cases.map((c: { id: string }) => c.id)).not.toContain(hidden.id);
+      expect(
+        (await person.get(`/cases?clientId=${client.id}`)).body.cases.map(
+          (c: { id: string }) => c.id,
+        ),
+      ).not.toContain(hidden.id);
       expect((await person.get(`/cases/${hidden.id}`)).status, who).toBe(404);
-      const put = await person.put(`/cases/${hidden.id}`, { title: 'Mine now', caseType: 'CIVIL', clientId: client.id });
+      const put = await person.put(`/cases/${hidden.id}`, {
+        title: 'Mine now',
+        caseType: 'CIVIL',
+        clientId: client.id,
+      });
       expect(put.status, who).toBe(404);
-      expect(JSON.stringify((await person.get(`/clients/${client.id}`)).body), who).not.toContain(hidden.id);
+      expect(JSON.stringify((await person.get(`/clients/${client.id}`)).body), who).not.toContain(
+        hidden.id,
+      );
     }
     expect(ids(await lawyer.get('/cases'))).toEqual([mine.id]);
     expect((await lawyer.get(`/cases/${mine.id}`)).status).toBe(200);
     expect((await staff.get('/cases')).body.cases).toEqual([]);
 
     // Assigning, trashing and restoring a hidden case all answer as if it didn't exist (or 403 by role).
-    expect((await lawyer.put(`/cases/${hidden.id}/assignees`, { membershipIds: [lawyerId] })).status).toBe(404);
+    expect(
+      (await lawyer.put(`/cases/${hidden.id}/assignees`, { membershipIds: [lawyerId] })).status,
+    ).toBe(404);
     expect((await lawyer.delete(`/cases/${hidden.id}`)).status).toBe(403);
     // Unchanged.
-    expect(await unscoped.case.findUniqueOrThrow({ where: { id: hidden.id } })).toMatchObject({ title: hidden.title });
+    expect(await unscoped.case.findUniqueOrThrow({ where: { id: hidden.id } })).toMatchObject({
+      title: hidden.title,
+    });
     expect(await unscoped.caseAssignment.count({ where: { caseId: hidden.id } })).toBe(0);
   });
 
   it('a Lawyer or Staff member who creates a case is assigned to it', async () => {
     const { admin, slug, adminMembershipId } = await h.newFirm();
-    const { person: lawyer, membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
-    const { person: staff, membershipId: staffId } = await h.join(admin, slug, 'STAFF', 'Sade Staff');
+    const { person: lawyer, membershipId: lawyerId } = await h.join(
+      admin,
+      slug,
+      'LAWYER',
+      'Bola Lawyer',
+    );
+    const { person: staff, membershipId: staffId } = await h.join(
+      admin,
+      slug,
+      'STAFF',
+      'Sade Staff',
+    );
     const client = await addClient(admin);
 
     const byLawyer = await addCase(lawyer, client.id);
@@ -426,15 +569,35 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
     const byAdmin2 = await addCase(admin, client.id, { assigneeIds: [adminMembershipId] });
     expect(byAdmin2.assignees.map((a) => a.membershipId)).toEqual([adminMembershipId]);
     // Staff can't assign anyone else.
-    const r = await staff.post('/cases', { title: 'S v T', caseType: 'CIVIL', clientId: client.id, assigneeIds: [lawyerId] });
+    const r = await staff.post('/cases', {
+      title: 'S v T',
+      caseType: 'CIVIL',
+      clientId: client.id,
+      assigneeIds: [lawyerId],
+    });
     expect(r.status).toBe(403);
   });
 
   it('Admins and Lawyers assign; Staff cannot; only active members can be assigned', async () => {
     const { admin, slug } = await h.newFirm();
-    const { person: lawyer, membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
-    const { membershipId: lawyer2Id, person: lawyer2 } = await h.join(admin, slug, 'LAWYER', 'Chika Lawyer');
-    const { person: staff, membershipId: staffId } = await h.join(admin, slug, 'STAFF', 'Sade Staff');
+    const { person: lawyer, membershipId: lawyerId } = await h.join(
+      admin,
+      slug,
+      'LAWYER',
+      'Bola Lawyer',
+    );
+    const { membershipId: lawyer2Id, person: lawyer2 } = await h.join(
+      admin,
+      slug,
+      'LAWYER',
+      'Chika Lawyer',
+    );
+    const { person: staff, membershipId: staffId } = await h.join(
+      admin,
+      slug,
+      'STAFF',
+      'Sade Staff',
+    );
     const client = await addClient(admin);
     const kase = await addCase(lawyer, client.id);
     const assign = (c: Client, membershipIds: string[]) =>
@@ -457,7 +620,9 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
     expect((await assign(admin, [lawyerId])).status).toBe(204);
     expect((await staff.get(`/cases/${kase.id}`)).status).toBe(404);
     const detail = await admin.get(`/cases/${kase.id}`);
-    expect(detail.body.assignees.map((a: { membershipId: string }) => a.membershipId)).toEqual([lawyerId]);
+    expect(detail.body.assignees.map((a: { membershipId: string }) => a.membershipId)).toEqual([
+      lawyerId,
+    ]);
   });
 
   it('assigning colleagues needs the Firm plan or higher (the trial has everything)', async () => {
@@ -465,14 +630,21 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
     const { membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER');
     const client = await addClient(admin);
     const kase = await addCase(admin, client.id, { assigneeIds: [lawyerId] }); // trial: allowed
-    await unscoped.firm.update({ where: { id: firm.id }, data: { plan: 'SOLO', subscriptionStatus: 'ACTIVE' } });
+    await unscoped.firm.update({
+      where: { id: firm.id },
+      data: { plan: 'SOLO', subscriptionStatus: 'ACTIVE' },
+    });
     const r = await admin.put(`/cases/${kase.id}/assignees`, { membershipIds: [lawyerId] });
     expect(r.status).toBe(403);
     expect(r.body.error.message).toMatch(/Firm plan/);
-    const self = await admin.put(`/cases/${kase.id}/assignees`, { membershipIds: [adminMembershipId] });
+    const self = await admin.put(`/cases/${kase.id}/assignees`, {
+      membershipIds: [adminMembershipId],
+    });
     expect(self.status).toBe(204);
     await unscoped.firm.update({ where: { id: firm.id }, data: { plan: 'FIRM' } });
-    expect((await admin.put(`/cases/${kase.id}/assignees`, { membershipIds: [lawyerId] })).status).toBe(204);
+    expect(
+      (await admin.put(`/cases/${kase.id}/assignees`, { membershipIds: [lawyerId] })).status,
+    ).toBe(204);
   });
 
   it('the colleagues list is open to every role and has no emails', async () => {
@@ -480,7 +652,10 @@ describe('Case access: Lawyers and Staff see only assigned cases', () => {
     const { person: staff, email } = await h.join(admin, slug, 'STAFF', 'Sade Staff');
     const res = await staff.get('/members/directory');
     expect(res.status).toBe(200);
-    expect(res.body.members.map((m: { fullName: string }) => m.fullName).sort()).toEqual(['Ada Admin', 'Sade Staff']);
+    expect(res.body.members.map((m: { fullName: string }) => m.fullName).sort()).toEqual([
+      'Ada Admin',
+      'Sade Staff',
+    ]);
     expect(JSON.stringify(res.body)).not.toContain('@');
     expect(JSON.stringify(res.body)).not.toContain(email);
     expect(res.body.members.find((m: { isYou: boolean }) => m.isYou).fullName).toBe('Sade Staff');
@@ -494,34 +669,56 @@ describe('Courts and judges', () => {
     const A = await h.newFirm();
     const B = await h.newFirm();
     const courts = await A.admin.get('/courts');
-    expect(courts.body.courts.map((c: { id: string }) => c.id)).toEqual(expect.arrayContaining([court.id, court2.id]));
+    expect(courts.body.courts.map((c: { id: string }) => c.id)).toEqual(
+      expect.arrayContaining([court.id, court2.id]),
+    );
 
-    const shared = await unscoped.judge.create({ data: { courtId: court.id, name: 'Justice Shared', nameNorm: 'JUSTICESHARED' } });
-    const added = await A.admin.post(`/courts/${court.id}/judges`, { name: 'Justice  Adaeze  Nwosu' });
+    const shared = await unscoped.judge.create({
+      data: { courtId: court.id, name: 'Justice Shared', nameNorm: 'JUSTICESHARED' },
+    });
+    const added = await A.admin.post(`/courts/${court.id}/judges`, {
+      name: 'Justice  Adaeze  Nwosu',
+    });
     expect(added.status).toBe(201);
     expect(added.body.addedByYourFirm).toBe(true);
     // Same name again (any spacing or case) returns the same judge.
-    const again = await A.admin.post(`/courts/${court.id}/judges`, { name: 'justice adaeze nwosu' });
+    const again = await A.admin.post(`/courts/${court.id}/judges`, {
+      name: 'justice adaeze nwosu',
+    });
     expect(again.body.id).toBe(added.body.id);
     // The shared entry wins over a new copy.
-    expect((await A.admin.post(`/courts/${court.id}/judges`, { name: 'JUSTICE SHARED' })).body.id).toBe(shared.id);
+    expect(
+      (await A.admin.post(`/courts/${court.id}/judges`, { name: 'JUSTICE SHARED' })).body.id,
+    ).toBe(shared.id);
 
-    const aList = (await A.admin.get(`/courts/${court.id}/judges`)).body.judges.map((j: { id: string }) => j.id);
+    const aList = (await A.admin.get(`/courts/${court.id}/judges`)).body.judges.map(
+      (j: { id: string }) => j.id,
+    );
     expect(aList.sort()).toEqual([added.body.id, shared.id].sort());
-    const bList = (await B.admin.get(`/courts/${court.id}/judges`)).body.judges.map((j: { id: string }) => j.id);
+    const bList = (await B.admin.get(`/courts/${court.id}/judges`)).body.judges.map(
+      (j: { id: string }) => j.id,
+    );
     expect(bList).toEqual([shared.id]);
 
     // B can add the same name for itself, and can't use A's judge on a case.
-    const bAdded = await B.admin.post(`/courts/${court.id}/judges`, { name: 'Justice Adaeze Nwosu' });
+    const bAdded = await B.admin.post(`/courts/${court.id}/judges`, {
+      name: 'Justice Adaeze Nwosu',
+    });
     expect(bAdded.status).toBe(201);
     expect(bAdded.body.id).not.toBe(added.body.id);
     const client = await addClient(B.admin);
     const r = await B.admin.post('/cases', {
-      title: 'B v C', caseType: 'CIVIL', clientId: client.id, courtId: court.id, judgeId: added.body.id,
+      title: 'B v C',
+      caseType: 'CIVIL',
+      clientId: client.id,
+      courtId: court.id,
+      judgeId: added.body.id,
     });
     expect(r.status).toBe(400);
     expect(r.body.error.fields.judgeId).toBeDefined();
-    expect((await A.admin.get('/courts/0190e4a0-0000-7000-8000-000000000000/judges')).status).toBe(404);
+    expect((await A.admin.get('/courts/0190e4a0-0000-7000-8000-000000000000/judges')).status).toBe(
+      404,
+    );
   });
 });
 
@@ -546,16 +743,30 @@ describe('Firm isolation: firm B never reads, changes or searches firm A', () =>
     expect((await b.get(`/clients/${aClient.id}`)).status).toBe(404);
     expect((await b.get(`/cases/${aCase.id}`)).status).toBe(404);
     for (const q of ['Secret', '0803 777', 'SECRET'])
-      expect(JSON.stringify((await b.get(`/clients?q=${encodeURIComponent(q)}`)).body)).not.toContain(aClient.id);
+      expect(
+        JSON.stringify((await b.get(`/clients?q=${encodeURIComponent(q)}`)).body),
+      ).not.toContain(aClient.id);
     expect((await b.get('/cases?q=SECRET')).body.cases).toEqual([]);
     expect((await b.get(`/cases?clientId=${aClient.id}`)).body.cases).toEqual([]);
     expect((await b.get(`/cases?assigneeId=${aLawyer}`)).body.cases).toEqual([]);
 
     // Changes.
     const put = (path: string, body: object) => b.put(path, body);
-    expect((await put(`/clients/${aClient.id}`, { type: 'INDIVIDUAL', name: 'Hijacked' })).status).toBe(404);
-    expect((await put(`/cases/${aCase.id}`, { title: 'Hijacked', caseType: 'CIVIL', clientId: bClient.id })).status).toBe(404);
-    expect((await put(`/cases/${aCase.id}/assignees`, { membershipIds: [B.adminMembershipId] })).status).toBe(404);
+    expect(
+      (await put(`/clients/${aClient.id}`, { type: 'INDIVIDUAL', name: 'Hijacked' })).status,
+    ).toBe(404);
+    expect(
+      (
+        await put(`/cases/${aCase.id}`, {
+          title: 'Hijacked',
+          caseType: 'CIVIL',
+          clientId: bClient.id,
+        })
+      ).status,
+    ).toBe(404);
+    expect(
+      (await put(`/cases/${aCase.id}/assignees`, { membershipIds: [B.adminMembershipId] })).status,
+    ).toBe(404);
     expect((await b.delete(`/cases/${aCase.id}`)).status).toBe(404);
     expect((await b.delete(`/clients/${aClient.id}`)).status).toBe(404);
     expect((await b.post(`/trash/cases/${aTrashed.id}/restore`)).status).toBe(404);
@@ -564,19 +775,34 @@ describe('Firm isolation: firm B never reads, changes or searches firm A', () =>
     // Using A's ids inside B's writes.
     let r = await b.post('/cases', { title: 'X v Y', caseType: 'CIVIL', clientId: aClient.id });
     expect(r.status).toBe(400);
-    r = await b.post('/cases', { title: 'X v Y', caseType: 'CIVIL', clientId: bClient.id, assigneeIds: [aLawyer] });
+    r = await b.post('/cases', {
+      title: 'X v Y',
+      caseType: 'CIVIL',
+      clientId: bClient.id,
+      assigneeIds: [aLawyer],
+    });
     expect(r.status).toBe(400);
     const bCase = await addCase(b, bClient.id);
-    expect((await put(`/cases/${bCase.id}`, { title: 'X v Y', caseType: 'CIVIL', clientId: aClient.id })).status).toBe(400);
-    expect((await put(`/cases/${bCase.id}/assignees`, { membershipIds: [aLawyer] })).status).toBe(400);
+    expect(
+      (await put(`/cases/${bCase.id}`, { title: 'X v Y', caseType: 'CIVIL', clientId: aClient.id }))
+        .status,
+    ).toBe(400);
+    expect((await put(`/cases/${bCase.id}/assignees`, { membershipIds: [aLawyer] })).status).toBe(
+      400,
+    );
     expect(JSON.stringify((await b.get('/members/directory')).body)).not.toContain(aLawyer);
 
     // A's data is untouched.
-    const row = await unscoped.case.findUniqueOrThrow({ where: { id: aCase.id }, include: { parties: true, assignments: true } });
+    const row = await unscoped.case.findUniqueOrThrow({
+      where: { id: aCase.id },
+      include: { parties: true, assignments: true },
+    });
     expect(row).toMatchObject({ title: aCase.title, deletedAt: null, clientId: aClient.id });
     expect(row.parties.map((p) => p.name)).toEqual(['Secret Party']);
     expect(row.assignments.map((x) => x.membershipId)).toEqual([aLawyer]);
-    expect((await unscoped.client.findUniqueOrThrow({ where: { id: aClient.id } })).name).toBe('Secret Client');
+    expect((await unscoped.client.findUniqueOrThrow({ where: { id: aClient.id } })).name).toBe(
+      'Secret Client',
+    );
   });
 });
 
@@ -587,7 +813,10 @@ describe('Trash', () => {
     const { admin, slug } = await h.newFirm();
     const { person: lawyer, membershipId: lawyerId } = await h.join(admin, slug, 'LAWYER');
     const client = await addClient(admin, 'Gone Client');
-    const kase = await addCase(admin, client.id, { suitNumber: 'LD/1/2026', assigneeIds: [lawyerId] });
+    const kase = await addCase(admin, client.id, {
+      suitNumber: 'LD/1/2026',
+      assigneeIds: [lawyerId],
+    });
     expect((await lawyer.delete(`/cases/${kase.id}`)).status).toBe(403);
     expect((await admin.delete(`/cases/${kase.id}`)).status).toBe(204);
     expect((await admin.delete(`/cases/${kase.id}`)).status).toBe(404);
@@ -605,8 +834,11 @@ describe('Trash', () => {
     expect(trash.body.cases).toEqual([
       expect.objectContaining({ id: kase.id, detail: 'LD/1/2026', deletedByName: 'Ada Admin' }),
     ]);
-    expect(trash.body.clients).toEqual([expect.objectContaining({ id: client.id, name: 'Gone Client' })]);
-    const days = (Date.parse(trash.body.cases[0].purgeOn) - Date.parse(trash.body.cases[0].deletedAt)) / 864e5;
+    expect(trash.body.clients).toEqual([
+      expect.objectContaining({ id: client.id, name: 'Gone Client' }),
+    ]);
+    const days =
+      (Date.parse(trash.body.cases[0].purgeOn) - Date.parse(trash.body.cases[0].deletedAt)) / 864e5;
     expect(days).toBe(30);
 
     expect((await admin.post(`/trash/cases/${kase.id}/restore`)).status).toBe(204);
