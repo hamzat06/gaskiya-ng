@@ -1,6 +1,7 @@
 import { SUPPORT_EMAIL } from '@gaskiya/shared';
 import {
   ArrowRight,
+  CalendarClock,
   Check,
   FileLock2,
   ShieldCheck,
@@ -61,56 +62,124 @@ function Kicker({ children }: { children: React.ReactNode }) {
   );
 }
 
+/** The email a lawyer gets the day before court, drawn over the hero screenshot. Made-up case. */
+function ReminderCard() {
+  return (
+    <figure
+      aria-label="Example reminder email"
+      className="absolute bottom-6 left-1/2 w-[17.5rem] -translate-x-1/2 rounded-xl border border-border bg-card p-4 text-left shadow-[0_18px_40px_-12px_rgb(1_40_33/0.35)] sm:bottom-10 sm:left-6 sm:w-80 sm:translate-x-0 lg:-left-6"
+    >
+      <figcaption className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        <span className="inline-flex size-6 items-center justify-center rounded-md bg-evergreen text-ivory">
+          <CalendarClock aria-hidden className="size-3.5" />
+        </span>
+        Gaskiya reminder · 24 hours ahead
+      </figcaption>
+      <p className="mt-3 text-sm font-semibold text-foreground">Tomorrow, 9:00 am</p>
+      <p className="mt-0.5 text-sm text-foreground">Okafor v. Bello</p>
+      <p className="mt-0.5 text-xs text-muted-foreground">
+        FHC/L/CS/412/2026 · Federal High Court, Lagos
+      </p>
+    </figure>
+  );
+}
+
+const COURT_TYPES = [
+  'Court of Appeal',
+  'Federal High Court',
+  'State High Courts',
+  'Magistrates’ Courts',
+];
+
+/** The courts already in Gaskiya's lists, so nobody types them in. */
+function CourtStrip() {
+  return (
+    <div className="border-y border-border bg-card">
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-6 text-center sm:flex-row sm:justify-center sm:gap-6 sm:px-6">
+        <p className="text-sm font-semibold text-evergreen">
+          Court lists ready for Lagos, Abuja and Port Harcourt
+        </p>
+        <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+          {COURT_TYPES.map((c) => (
+            <li key={c} className="flex items-center gap-4">
+              <span aria-hidden className="hidden size-1 rounded-full bg-champagne sm:block" />
+              {c}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  );
+}
+
 export default function HomePage() {
   return (
     <>
-      {/* Hero: short and plain, then the product itself, shown whole. */}
+      {/* Hero: evergreen, with the product overlapping the band's lower edge. */}
       <section className="relative">
-        <div aria-hidden className="marketing-lattice absolute inset-x-0 top-0 h-[640px]" />
-        <div className="relative mx-auto max-w-6xl px-4 pt-14 sm:px-6 sm:pt-24">
-          <div className="mx-auto max-w-3xl text-center">
-            <h1 className="font-display text-[2.6rem] leading-[1.05] font-semibold tracking-tight text-balance text-evergreen sm:text-7xl">
-              Never miss a court date.
-            </h1>
-            <p className="mx-auto mt-6 max-w-2xl text-lg text-pretty text-muted-foreground sm:text-xl">
-              Cases, hearings, clients and documents for your chambers in one place. Every lawyer on
-              a case gets an email the day before it’s in court.
-            </p>
-            <div className="mt-9 flex flex-col justify-center gap-3 sm:flex-row">
-              <Button asChild size="lg">
-                <Link href="/signup">
-                  Start your 14-day free trial <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-              <Button asChild size="lg" variant="outline">
-                <Link href="/pricing">See pricing</Link>
-              </Button>
+        <div className="relative overflow-hidden bg-evergreen text-ivory">
+          <div aria-hidden className="auth-lattice absolute inset-0" />
+          <div className="relative mx-auto max-w-6xl px-4 pt-12 sm:px-6 sm:pt-16">
+            <div className="mx-auto max-w-3xl text-center">
+              <h1 className="font-display text-[2.6rem] leading-[1.1] font-semibold tracking-tight text-balance sm:text-7xl">
+                Never miss a{' '}
+                <span className="underline decoration-champagne decoration-[5px] underline-offset-[10px] [text-decoration-skip-ink:none] sm:decoration-[7px] sm:underline-offset-[14px]">
+                  court date
+                </span>
+                .
+              </h1>
+              <p className="mx-auto mt-6 max-w-2xl text-lg text-pretty text-ivory/80 sm:text-xl">
+                Cases, hearings, clients and documents for your chambers in one place. Every lawyer
+                on a case gets an email the day before it’s in court.
+              </p>
+              <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
+                <Button
+                  asChild
+                  size="lg"
+                  className="bg-champagne text-evergreen hover:bg-champagne/90 focus-visible:ring-ivory"
+                >
+                  <Link href="/signup">
+                    Start your 14-day free trial <ArrowRight aria-hidden />
+                  </Link>
+                </Button>
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="border-white/30 bg-transparent text-ivory shadow-none hover:bg-white/10 hover:text-ivory"
+                >
+                  <Link href="/pricing">See pricing</Link>
+                </Button>
+              </div>
+              <p className="mt-4 text-sm text-ivory/70">
+                No card needed. Every feature is open during the trial.
+              </p>
             </div>
-            <p className="mt-4 text-sm text-muted-foreground">
-              No card needed. Every feature is open during the trial.
-            </p>
           </div>
+          {/* Fills the space down to the screenshot, which starts inside the band. */}
+          <div className="h-10 sm:h-14" />
         </div>
-        {/* The evergreen band starts halfway down the screenshot. */}
-        <div className="relative mt-12 pb-14 sm:mt-20 sm:pb-20">
-          <div aria-hidden className="absolute inset-x-0 top-[45%] bottom-0 overflow-hidden bg-evergreen">
-            <div className="auth-lattice absolute inset-0" />
-          </div>
+        <div className="relative pb-14 sm:pb-20">
+          <div aria-hidden className="absolute inset-x-0 top-0 h-[42%] bg-evergreen" />
           <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
-            <Shot
-              src="/marketing/dashboard.png"
-              alt="The Gaskiya dashboard: today’s hearings with times and suit numbers, quick actions and the week ahead."
-              priority
-              className="hidden sm:block"
-            />
-            <PhoneShot
-              src="/marketing/phone-dashboard.png"
-              alt="The Gaskiya dashboard on a phone, showing today’s hearings."
-              priority
-              className="mx-auto w-full max-w-[300px] sm:hidden"
-            />
+            <div className="relative">
+              <Shot
+                src="/marketing/dashboard.png"
+                alt="The Gaskiya dashboard: today’s hearings with times and suit numbers, quick actions and the week ahead."
+                priority
+                className="hidden sm:block"
+              />
+              <PhoneShot
+                src="/marketing/phone-dashboard.png"
+                alt="The Gaskiya dashboard on a phone, showing today’s hearings."
+                priority
+                className="mx-auto w-full max-w-[300px] sm:hidden"
+              />
+              <ReminderCard />
+            </div>
           </div>
         </div>
+        <CourtStrip />
       </section>
 
       {/* Hearings, on the phone */}
