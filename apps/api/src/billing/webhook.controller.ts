@@ -20,6 +20,8 @@ interface PaystackEvent {
   event?: string;
   data?: {
     reference?: string;
+    /** In kobo. */
+    amount?: number;
     subscription_code?: string;
     plan?: { plan_code?: string } | null;
     customer?: { customer_code?: string };
@@ -102,7 +104,12 @@ export class WebhookController {
         const planCode = d.plan?.plan_code;
         const customerCode = d.customer?.customer_code;
         if (planCode && customerCode) {
-          return this.billing.asFirmOf({ customerCode, planCode }, () => this.billing.renewed());
+          return this.billing.asFirmOf({ customerCode, planCode }, () =>
+            this.billing.renewed(new Date(), {
+              reference: d.reference,
+              amountKobo: typeof d.amount === 'number' ? d.amount : undefined,
+            }),
+          );
         }
         return null;
       }

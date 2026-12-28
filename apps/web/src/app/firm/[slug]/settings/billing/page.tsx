@@ -1,6 +1,8 @@
 'use client';
 import {
+  BILLING_PAYMENT_KIND_LABEL,
   type BillingInterval,
+  type BillingPaymentsResponse,
   type BillingSummary,
   CONTACT_EMAIL,
   type ChoosePlanResponse,
@@ -121,9 +123,71 @@ function Billing() {
               </Button>
             </Card>
           </section>
+          <PaymentHistory />
         </>
       ) : null}
     </div>
+  );
+}
+
+/** What the firm has paid Gaskiya. Paystack emails a receipt for each; the reference matches it. */
+function PaymentHistory() {
+  const q = useQuery({
+    queryKey: ['billing', 'payments'],
+    queryFn: () => api<BillingPaymentsResponse>('/billing/payments'),
+  });
+  const payments = q.data?.payments ?? [];
+  return (
+    <section aria-labelledby="payments-heading">
+      <Card className="overflow-hidden">
+        <CardHeader
+          id="payments-heading"
+          title="Payments"
+          description="Paystack emails a receipt for each payment to the billing email."
+        />
+        {q.error ? (
+          <div className="px-5 pb-5 sm:px-6">
+            <Alert>{errorText(q.error, 'Could not load payments.')}</Alert>
+          </div>
+        ) : null}
+        {q.isLoading ? (
+          <div className="px-5 pb-5 sm:px-6">
+            <ListSkeleton rows={2} />
+          </div>
+        ) : null}
+        {q.data && !payments.length ? (
+          <p className="px-5 pb-5 text-sm text-muted-foreground sm:px-6">No payments yet.</p>
+        ) : null}
+        {payments.length ? (
+          <ul aria-label="Payments" className="divide-y divide-border border-t border-border">
+            {payments.map((p) => (
+              <li
+                key={p.id}
+                className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-3.5 sm:px-6"
+              >
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold">
+                    {BILLING_PAYMENT_KIND_LABEL[p.kind]} · {PLAN_LABEL[p.plan]},{' '}
+                    {INTERVAL_LABEL[p.interval].toLowerCase()}
+                  </p>
+                  <p className="text-[0.8125rem] text-muted-foreground">
+                    {formatDate(p.paidAt)}
+                    {p.card ? ` · ${p.card}` : ''}
+                    {p.paidByName ? ` · by ${p.paidByName}` : ''}
+                  </p>
+                  {p.reference ? (
+                    <p className="font-mono text-xs break-all text-muted-foreground">
+                      Ref {p.reference}
+                    </p>
+                  ) : null}
+                </div>
+                <p className="text-sm font-semibold tabular-nums">{formatNaira(p.amountKobo)}</p>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Card>
+    </section>
   );
 }
 

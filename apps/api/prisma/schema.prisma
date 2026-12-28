@@ -51,6 +51,12 @@ enum BillingInterval {
   ANNUAL
 }
 
+enum SubscriptionPaymentKind {
+  NEW_PLAN
+  UPGRADE
+  RENEWAL
+}
+
 enum Role {
   ADMIN
   LAWYER
@@ -198,10 +204,10 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships            Membership[]
-  deactivatedMemberships Membership[]   @relation("MembershipDeactivatedBy")
+  deactivatedMemberships Membership[]    @relation("MembershipDeactivatedBy")
   refreshTokens          RefreshToken[]
   emailCodes             EmailCode[]
-  invitesSent            Invite[]       @relation("InviteInvitedBy")
+  invitesSent            Invite[]        @relation("InviteInvitedBy")
   backupCodes            BackupCode[]
   trustedDevices         TrustedDevice[]
 
@@ -261,25 +267,26 @@ model Firm {
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  memberships       Membership[]
-  invites           Invite[]
-  clients           Client[]
-  cases             Case[]
-  caseParties       CaseParty[]
-  caseAssignments   CaseAssignment[]
-  hearings          Hearing[]
-  caseNotes         CaseNote[]
-  documents         Document[]
-  documentTexts     DocumentText[]
-  invoices          Invoice[]
-  invoiceItems      InvoiceItem[]
-  payments          Payment[]
-  subscription      Subscription?
-  billingCheckouts  BillingCheckout[]
-  notificationPrefs NotificationPreference[]
-  notificationLogs  NotificationLog[]
-  auditLogs         AuditLog[]
-  judgesAdded       Judge[]
+  memberships          Membership[]
+  invites              Invite[]
+  clients              Client[]
+  cases                Case[]
+  caseParties          CaseParty[]
+  caseAssignments      CaseAssignment[]
+  hearings             Hearing[]
+  caseNotes            CaseNote[]
+  documents            Document[]
+  documentTexts        DocumentText[]
+  invoices             Invoice[]
+  invoiceItems         InvoiceItem[]
+  payments             Payment[]
+  subscription         Subscription?
+  billingCheckouts     BillingCheckout[]
+  subscriptionPayments SubscriptionPayment[]
+  notificationPrefs    NotificationPreference[]
+  notificationLogs     NotificationLog[]
+  auditLogs            AuditLog[]
+  judgesAdded          Judge[]
 
   @@map("firms")
 }
@@ -663,21 +670,21 @@ enum CheckoutStatus {
 /// One Paystack checkout for a plan: the first payment, or paying again after expiry or grace.
 /// Completed once, by whichever arrives first: the browser's return or the charge.success webhook.
 model BillingCheckout {
-  id                String          @id @default(uuid(7)) @db.Uuid
-  firmId            String          @map("firm_id") @db.Uuid
-  reference         String          @unique
-  plan              Plan
-  interval          BillingInterval
-  amountKobo        Int             @map("amount_kobo")
-  email             String
+  id              String          @id @default(uuid(7)) @db.Uuid
+  firmId          String          @map("firm_id") @db.Uuid
+  reference       String          @unique
+  plan            Plan
+  interval        BillingInterval
+  amountKobo      Int             @map("amount_kobo")
+  email           String
   /// Members to deactivate and invites to cancel once paid (the Admin picked them, fewer seats).
-  deactivateIds     String[]        @default([]) @map("deactivate_ids") @db.Uuid
-  cancelInviteIds   String[]        @default([]) @map("cancel_invite_ids") @db.Uuid
-  status            CheckoutStatus  @default(PENDING)
-  createdById       String          @map("created_by_id") @db.Uuid
-  createdByName     String          @map("created_by_name")
-  paidAt            DateTime?       @map("paid_at") @db.Timestamptz(3)
-  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  deactivateIds   String[]        @default([]) @map("deactivate_ids") @db.Uuid
+  cancelInviteIds String[]        @default([]) @map("cancel_invite_ids") @db.Uuid
+  status          CheckoutStatus  @default(PENDING)
+  createdById     String          @map("created_by_id") @db.Uuid
+  createdByName   String          @map("created_by_name")
+  paidAt          DateTime?       @map("paid_at") @db.Timestamptz(3)
+  createdAt       DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
 
@@ -687,6 +694,33 @@ model BillingCheckout {
 
 /// Every Paystack webhook we accepted, so a repeated delivery is processed once. System table:
 /// written by the unscoped client only (the firm isn't known until the event is read).
+/// Gaskiya plan payments, for Settings → Billing → Payments. Written in the same transaction that
+/// applies the payment. `key` makes each one land once (checkout/charge reference, or
+/// "renewal:<new period end>" so the webhook and the daily check can't both add a renewal).
+model SubscriptionPayment {
+  id         String                  @id @default(uuid(7)) @db.Uuid
+  firmId     String                  @map("firm_id") @db.Uuid
+  key        String
+  kind       SubscriptionPaymentKind
+  plan       Plan
+  interval   BillingInterval
+  amountKobo BigInt                  @map("amount_kobo")
+  /// Paystack's reference, when known (shown so the firm can match Paystack's emailed receipt).
+  reference  String?
+  cardBrand  String?                 @map("card_brand")
+  cardLast4  String?                 @map("card_last4")
+  paidById   String?                 @map("paid_by") @db.Uuid
+  paidByName String?                 @map("paid_by_name")
+  paidAt     DateTime                @map("paid_at") @db.Timestamptz(3)
+  createdAt  DateTime                @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@unique([firmId, key])
+  @@index([firmId, paidAt])
+  @@map("subscription_payments")
+}
+
 model BillingEvent {
   id          String    @id @default(uuid(7)) @db.Uuid
   /// SHA-256 of the raw body: Paystack resends the same bytes.

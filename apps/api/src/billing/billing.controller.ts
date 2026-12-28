@@ -1,5 +1,6 @@
 import { Body, Controller, Get, HttpCode, Post, Query } from '@nestjs/common';
 import {
+  type BillingPaymentsResponse,
   type BillingSummary,
   ChoosePlanBody,
   type ChoosePlanResponse,
@@ -29,6 +30,11 @@ export class BillingController {
   @Get()
   summary(): Promise<BillingSummary> {
     return this.billing.summary();
+  }
+
+  @Get('payments')
+  paymentHistory(): Promise<BillingPaymentsResponse> {
+    return this.billing.paymentHistory();
   }
 
   @Get('quote')

@@ -90,6 +90,30 @@ export const ChoosePlanResponse = z.discriminatedUnion('kind', [
 ]);
 export type ChoosePlanResponse = z.infer<typeof ChoosePlanResponse>;
 
+/** Settings → Billing → Payments: what the firm has paid Gaskiya, newest first. */
+export const BillingPaymentKind = z.enum(['NEW_PLAN', 'UPGRADE', 'RENEWAL']);
+export type BillingPaymentKind = z.infer<typeof BillingPaymentKind>;
+export const BILLING_PAYMENT_KIND_LABEL: Record<BillingPaymentKind, string> = {
+  NEW_PLAN: 'Plan chosen',
+  UPGRADE: 'Upgrade',
+  RENEWAL: 'Renewal',
+};
+export const BillingPayment = z.object({
+  id: z.string(),
+  kind: BillingPaymentKind,
+  plan: PaidPlan,
+  interval: BillingInterval,
+  amountKobo: z.number().int().nonnegative(),
+  reference: z.string().nullable(),
+  /** "Visa ending 4081", or null. */
+  card: z.string().nullable(),
+  paidByName: z.string().nullable(),
+  paidAt: z.iso.datetime(),
+});
+export type BillingPayment = z.infer<typeof BillingPayment>;
+export const BillingPaymentsResponse = z.object({ payments: z.array(BillingPayment) });
+export type BillingPaymentsResponse = z.infer<typeof BillingPaymentsResponse>;
+
 export const VerifyPaymentBody = z.object({ reference: z.string().min(6).max(100) });
 
 export const BillingSummary = z.object({

@@ -151,6 +151,17 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       createdByName: user.fullName,
     },
   });
+  await unscoped.subscriptionPayment.create({
+    data: {
+      firmId: firm.id,
+      key: `gsk_co_fixture_${firm.id}`,
+      kind: 'NEW_PLAN',
+      plan: 'FIRM',
+      interval: 'MONTHLY',
+      amountKobo: 45_000_00n,
+      paidAt: new Date(),
+    },
+  });
   await unscoped.notificationPreference.create({
     data: { firmId: firm.id, membershipId: membership.id },
   });

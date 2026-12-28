@@ -6,6 +6,7 @@ import {
   type ChoosePlanResponse,
   formatDate,
   GRACE_DAYS,
+  type BillingPaymentsResponse,
   type PaidPlan,
   PLAN_LABEL,
   PLAN_PRICE_KOBO,
@@ -65,6 +66,29 @@ export class BillingService {
   }
 
   // ───────────── reading ─────────────
+
+  /** Newest first; the last 100 (a firm pays at most monthly). */
+  async paymentHistory(): Promise<BillingPaymentsResponse> {
+    const rows = await this.prisma.db.subscriptionPayment.findMany({
+      orderBy: { paidAt: 'desc' },
+      take: 100,
+    });
+    return {
+      payments: rows.map((r) => ({
+        id: r.id,
+        kind: r.kind,
+        plan: r.plan as PaidPlan,
+        interval: r.interval,
+        amountKobo: Number(r.amountKobo),
+        reference: r.reference,
+        card: r.cardLast4
+          ? `${r.cardBrand ? r.cardBrand.charAt(0).toUpperCase() + r.cardBrand.slice(1) : 'Card'} ending ${r.cardLast4}`
+          : null,
+        paidByName: r.paidByName,
+        paidAt: r.paidAt.toISOString(),
+      })),
+    };
+  }
 
   async summary(): Promise<BillingSummary> {
     const { firm, sub } = await this.load();
@@ -375,6 +399,22 @@ export class BillingService {
         where: { id: firm.id },
         data: { plan: checkout.plan, subscriptionStatus: status },
       });
+      await tx.subscriptionPayment.create({
+        data: {
+          firmId: firm.id,
+          key: reference,
+          kind: 'NEW_PLAN',
+          plan: checkout.plan,
+          interval: checkout.interval,
+          amountKobo: BigInt(charge.amountKobo),
+          reference,
+          cardBrand: charge.card?.brand ?? null,
+          cardLast4: charge.card?.last4 ?? null,
+          paidById: checkout.createdById,
+          paidByName: checkout.createdByName,
+          paidAt: now,
+        },
+      });
       await this.audit(
         tx,
         'billing.plan_paid',
@@ -404,8 +444,10 @@ export class BillingService {
     const me = currentMember();
     const { sub } = await this.load();
     const s = sub!;
+    let upgradeRef: string | null = null;
     if (dueKobo > 0) {
       const reference = newReference('up');
+      upgradeRef = reference;
       const result = await this.driver.chargeCard({
         email: s.billingEmail!,
         authorizationCode: s.authorizationCode!,
@@ -448,6 +490,23 @@ export class BillingService {
         where: { id: me.firmId },
         data: { plan, subscriptionStatus: 'ACTIVE' },
       });
+      if (dueKobo > 0)
+        await tx.subscriptionPayment.create({
+          data: {
+            firmId: me.firmId,
+            key: upgradeRef!,
+            kind: 'UPGRADE',
+            plan,
+            interval: s.interval,
+            amountKobo: BigInt(dueKobo),
+            reference: upgradeRef,
+            cardBrand: s.cardBrand,
+            cardLast4: s.cardLast4,
+            paidById: me.userId,
+            paidByName: me.userName,
+            paidAt: new Date(),
+          },
+        });
       await this.audit(tx, 'billing.plan_upgraded', {
         from: s.plan,
         to: plan,
@@ -641,12 +700,18 @@ export class BillingService {
   }
 
   /** Paystack charged a renewal: move the period end to its next charge date. */
-  async renewed(now = new Date()): Promise<void> {
+  async renewed(
+    now = new Date(),
+    charge: { reference?: string; amountKobo?: number } = {},
+  ): Promise<void> {
     const { firm, sub } = await this.load();
     if (!sub?.paystackSubscriptionCode || !sub.currentPeriodEnd) return;
     const next = await this.driver.nextPaymentDate(sub.paystackSubscriptionCode);
     if (!next || next <= sub.currentPeriodEnd || next <= now) return;
     const due = sub.pendingPlan || sub.pendingInterval;
+    // What this renewal paid for: a scheduled change starts with it.
+    const plan = (sub.pendingPlan ?? sub.plan) as PaidPlan;
+    const interval = sub.pendingInterval ?? sub.interval;
     if (due) await this.applyPending(sub);
     await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, firm.id);
@@ -655,6 +720,22 @@ export class BillingService {
         data: { currentPeriodEnd: next, status: 'ACTIVE', graceUntil: null },
       });
       await tx.firm.update({ where: { id: firm.id }, data: { subscriptionStatus: 'ACTIVE' } });
+      // Keyed by the new period end: the webhook and the daily check can't both add it.
+      await tx.subscriptionPayment.createMany({
+        data: {
+          firmId: firm.id,
+          key: `renewal:${next.toISOString()}`,
+          kind: 'RENEWAL',
+          plan,
+          interval,
+          amountKobo: BigInt(charge.amountKobo ?? PLAN_PRICE_KOBO[plan][interval]),
+          reference: charge.reference ?? null,
+          cardBrand: sub.cardBrand,
+          cardLast4: sub.cardLast4,
+          paidAt: now,
+        },
+        skipDuplicates: true,
+      });
       await this.audit(tx, 'billing.renewed', { until: next.toISOString() });
     });
     this.syncContext(null, 'ACTIVE');

@@ -333,6 +333,59 @@ describe('Plan changes', () => {
     expect(next.disabled).toBe(false);
   });
 
+  it('Settings → Billing lists every payment once: the plan, an upgrade, a renewal', async () => {
+    const { admin, firm, slug } = await h.newFirm();
+    await unscoped.firm.update({
+      where: { id: firm.id },
+      data: { trialEndsAt: new Date(Date.now() - DAY) },
+    });
+    expect((await admin.get('/billing/payments')).body.payments).toEqual([]);
+    const { reference } = await pay(admin, 'FIRM', 'MONTHLY');
+    // The webhook for the same charge adds nothing.
+    await webhook({ event: 'charge.success', data: { reference } });
+    expect(
+      (await admin.post('/billing/choose', { plan: 'PRO', interval: 'MONTHLY' })).body,
+    ).toEqual({
+      kind: 'UPGRADED',
+    });
+    const upgradeKobo = fake.charges.at(-1)!.amountKobo;
+
+    const sub = (await firmRow(firm.id)).subscription!;
+    const next = new Date(sub.currentPeriodEnd!.getTime() + 30 * DAY);
+    fake.subscriptions.get(sub.paystackSubscriptionCode!)!.nextPaymentDate = next;
+    const renewal = {
+      event: 'charge.success',
+      data: {
+        reference: 'T987654321',
+        amount: 120_000_00,
+        plan: { plan_code: 'PLN_fake_PRO_MONTHLY' },
+        customer: { customer_code: sub.paystackCustomerCode },
+      },
+    };
+    expect((await webhook(renewal)).status).toBe(200);
+    // A second delivery of the renewal (different bytes) and the daily check add nothing more.
+    await webhook({ ...renewal, data: { ...renewal.data, id: 2 } });
+
+    const list = (await admin.get('/billing/payments')).body.payments;
+    expect(list.map((p: { kind: string }) => p.kind)).toEqual(['RENEWAL', 'UPGRADE', 'NEW_PLAN']);
+    expect(list[2]).toMatchObject({
+      plan: 'FIRM',
+      interval: 'MONTHLY',
+      reference,
+      card: 'Visa ending 4081',
+      paidByName: 'Ada Admin',
+    });
+    expect(list[1]).toMatchObject({ plan: 'PRO', amountKobo: upgradeKobo });
+    expect(list[0]).toMatchObject({ plan: 'PRO', amountKobo: 120_000_00, reference: 'T987654321' });
+    expect(JSON.stringify(list)).not.toMatch(/AUTH_fake/);
+
+    // Admins only, and only their own firm's.
+    const lawyer = await h.join(admin, slug, 'LAWYER');
+    expect((await lawyer.person.get('/billing/payments')).status).toBe(403);
+    const other = await h.newFirm();
+    expect((await other.admin.get('/billing/payments')).body.payments).toEqual([]);
+  });
+
   it('a declined upgrade changes nothing', async () => {
     const { admin, firm } = await h.newFirm();
     await unscoped.firm.update({
