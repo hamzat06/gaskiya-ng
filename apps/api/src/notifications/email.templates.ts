@@ -453,3 +453,44 @@ export function seatsOverTemplate(p: {
     lines,
   );
 }
+
+/** Trial welcome tips: day 1, 3 and 7 after sign-up, one tip each. */
+export function welcomeTipTemplate(p: {
+  day: 1 | 3 | 7;
+  name: string;
+  firmName: string;
+  /** Signed up as a firm (team), not "Just me". */
+  team: boolean;
+  daysLeft: number;
+  url: (path: string) => string;
+}): RenderedEmail {
+  const footer = 'You get three short tips like this during your free trial.';
+  const left = `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`;
+  if (p.day === 1)
+    return notice('onboarding.welcome-1', 'Tip: add your next court date to Gaskiya', p.name, [
+      `Welcome to Gaskiya. The quickest way to see what it does: add one case and its next hearing.`,
+      'Everyone assigned to the case gets an email the day before, with the court, time and suit number. After the hearing, record what happened and the next date in one step.',
+      `Add a case: ${p.url('/cases/new')}`,
+      footer,
+    ]);
+  if (p.day === 3)
+    return p.team
+      ? notice('onboarding.welcome-3', 'Tip: bring your team into Gaskiya', p.name, [
+          `Invite the lawyers and staff at ${p.firmName}. Each person gets their own login, and Lawyers and Staff see only the cases they are assigned to.`,
+          'Invites are links that work for 7 days. No password is ever sent by email.',
+          `Invite someone: ${p.url('/settings/members')}`,
+          footer,
+        ])
+      : notice('onboarding.welcome-3', 'Tip: keep documents with the case', p.name, [
+          'Upload processes, motions and judgments to each case, or photograph a hearing notice with your phone at court.',
+          'Gaskiya reads the words inside PDFs and Word files, so search finds a document by what it says, not only its name.',
+          `Open your cases: ${p.url('/cases')}`,
+          footer,
+        ]);
+  return notice('onboarding.welcome-7', 'Tip: protect client files with two-step login', p.name, [
+    'Turn on two-step login: after your password, Gaskiya asks for a code from an app on your phone, so a stolen password alone can’t open your files. Admins can require it for everyone.',
+    `Set it up in Your account: ${p.url('/settings/account')}`,
+    `Your free trial has ${left} left. Choose a plan any time to keep everything working: ${p.url('/settings/billing')}`,
+    footer,
+  ]);
+}

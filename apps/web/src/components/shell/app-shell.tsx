@@ -30,6 +30,7 @@ import { api } from '@/lib/api';
 import { apexUrl } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 import { SearchPalette } from '@/components/search/search-palette';
+import { HelpMenu } from './help-menu';
 import { FirmMenu } from './firm-menu';
 import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
 
@@ -97,7 +98,7 @@ export function AppShell({
       </Dialog>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6 lg:px-8">
+        <header className="sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:gap-3 sm:px-6 lg:px-8">
           <button
             type="button"
             onClick={() => setDrawer(true)}
@@ -107,11 +108,12 @@ export function AppShell({
             <Menu className="size-5" aria-hidden />
           </button>
           <Link href="/" className="lg:hidden" aria-label="Gaskiya home">
-            <Logo surface="light" size="sm" />
+            <Logo surface="light" size="sm" wordmarkClassName="max-[389px]:hidden" />
           </Link>
           <div className="flex flex-1 justify-end sm:justify-start">
             <SearchPalette />
           </div>
+          <HelpMenu />
           <AccountMenu me={me} role={ROLE_LABEL[firm.membership.role]} isAdmin={isAdmin} />
         </header>
         <SubscriptionBanner firm={firm} />
@@ -257,11 +259,11 @@ function AccountMenu({ me, role, isAdmin }: { me: MeResponse; role: string; isAd
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Your account"
-        className="flex min-h-10 items-center gap-2 rounded-lg border border-border-strong bg-card py-1 pr-3 pl-1 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-h-10 items-center gap-2 rounded-lg border border-border-strong bg-card py-1 pr-1 pl-1 text-sm sm:pr-3 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Avatar name={me.user.fullName} size="sm" />
         <span className="hidden max-w-32 truncate sm:inline">{first}</span>
-        <ChevronDown className="size-4 text-muted-foreground" aria-hidden />
+        <ChevronDown className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-64">
         <DropdownMenuLabel className="flex items-center gap-3">

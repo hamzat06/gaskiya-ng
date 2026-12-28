@@ -124,6 +124,55 @@ describe('Trial', () => {
     );
   });
 
+  it('trial welcome tips go to Admins on day 1, 3 and 7, once each, only while on the trial', async () => {
+    const { admin, firm, adminEmail } = await h.newFirm();
+    const lawyer = await h.join(admin, firm.slug, 'LAWYER');
+    const tips = (to: string) =>
+      email.outbox
+        .filter((m) => m.to === to && m.template.startsWith('onboarding.welcome-'))
+        .map((m) => m.template);
+    const ageDays = async (d: number) => {
+      await unscoped.firm.update({
+        where: { id: firm.id },
+        data: { createdAt: new Date(Date.now() - d * DAY) },
+      });
+      await jobs.daily();
+      await new Promise((r) => setTimeout(r, 60));
+    };
+
+    await ageDays(0);
+    expect(tips(adminEmail)).toEqual([]);
+    await ageDays(1);
+    await ageDays(1); // a rerun sends nothing more
+    expect(tips(adminEmail)).toEqual(['onboarding.welcome-1']);
+    await ageDays(2);
+    expect(tips(adminEmail)).toHaveLength(1);
+    await ageDays(4); // the day-3 run was missed: catches up the next day
+    expect(tips(adminEmail)).toEqual(['onboarding.welcome-1', 'onboarding.welcome-3']);
+    const invite = email.outbox.find(
+      (m) => m.to === adminEmail && m.template === 'onboarding.welcome-3',
+    )!;
+    expect(invite.text).toContain('/settings/members'); // a team firm is told to invite people
+    await ageDays(7);
+    const last = email.outbox.find(
+      (m) => m.to === adminEmail && m.template === 'onboarding.welcome-7',
+    )!;
+    expect(last.text).toContain('two-step login');
+    expect(last.text).toMatch(/Your free trial has \d+ days? left/);
+    expect(tips(lawyer.email)).toEqual([]); // Admins only
+
+    // A firm that has paid gets no more tips.
+    const paid = await h.newFirm();
+    await pay(paid.admin, 'SOLO', 'MONTHLY');
+    await unscoped.firm.update({
+      where: { id: paid.firm.id },
+      data: { createdAt: new Date(Date.now() - 1 * DAY) },
+    });
+    await jobs.daily();
+    await new Promise((r) => setTimeout(r, 60));
+    expect(tips(paid.adminEmail)).toEqual([]);
+  });
+
   it('the daily job expires trials too, and leaves running ones alone', async () => {
     const ended = await h.newFirm();
     const running = await h.newFirm();

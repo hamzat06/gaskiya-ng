@@ -5,10 +5,12 @@ import { runAsFirm } from '../common/context/request-context.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BillingService } from './billing.service.js';
+import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 /**
  * Daily (SPEC "A daily job expires trials"): every firm that isn't already EXPIRED gets its status
- * brought up to date, asking Paystack about renewals we haven't heard of. Idempotent.
+ * brought up to date, asking Paystack about renewals we haven't heard of. Then the trial welcome
+ * tips (day 1, 3 and 7). Idempotent.
  */
 @Processor(QUEUES.billing)
 export class BillingProcessor extends WorkerHost {
@@ -17,6 +19,7 @@ export class BillingProcessor extends WorkerHost {
   constructor(
     private readonly prisma: PrismaService,
     private readonly billing: BillingService,
+    private readonly welcome: WelcomeEmailsService,
   ) {
     super();
   }
@@ -43,7 +46,9 @@ export class BillingProcessor extends WorkerHost {
         this.logger.error(`billing refresh failed for ${f.id}: ${(e as Error).message}`);
       }
     }
+    // Trial tips after statuses are current, so a trial that just ended gets none.
+    const welcome = await this.welcome.sendDue(now);
     if (failed) throw new Error(`${failed} firm(s) failed; retrying`);
-    return { checked: firms.length, changed };
+    return { checked: firms.length, changed, welcomeSent: welcome.sent };
   }
 }

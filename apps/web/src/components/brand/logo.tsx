@@ -11,12 +11,15 @@ export function Logo({
   size = 'md',
   showDescriptor = false,
   className,
+  wordmarkClassName,
 }: {
   /** dark: on an evergreen background. light: on ivory or white. */
   surface?: 'dark' | 'light';
   size?: 'sm' | 'md' | 'lg';
   showDescriptor?: boolean;
   className?: string;
+  /** Extra classes for the wordmark, e.g. to hide it on very narrow screens. */
+  wordmarkClassName?: string;
 }) {
   const px = { sm: 28, md: 36, lg: 48 }[size];
   const text = { sm: 'text-base', md: 'text-lg', lg: 'text-2xl' }[size];
@@ -39,7 +42,7 @@ export function Logo({
       ) : (
         mark
       )}
-      <span className="flex flex-col leading-none">
+      <span className={cn('flex flex-col leading-none', wordmarkClassName)}>
         <span
           className={cn(
             'font-display font-medium uppercase tracking-[0.22em]',

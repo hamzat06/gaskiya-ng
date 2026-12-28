@@ -9,11 +9,12 @@ import { BillingProcessor } from './billing.processor.js';
 import { BillingService } from './billing.service.js';
 import { PaymentsService } from './payments.service.js';
 import { WebhookController } from './webhook.controller.js';
+import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 @Module({
   imports: [MembershipsModule, BullModule.registerQueue({ name: QUEUES.billing })],
   controllers: [BillingController, WebhookController],
-  providers: [BillingService, PaymentsService, BillingProcessor],
+  providers: [BillingService, PaymentsService, BillingProcessor, WelcomeEmailsService],
   exports: [BillingService, PaymentsService],
 })
 export class BillingModule implements OnApplicationBootstrap {

@@ -82,7 +82,8 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 - No product tour in Phase 1: the onboarding checklist teaches by doing, and empty states say what goes there and offer the button. Explainer cards only where a rule isn't visible on screen (conflict check: trash included, what each match label means).
 - After testers start (5 Jan), note where they get stuck. If a pattern shows, add a small "What's this?" hint on that screen, or a short first-visit tip that can be dismissed for good. Not a step-by-step tour.
-- Before public launch (agreed 27 Dec), in this order: "Show me how" link on each onboarding step (60-second video or short guide); a Help menu in the top bar (guides, contact support, shortcuts); trial welcome emails on day 1, 3 and 7 with one tip each. An optional 5-step tour only if those aren't enough.
+- Built 28 Dec: a Help menu in the top bar (setup checklist, keyboard shortcuts, email support, privacy and terms) and trial welcome emails to Admins on day 1, 3 and 7 with one tip each.
+- Still to do before public launch: a "Show me how" link on each onboarding step (60-second video or short guide). Guides in the Help menu once they exist. An optional 5-step tour only if those aren't enough.
 
 ## From 3 Jan (subscriptions)
 
