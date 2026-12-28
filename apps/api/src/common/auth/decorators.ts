@@ -1,3 +1,4 @@
+import type { PlanFeature } from '@gaskiya/shared';
 import { applyDecorators, SetMetadata } from '@nestjs/common';
 import type { Role } from '@gaskiya/shared';
 import { Throttle } from '@nestjs/throttler';
@@ -41,9 +42,7 @@ export const ALLOW_WHEN_EXPIRED = 'gaskiya:allow-when-expired';
 export const AllowWhenExpired = () => SetMetadata(ALLOW_WHEN_EXPIRED, true);
 
 export const REQUIRES_FEATURE = 'gaskiya:requires-feature';
-export type PlanFeature = 'TEAM';
-
-/** Only firms whose plan includes this feature (SPEC "Plans": Firm adds team invites). */
+/** Only firms whose plan includes this feature (PLANS in @gaskiya/shared; the trial has all). */
 export const RequiresFeature = (feature: PlanFeature) => SetMetadata(REQUIRES_FEATURE, feature);
 
 export const ALLOW_CLOSED_FIRM = 'gaskiya:allow-closed-firm';

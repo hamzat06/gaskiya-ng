@@ -1,5 +1,8 @@
 import { randomBytes } from 'node:crypto';
+import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
+import * as Sentry from '@sentry/nestjs';
+import type { Queue } from 'bullmq';
 import {
   type BillingInterval,
   type BillingSummary,
@@ -9,11 +12,12 @@ import {
   type BillingPaymentsResponse,
   type PaidPlan,
   PLAN_LABEL,
-  PLAN_PRICE_KOBO,
-  PLAN_RANK,
+  PLANS,
+  planPriceKobo,
   type PlanQuote,
   type SeatPick,
   type SubscriptionStatus,
+  FOUNDING_LAPSE_DAYS,
   formatNaira,
   paidSeats,
 } from '@gaskiya/shared';
@@ -32,6 +36,7 @@ import {
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { addInterval, effectiveStatus, prorate } from './billing-state.js';
+import { QUEUES } from '../jobs/queues.js';
 import { PaymentsService } from './payments.service.js';
 
 const DAY = 24 * 3600 * 1000;
@@ -60,6 +65,7 @@ export class BillingService {
     private readonly seats: SeatsService,
     private readonly members: MembersService,
     private readonly email: EmailService,
+    @InjectQueue(QUEUES.billing) private readonly queue: Queue,
   ) {}
 
   private get driver() {
@@ -116,6 +122,7 @@ export class BillingService {
     }
     return {
       status: firm.subscriptionStatus,
+      foundingMember: firm.isFoundingMember,
       plan: firm.plan,
       interval: sub?.interval ?? null,
       trialEndsAt: firm.trialEndsAt.toISOString(),
@@ -146,11 +153,14 @@ export class BillingService {
     const { firm, sub } = await this.load();
     const { used } = await this.seats.seats();
     const limit = paidSeats(plan);
-    const price = PLAN_PRICE_KOBO[plan][interval];
+    const founding = firm.isFoundingMember;
+    const price = planPriceKobo(plan, interval, founding);
     const base = {
       plan,
       interval,
       priceKobo: price,
+      fullPriceKobo: planPriceKobo(plan, interval, false),
+      founding,
       seats: { used, limit },
       seatsToFree: Math.max(0, used - limit),
     };
@@ -169,7 +179,10 @@ export class BillingService {
     const end = sub!.currentPeriodEnd!;
     if (kind === 'UPGRADE') {
       const current = firm.plan as PaidPlan;
-      const diff = PLAN_PRICE_KOBO[plan][sub!.interval] - PLAN_PRICE_KOBO[current][sub!.interval];
+      // Both at the firm's own price: a founding firm pays half the difference too.
+      const diff =
+        planPriceKobo(plan, sub!.interval, founding) -
+        planPriceKobo(current, sub!.interval, founding);
       return {
         ...base,
         kind,
@@ -237,7 +250,7 @@ export class BillingService {
       return status === 'CANCELLED' ? 'SCHEDULED' : 'CURRENT';
     if (pendingNow === plan && pendingInterval === interval && status !== 'CANCELLED')
       return 'CURRENT';
-    if (PLAN_RANK[plan] > PLAN_RANK[currentPlan as PaidPlan]) return 'UPGRADE';
+    if (PLANS[plan].rank > PLANS[currentPlan as PaidPlan].rank) return 'UPGRADE';
     return 'SCHEDULED';
   }
 
@@ -350,11 +363,16 @@ export class BillingService {
     const { firm, sub } = await this.load();
     const periodEnd = addInterval(this.checkoutStart(firm, now), checkout.interval);
     let renewal: { code: string; emailToken: string } | null = null;
+    const renewalPlan = await this.driver.planCode({
+      plan: checkout.plan as PaidPlan,
+      interval: checkout.interval,
+      founding: firm.isFoundingMember,
+    });
     if (charge.card?.reusable) {
       try {
         renewal = await this.driver.createSubscription({
           customerCode: charge.customerCode,
-          planCode: await this.driver.planCode(checkout.plan as PaidPlan, checkout.interval),
+          planCode: renewalPlan,
           authorizationCode: charge.card.code,
           startDate: periodEnd,
         });
@@ -363,12 +381,14 @@ export class BillingService {
         this.logger.error(`renewal setup failed for ${reference}: ${(e as Error).message}`);
       }
     }
-    if (sub?.paystackSubscriptionCode && sub.paystackEmailToken) {
+    // The new subscription replaces any earlier one, and any switch that was half done.
+    for (const [code, emailToken] of [
+      [sub?.paystackSubscriptionCode, sub?.paystackEmailToken],
+      [sub?.renewalSwitchCode, sub?.renewalSwitchToken],
+    ]) {
+      if (!code || !emailToken) continue;
       await this.driver
-        .disableSubscription({
-          code: sub.paystackSubscriptionCode,
-          emailToken: sub.paystackEmailToken,
-        })
+        .disableSubscription({ code, emailToken })
         .catch((e: Error) => this.logger.error(`disable old subscription failed: ${e.message}`));
     }
 
@@ -389,6 +409,10 @@ export class BillingService {
       paystackCustomerCode: charge.customerCode,
       paystackSubscriptionCode: renewal?.code ?? null,
       paystackEmailToken: renewal?.emailToken ?? null,
+      paystackPlanCode: renewal ? renewalPlan : null,
+      renewalSwitchCode: null,
+      renewalSwitchToken: null,
+      renewalSwitchPlanCode: null,
       billingEmail: checkout.email,
       authorizationCode: charge.card?.reusable ? charge.card.code : null,
       cardBrand: charge.card?.brand ?? null,
@@ -401,7 +425,7 @@ export class BillingService {
       else await tx.subscription.create({ data: { ...data, firmId: firm.id } });
       await tx.firm.update({
         where: { id: firm.id },
-        data: { plan: checkout.plan, subscriptionStatus: status },
+        data: { plan: checkout.plan, subscriptionStatus: status, expiredAt: null },
       });
       await tx.subscriptionPayment.create({
         data: {
@@ -475,8 +499,7 @@ export class BillingService {
         );
       }
     }
-    // Renewals continue on the new plan (and the chosen interval) from the period end.
-    await this.replaceRenewal(s, plan, interval);
+    // Paid: the firm gets the new plan now, whatever happens next with Paystack.
     await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, me.firmId);
       await tx.subscription.update({
@@ -522,6 +545,8 @@ export class BillingService {
       });
     });
     this.syncContext(plan, 'ACTIVE');
+    // Renewals continue on the new plan (and the chosen interval) from the period end.
+    await this.syncRenewalOrRetry('upgrade');
   }
 
   /** A lower plan or another interval, from the next billing date. Nothing to pay now. */
@@ -529,7 +554,6 @@ export class BillingService {
     const me = currentMember();
     const { firm, sub } = await this.load();
     const s = sub!;
-    await this.replaceRenewal(s, plan, interval);
     const back = firm.plan === plan && s.interval === interval;
     await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, me.firmId);
@@ -555,6 +579,8 @@ export class BillingService {
       });
     });
     this.syncContext(firm.plan, 'ACTIVE');
+    // From the next billing date, renewals are on the scheduled plan.
+    await this.syncRenewalOrRetry(back ? 'resume' : 'scheduled change');
   }
 
   /** Undo a scheduled change: keep the current plan and interval. */
@@ -617,33 +643,157 @@ export class BillingService {
     await this.schedule(firm.plan, sub.interval, { memberships: [], invites: [] });
   }
 
+  // ───────────── moving renewals to another Paystack plan ─────────────
+
   /**
-   * Starts renewals on `plan`/`interval` from the period end on the saved card, then stops the
-   * old ones. If stopping the old fails, the new one is stopped too and nothing changes.
+   * Makes Paystack's renewal match what the firm should pay from its next billing date: the
+   * scheduled plan (or the current one), at the founding or full price. Used after an upgrade, a
+   * scheduled change, a resume, and founding:mark / unmark. A Paystack subscription is never
+   * edited; the switch is:
+   *
+   * 1. create the new subscription on the saved card, starting on the old one's next payment
+   *    date (so nothing is charged now), and record it as a switch in progress;
+   * 2. disable the old subscription;
+   * 3. make the new one the firm's renewal.
+   *
+   * Until step 2 the old one keeps the firm covered (no gap). Both start on the same date, so the
+   * switch must finish before then: a failure at any step leaves the switch recorded, and the
+   * retry (billing-reprice job) carries on from where it stopped instead of creating another.
    */
-  private async replaceRenewal(s: Sub, plan: PaidPlan, interval: BillingInterval) {
-    const next = await this.driver.createSubscription({
-      customerCode: s.paystackCustomerCode!,
-      planCode: await this.driver.planCode(plan, interval),
-      authorizationCode: s.authorizationCode!,
-      startDate: s.currentPeriodEnd!,
+  async syncRenewal(now = new Date()): Promise<'moved' | 'up to date' | 'nothing to move'> {
+    const { firm, sub } = await this.load();
+    if (
+      firm.subscriptionStatus !== 'ACTIVE' ||
+      !sub?.paystackCustomerCode ||
+      !sub.authorizationCode ||
+      !sub.currentPeriodEnd ||
+      !firm.plan ||
+      firm.plan === 'ENTERPRISE'
+    )
+      return 'nothing to move';
+    const target = await this.driver.planCode({
+      plan: (sub.pendingPlan ?? firm.plan) as PaidPlan,
+      interval: sub.pendingInterval ?? sub.interval,
+      founding: firm.isFoundingMember,
     });
-    if (s.paystackSubscriptionCode && s.paystackEmailToken) {
-      try {
-        await this.driver.disableSubscription({
-          code: s.paystackSubscriptionCode,
-          emailToken: s.paystackEmailToken,
-        });
-      } catch (e) {
-        await this.driver
-          .disableSubscription({ code: next.code, emailToken: next.emailToken })
-          .catch(() => undefined);
-        throw e;
+    if (!sub.renewalSwitchCode && sub.paystackSubscriptionCode && sub.paystackPlanCode === target)
+      return 'up to date';
+
+    let next =
+      sub.renewalSwitchCode && sub.renewalSwitchPlanCode === target
+        ? { code: sub.renewalSwitchCode, emailToken: sub.renewalSwitchToken! }
+        : null;
+    if (sub.renewalSwitchCode && !next) {
+      // An unfinished switch to a plan that's no longer wanted: stop it before starting another.
+      await this.driver.disableSubscription({
+        code: sub.renewalSwitchCode,
+        emailToken: sub.renewalSwitchToken!,
+      });
+      await this.setSwitch(sub.id, null);
+    }
+    if (!next) {
+      const old = sub.paystackSubscriptionCode;
+      // The old renewal's own next charge date; ours if Paystack has none (e.g. after a cancel).
+      const startDate =
+        (old ? await this.driver.nextPaymentDate(old) : null) ?? sub.currentPeriodEnd;
+      if (startDate <= now) {
+        // A renewal is due right now: let it go through first (webhook / daily job), then retry.
+        throw new Error('the renewal date has passed; retrying after the renewal is processed');
       }
+      next = await this.driver.createSubscription({
+        customerCode: sub.paystackCustomerCode,
+        planCode: target,
+        authorizationCode: sub.authorizationCode,
+        startDate,
+      });
+      await this.setSwitch(sub.id, { ...next, planCode: target });
+    }
+    if (sub.paystackSubscriptionCode && sub.paystackSubscriptionCode !== next.code) {
+      await this.driver.disableSubscription({
+        code: sub.paystackSubscriptionCode,
+        emailToken: sub.paystackEmailToken!,
+      });
     }
     await this.prisma.db.subscription.update({
-      where: { id: s.id },
-      data: { paystackSubscriptionCode: next.code, paystackEmailToken: next.emailToken },
+      where: { id: sub.id },
+      data: {
+        paystackSubscriptionCode: next.code,
+        paystackEmailToken: next.emailToken,
+        paystackPlanCode: target,
+        renewalSwitchCode: null,
+        renewalSwitchToken: null,
+        renewalSwitchPlanCode: null,
+      },
+    });
+    return 'moved';
+  }
+
+  private setSwitch(id: string, sw: { code: string; emailToken: string; planCode: string } | null) {
+    return this.prisma.db.subscription.update({
+      where: { id },
+      data: {
+        renewalSwitchCode: sw?.code ?? null,
+        renewalSwitchToken: sw?.emailToken ?? null,
+        renewalSwitchPlanCode: sw?.planCode ?? null,
+      },
+    });
+  }
+
+  /**
+   * In a request: try the switch now; if Paystack fails, the change the firm paid for or chose
+   * still stands (access is never held back), and the billing-reprice job retries with backoff.
+   */
+  private async syncRenewalOrRetry(why: string) {
+    try {
+      await this.syncRenewal();
+    } catch (e) {
+      const firmId = currentMember().firmId;
+      this.renewalMoveFailed(firmId, why, e);
+      await this.queue.add(
+        'billing-reprice',
+        { firmId },
+        { jobId: `reprice-${firmId}-${Date.now()}` },
+      );
+    }
+  }
+
+  /** Logged, sent to Sentry, and shown in the inspector's Payments tab. Never card or email data. */
+  renewalMoveFailed(firmId: string, why: string, e: unknown) {
+    const message = e instanceof Error ? e.message : String(e);
+    this.logger.error(`renewal move (${why}) failed for firm ${firmId}: ${message}; will retry`);
+    this.payments.record(`renewal move (${why})`, 'FAILED', { firmId, error: message }, firmId);
+    Sentry.captureException(e, {
+      tags: { area: 'billing', step: 'renewal-move' },
+      extra: { firmId, why },
+    });
+  }
+
+  /**
+   * SPEC "Founding firms": EXPIRED for FOUNDING_LAPSE_DAYS without paying ends the founding price.
+   * Paying within that time keeps it. Daily job; runs as the firm. Idempotent.
+   */
+  async endLapsedFounding(now = new Date()): Promise<boolean> {
+    const cutoff = new Date(now.getTime() - FOUNDING_LAPSE_DAYS * DAY);
+    return this.prisma.db.$transaction(async (tx) => {
+      const f = await tx.firm.findFirstOrThrow({
+        select: { id: true, isFoundingMember: true, subscriptionStatus: true, expiredAt: true },
+      });
+      await lockFirm(tx, f.id);
+      if (
+        !f.isFoundingMember ||
+        f.subscriptionStatus !== 'EXPIRED' ||
+        !f.expiredAt ||
+        f.expiredAt > cutoff
+      )
+        return false;
+      await tx.firm.update({
+        where: { id: f.id },
+        data: { isFoundingMember: false, foundingMarkedAt: null },
+      });
+      await this.audit(tx, 'billing.founding_ended', {
+        because: `expired ${FOUNDING_LAPSE_DAYS} days without paying`,
+      });
+      return true;
     });
   }
 
@@ -688,7 +838,23 @@ export class BillingService {
       await lockFirm(tx, firm.id);
       const fresh = await tx.firm.findFirstOrThrow({ select: { subscriptionStatus: true } });
       if (fresh.subscriptionStatus !== firm.subscriptionStatus) return false;
-      await tx.firm.update({ where: { id: firm.id }, data: { subscriptionStatus: next.status } });
+      // SPEC "Founding firms": a cancelled subscription's paid period ending ends the founding
+      // price. Grace running out or a trial ending doesn't: an expired firm keeps it for 30 days
+      // (endLapsedFounding).
+      const foundingEnds =
+        firm.isFoundingMember &&
+        next.status === 'EXPIRED' &&
+        firm.subscriptionStatus === 'CANCELLED';
+      await tx.firm.update({
+        where: { id: firm.id },
+        data: {
+          subscriptionStatus: next.status,
+          ...(next.status === 'EXPIRED' ? { expiredAt: now } : {}),
+          ...(foundingEnds ? { isFoundingMember: false, foundingMarkedAt: null } : {}),
+        },
+      });
+      if (foundingEnds)
+        await this.audit(tx, 'billing.founding_ended', { because: 'cancelled period ended' });
       if (sub) {
         await tx.subscription.update({
           where: { id: sub.id },
@@ -745,7 +911,9 @@ export class BillingService {
           kind: 'RENEWAL',
           plan,
           interval,
-          amountKobo: BigInt(charge.amountKobo ?? PLAN_PRICE_KOBO[plan][interval]),
+          amountKobo: BigInt(
+            charge.amountKobo ?? planPriceKobo(plan, interval, firm.isFoundingMember),
+          ),
           reference: charge.reference ?? null,
           cardBrand: sub.cardBrand,
           cardLast4: sub.cardLast4,
@@ -912,6 +1080,7 @@ export class BillingService {
         subscriptionStatus: true,
         trialEndsAt: true,
         signupType: true,
+        isFoundingMember: true,
       },
     });
     const sub = await this.prisma.db.subscription.findFirst({});
@@ -997,8 +1166,13 @@ export class BillingService {
       });
       firmId = c?.firmId ?? null;
     } else if ('subscriptionCode' in where) {
-      const s = await this.prisma.unscoped.subscription.findUnique({
-        where: { paystackSubscriptionCode: where.subscriptionCode },
+      const s = await this.prisma.unscoped.subscription.findFirst({
+        where: {
+          OR: [
+            { paystackSubscriptionCode: where.subscriptionCode },
+            { renewalSwitchCode: where.subscriptionCode },
+          ],
+        },
         select: { firmId: true },
       });
       firmId = s?.firmId ?? null;
@@ -1024,7 +1198,10 @@ export class BillingService {
         ] as const;
         for (const [p, i] of plans) {
           if (p === 'ENTERPRISE') continue;
-          if ((await this.driver.planCode(p, i)) === where.planCode) firmId = s.firmId;
+          for (const founding of [false, true]) {
+            const code = await this.driver.planCode({ plan: p, interval: i, founding });
+            if (code === where.planCode) firmId = s.firmId;
+          }
         }
       }
     }

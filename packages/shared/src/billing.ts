@@ -1,28 +1,6 @@
 import { z } from 'zod';
 import { BillingInterval, Plan, SubscriptionStatus } from './enums.js';
-import { PLAN_SEATS } from './plans.js';
-
-/** Plans a firm can pay for in the app. Enterprise is "contact sales" only (SPEC "Plans"). */
-export const PaidPlan = Plan.exclude(['ENTERPRISE']);
-export type PaidPlan = z.infer<typeof PaidPlan>;
-
-/** SPEC "Plans" prices, in kobo (₦1 = 100 kobo), as Paystack charges them. */
-export const PLAN_PRICE_KOBO: Record<PaidPlan, Record<BillingInterval, number>> = {
-  SOLO: { MONTHLY: 15_000_00, ANNUAL: 150_000_00 },
-  FIRM: { MONTHLY: 45_000_00, ANNUAL: 450_000_00 },
-  PRO: { MONTHLY: 120_000_00, ANNUAL: 1_200_000_00 },
-};
-
-/** Order for "upgrade" (takes effect at once) vs "downgrade" (at the next billing date). */
-export const PLAN_RANK: Record<Plan, number> = { SOLO: 1, FIRM: 2, PRO: 3, ENTERPRISE: 4 };
-
-/** What each plan adds, for the plan cards. Seats and storage come from plans.ts. */
-export const PLAN_EXTRAS: Record<Plan, string[]> = {
-  SOLO: ['Clients, cases, hearings and documents', 'Email reminders'],
-  FIRM: ['Everything in Solo', 'Invite your team', 'Assign lawyers to cases'],
-  PRO: ['Everything in Firm', 'Analytics dashboard (coming soon)'],
-  ENTERPRISE: ['Unlimited people and storage', 'Onboarding and support agreement'],
-};
+import { PaidPlan, PLANS } from './plans.js';
 
 /** SPEC: a failed renewal gives 7 days' grace, then read-only. */
 export const GRACE_DAYS = 7;
@@ -68,8 +46,12 @@ export const PlanQuote = z.object({
   interval: BillingInterval,
   /** Paid now, in kobo. 0 for SCHEDULED and CURRENT. */
   dueNowKobo: z.number().int().nonnegative(),
-  /** The full price each period after that. */
+  /** What the firm pays each period after that: half for a founding firm. */
   priceKobo: z.number().int().positive(),
+  /** The plan's list price each period. Equals priceKobo unless the firm is a founding firm. */
+  fullPriceKobo: z.number().int().positive(),
+  /** A founding firm: priceKobo is the founding price (SPEC "Founding firms"). */
+  founding: z.boolean(),
   /** When the new plan takes effect. */
   startsOn: z.iso.datetime(),
   /** First day the payment covers (CHECKOUT): the trial's end while on trial, else today. */
@@ -118,6 +100,8 @@ export const VerifyPaymentBody = z.object({ reference: z.string().min(6).max(100
 
 export const BillingSummary = z.object({
   status: SubscriptionStatus,
+  /** Founding firm: 50% off every self-serve plan while subscribed. */
+  foundingMember: z.boolean(),
   plan: Plan.nullable(),
   interval: BillingInterval.nullable(),
   trialEndsAt: z.iso.datetime(),
@@ -135,9 +119,7 @@ export const BillingSummary = z.object({
       byName: z.string().nullable(),
     })
     .nullable(),
-  card: z
-    .object({ brand: z.string(), last4: z.string(), expires: z.string() })
-    .nullable(),
+  card: z.object({ brand: z.string(), last4: z.string(), expires: z.string() }).nullable(),
   billingEmail: z.string().nullable(),
   seats: z.object({ used: z.number().int(), limit: z.number().int().nullable() }),
   /** Paystack test mode: no real money moves. Shown as a badge. */
@@ -147,7 +129,7 @@ export type BillingSummary = z.infer<typeof BillingSummary>;
 
 /** Seats a paid plan gives, for picking who to free. */
 export function paidSeats(plan: PaidPlan): number {
-  return PLAN_SEATS[plan]!;
+  return PLANS[plan].seats!;
 }
 
 /** The test checkout's outcome (PAYMENTS_DRIVER=fake only). */

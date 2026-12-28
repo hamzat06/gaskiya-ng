@@ -33,6 +33,7 @@ enum SignupType {
 
 enum Plan {
   SOLO
+  CHAMBERS
   FIRM
   PRO
   ENTERPRISE
@@ -262,6 +263,13 @@ model Firm {
   subscriptionStatus  SubscriptionStatus @default(TRIAL) @map("subscription_status")
   trialEndsAt         DateTime           @map("trial_ends_at") @db.Timestamptz(3)
   signupType          SignupType         @map("signup_type")
+  /// Founding firm: 50% off every self-serve plan while its subscription stays active. Marked by
+  /// hand (`founding:mark`, at most 10); cleared when a paid period ends after cancelling.
+  isFoundingMember    Boolean            @default(false) @map("is_founding_member")
+  foundingMarkedAt    DateTime?          @map("founding_marked_at") @db.Timestamptz(3)
+  /// When the firm last became EXPIRED (null while not expired). A founding firm expired for 30
+  /// days without paying loses the founding price.
+  expiredAt           DateTime?          @map("expired_at") @db.Timestamptz(3)
   onboardingCompleted Boolean            @default(false) @map("onboarding_completed")
   requireTwoStep      Boolean            @default(false) @map("require_two_step")
   storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
@@ -654,6 +662,13 @@ model Subscription {
   paystackCustomerCode     String?            @map("paystack_customer_code")
   paystackSubscriptionCode String?            @unique @map("paystack_subscription_code")
   paystackEmailToken       String?            @map("paystack_email_token")
+  /// The Paystack plan the current renewal is on, so a move to the same plan is skipped.
+  paystackPlanCode         String?            @map("paystack_plan_code")
+  /// A renewal switch in progress: the new Paystack subscription is created but the old one isn't
+  /// disabled yet. A retry finishes it (BillingService.syncRenewal); never two renewals left on.
+  renewalSwitchCode        String?            @map("renewal_switch_code")
+  renewalSwitchToken       String?            @map("renewal_switch_token")
+  renewalSwitchPlanCode    String?            @map("renewal_switch_plan_code")
   plan                     Plan
   interval                 BillingInterval
   status                   SubscriptionStatus

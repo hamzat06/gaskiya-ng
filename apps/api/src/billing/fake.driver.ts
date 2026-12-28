@@ -1,6 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { BillingInterval, PaidPlan } from '@gaskiya/shared';
 import type { PaymentsDriver, VerifiedCharge } from './payments.types.js';
+import { planCodeOverride } from './plan-code-source.js';
+import type { PlanKey } from './plan-codes.js';
 
 /** Signs the fake driver's webhooks. Tests sign events with it; it never protects real money. */
 export const FAKE_WEBHOOK_KEY = 'fake-paystack-webhook-key';
@@ -21,14 +22,18 @@ export class FakePaymentsDriver implements PaymentsDriver {
   readonly checkouts = new Map<string, FakeCheckout>();
   readonly subscriptions = new Map<
     string,
-    { planCode: string; nextPaymentDate: Date; disabled: boolean }
+    { planCode: string; customerCode: string; nextPaymentDate: Date; disabled: boolean }
   >();
+  /** Tests: the next createSubscription / disableSubscription call fails, as a Paystack outage. */
+  failNext: { create?: boolean; disable?: boolean } = {};
   /** Tests: the next saved-card charge is declined. */
   declineNextCharge = false;
   readonly charges: { reference: string; amountKobo: number }[] = [];
 
-  planCode(plan: PaidPlan, interval: BillingInterval): Promise<string> {
-    return Promise.resolve(`PLN_fake_${plan}_${interval}`);
+  planCode(k: PlanKey): Promise<string> {
+    return Promise.resolve(
+      planCodeOverride(k) ?? `PLN_fake_${k.plan}_${k.interval}${k.founding ? '_FOUNDING' : ''}`,
+    );
   }
 
   initialize(p: Parameters<PaymentsDriver['initialize']>[0]) {
@@ -78,9 +83,14 @@ export class FakePaymentsDriver implements PaymentsDriver {
   }
 
   createSubscription(p: Parameters<PaymentsDriver['createSubscription']>[0]) {
+    if (this.failNext.create) {
+      this.failNext.create = false;
+      return Promise.reject(new Error('Paystack is unavailable (test)'));
+    }
     const code = `SUB_fake_${randomBytes(6).toString('hex')}`;
     this.subscriptions.set(code, {
       planCode: p.planCode,
+      customerCode: p.customerCode,
       nextPaymentDate: p.startDate,
       disabled: false,
     });
@@ -88,9 +98,20 @@ export class FakePaymentsDriver implements PaymentsDriver {
   }
 
   disableSubscription(p: { code: string }) {
+    if (this.failNext.disable) {
+      this.failNext.disable = false;
+      return Promise.reject(new Error('Paystack is unavailable (test)'));
+    }
     const s = this.subscriptions.get(p.code);
     if (s) s.disabled = true;
     return Promise.resolve();
+  }
+
+  /** Tests: subscriptions that would charge this customer, with their dates. */
+  liveFor(customerCode: string) {
+    return [...this.subscriptions.entries()]
+      .filter(([, x]) => x.customerCode === customerCode && !x.disabled)
+      .map(([code, x]) => ({ code, ...x }));
   }
 
   nextPaymentDate(code: string) {

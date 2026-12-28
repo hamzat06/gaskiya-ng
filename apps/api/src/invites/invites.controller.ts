@@ -67,6 +67,7 @@ export class InvitesController {
 
   @Post(':id/resend')
   @Roles('ADMIN')
+  @RequiresFeature('TEAM')
   @HttpCode(200)
   resend(@Param('id', uuid) id: string): Promise<InviteInfo> {
     return this.invites.resend(id);

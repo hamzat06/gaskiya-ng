@@ -6,13 +6,14 @@ import {
   CasesQuery,
   CreateCaseBody,
   PAGE_SIZE,
-  planHasTeam,
+  planHas,
   UpdateCaseBody,
 } from '@gaskiya/shared';
 import type { z } from 'zod';
 import { Prisma } from '../../generated/prisma/client.js';
 import { auditFirm, changedFields } from '../audit/audit.js';
 import { type CurrentMember, currentMember } from '../common/context/current-member.js';
+import { planRequired } from '../common/auth/plan.guard.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -318,13 +319,9 @@ export class CasesService {
 
   private async checkAssignees(tx: ScopedTx, me: CurrentMember, ids: string[]) {
     if (!ids.length) return;
-    // SPEC plans: assigning lawyers is a Firm-plan feature; the trial has everything.
-    if (!planHasTeam(me.firm.plan) && ids.some((id) => id !== me.membershipId))
-      throw new AppError(
-        'PLAN_REQUIRED',
-        403,
-        'Assigning colleagues to cases needs the Firm plan or higher.',
-      );
+    // SPEC plans: assigning lawyers needs a plan with TEAM (Chambers and up); the trial has all.
+    if (!planHas(me.firm.plan, 'TEAM') && ids.some((id) => id !== me.membershipId))
+      throw planRequired('TEAM');
     const active = await tx.membership.count({
       where: { id: { in: ids }, status: 'ACTIVE', user: { status: 'ACTIVE' } },
     });

@@ -3,7 +3,7 @@ import { stat } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { MAX_UPLOAD_BYTES, TRIAL_STORAGE_BYTES } from '@gaskiya/shared';
+import { MAX_UPLOAD_BYTES, TRIAL } from '@gaskiya/shared';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
@@ -135,7 +135,7 @@ describe('Uploading documents', () => {
           storageKey: `${firm.id}/${kase.id}/filler`,
           fileName: 'filler.pdf',
           mimeType: 'application/pdf',
-          sizeBytes: BigInt(TRIAL_STORAGE_BYTES - 10),
+          sizeBytes: BigInt(TRIAL.storageBytes - 10),
           uploadedByName: 'x',
           deletedAt: new Date(),
         },
@@ -147,7 +147,7 @@ describe('Uploading documents', () => {
     expect(res.body.error.message).toContain('Ask an Admin');
 
     const usage = (await admin.get('/storage')).body;
-    expect(usage).toMatchObject({ usedBytes: TRIAL_STORAGE_BYTES - 10, trashBytes: TRIAL_STORAGE_BYTES - 10, limitBytes: TRIAL_STORAGE_BYTES });
+    expect(usage).toMatchObject({ usedBytes: TRIAL.storageBytes - 10, trashBytes: TRIAL.storageBytes - 10, limitBytes: TRIAL.storageBytes });
     await unscoped.document.deleteMany({ where: { firmId: firm.id } });
   });
 

@@ -1,10 +1,26 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { ALL_PLAN_KEYS, PLAN_CODE, planEnvName } from '../billing/plan-codes.js';
 
 /**
  * Environment, validated once at boot. Only what today's code needs is required; later rows add
  * their own keys here. Values never get logged.
  */
+/**
+ * PAYSTACK_PLAN_<PLAN>_<INTERVAL>[_FOUNDING]: a Paystack plan code to use instead of finding the
+ * plan by name (billing/plan-codes.ts). Optional, every one.
+ */
+const PlanCodeVars = Object.fromEntries(
+  ALL_PLAN_KEYS.map((k) => [
+    planEnvName(k),
+    z
+      .string()
+      .regex(PLAN_CODE)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+  ]),
+) as Record<string, z.ZodType<string | undefined>>;
+
 const Env = z.object({
   NODE_ENV: z.enum(['development', 'test', 'staging', 'production']).default('development'),
   PORT: z.coerce.number().int().positive().default(4000),
@@ -123,6 +139,7 @@ const Env = z.object({
     .min(24)
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  ...PlanCodeVars,
 });
 export type Env = z.infer<typeof Env>;
 

@@ -12,20 +12,18 @@ export type UserStatus = z.infer<typeof UserStatus>;
 export const SignupType = z.enum(['SOLO', 'FIRM']);
 export type SignupType = z.infer<typeof SignupType>;
 
-export const Plan = z.enum(['SOLO', 'FIRM', 'PRO', 'ENTERPRISE']);
+/** Plan names. Everything else about a plan (price, seats, storage, features) is PLANS in plans.ts. */
+export const Plan = z.enum(['SOLO', 'CHAMBERS', 'FIRM', 'PRO', 'ENTERPRISE']);
 export type Plan = z.infer<typeof Plan>;
-export const PLAN_LABEL: Record<Plan, string> = {
-  SOLO: 'Solo',
-  FIRM: 'Firm',
-  PRO: 'Pro',
-  ENTERPRISE: 'Enterprise',
-};
 
 export const SubscriptionStatus = z.enum(['TRIAL', 'ACTIVE', 'GRACE', 'EXPIRED', 'CANCELLED']);
 
 export const BillingInterval = z.enum(['MONTHLY', 'ANNUAL']);
 export type BillingInterval = z.infer<typeof BillingInterval>;
-export const INTERVAL_LABEL: Record<BillingInterval, string> = { MONTHLY: 'Monthly', ANNUAL: 'Annual' };
+export const INTERVAL_LABEL: Record<BillingInterval, string> = {
+  MONTHLY: 'Monthly',
+  ANNUAL: 'Annual',
+};
 export type SubscriptionStatus = z.infer<typeof SubscriptionStatus>;
 
 export const ClientType = z.enum(['INDIVIDUAL', 'CORPORATE']);
@@ -88,7 +86,14 @@ export const HearingPurpose = z.enum([
 ]);
 export type HearingPurpose = z.infer<typeof HearingPurpose>;
 
-export const DocumentType = z.enum(['PROCESS', 'MOTION', 'JUDGMENT', 'CORRESPONDENCE', 'EVIDENCE', 'OTHER']);
+export const DocumentType = z.enum([
+  'PROCESS',
+  'MOTION',
+  'JUDGMENT',
+  'CORRESPONDENCE',
+  'EVIDENCE',
+  'OTHER',
+]);
 export type DocumentType = z.infer<typeof DocumentType>;
 
 export const TextStatus = z.enum(['PENDING', 'EXTRACTED', 'NO_TEXT', 'FAILED']);

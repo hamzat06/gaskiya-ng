@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { createServer, type Server } from 'node:net';
 import { resolve } from 'node:path';
-import { lagosDateKey, TRIAL_STORAGE_BYTES } from '@gaskiya/shared';
+import { lagosDateKey, TRIAL } from '@gaskiya/shared';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import request from 'supertest';
@@ -260,7 +260,7 @@ describe('Storage warnings to Admins at 80% and 95%', () => {
   it('emails each Admin once per threshold, and again after use drops and rises', async () => {
     const { admin, adminEmail, lawyer, kase, firm } = await team();
     const second = await h.join(admin, firm.slug, 'ADMIN', 'Second Admin');
-    const L = TRIAL_STORAGE_BYTES;
+    const L = TRIAL.storageBytes;
 
     await fill(firm.id, kase.id, Math.floor(L * 0.79));
     await upload(lawyer.person, kase.id);
