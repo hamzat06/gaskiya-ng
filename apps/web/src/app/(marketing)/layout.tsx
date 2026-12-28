@@ -13,28 +13,36 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
       >
         Skip to content
       </a>
-      <header className="sticky top-0 z-40 border-b border-border/70 bg-ivory/85 backdrop-blur-md">
+      <header className="sticky top-0 z-40 border-b border-white/10 bg-evergreen text-ivory">
         <nav
           aria-label="Main"
           className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6"
         >
-          <Link href="/" aria-label="Gaskiya home" className="rounded-lg">
-            <Logo surface="light" size="sm" />
+          <Link
+            href="/"
+            aria-label="Gaskiya home"
+            className="rounded-lg focus-visible:ring-2 focus-visible:ring-champagne focus-visible:outline-none"
+          >
+            <Logo surface="dark" size="sm" />
           </Link>
           <div className="flex items-center gap-1 sm:gap-2">
             <Link
               href="/pricing"
-              className="hidden min-h-11 items-center rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted sm:inline-flex"
+              className="hidden min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ivory/85 hover:bg-white/10 hover:text-ivory focus-visible:ring-2 focus-visible:ring-champagne focus-visible:outline-none sm:inline-flex"
             >
               Pricing
             </Link>
             <Link
               href="/login"
-              className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-foreground hover:bg-muted"
+              className="inline-flex min-h-11 items-center rounded-lg px-3 text-sm font-medium text-ivory/85 hover:bg-white/10 hover:text-ivory focus-visible:ring-2 focus-visible:ring-champagne focus-visible:outline-none"
             >
               Log in
             </Link>
-            <Button asChild size="sm" className="min-h-10">
+            <Button
+              asChild
+              size="sm"
+              className="min-h-10 bg-champagne text-evergreen hover:bg-champagne/90 focus-visible:ring-ivory"
+            >
               <Link href="/signup">
                 <span className="sm:hidden">Try free</span>
                 <span className="hidden sm:inline">Start free trial</span>
