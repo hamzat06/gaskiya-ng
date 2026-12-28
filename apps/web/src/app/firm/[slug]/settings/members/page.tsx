@@ -441,7 +441,7 @@ function MemberRow({ member: m, onDone }: { member: MemberInfo; onDone: () => Pr
                     </Button>
                   }
                   title={`Reset two-step login for ${m.fullName}?`}
-                  description={`Do this only if ${m.fullName} has lost their phone and their backup codes, and you're sure it's really them asking. Their next login needs only their password, and they're emailed that you did this.`}
+                  description={`Do this only if ${m.fullName} has lost their phone and their backup codes, and you're sure it's really them asking. Their next login needs only their password, and Gaskiya asks them to set it up again. They're emailed that you did this, and so are the Admins of any other firm they belong to. You need two-step login on yourself to do this.`}
                   confirmLabel="Reset two-step login"
                   pendingLabel="Resetting…"
                   destructive

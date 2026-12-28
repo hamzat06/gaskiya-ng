@@ -17,6 +17,7 @@ import {
   backupCodeUsedTemplate,
   twoStepOffTemplate,
   twoStepOnTemplate,
+  twoStepResetElsewhereTemplate,
   twoStepResetTemplate,
 } from '../notifications/email.templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -152,7 +153,7 @@ export class TwoStepService {
     await this.prisma.unscoped.$transaction([
       this.prisma.unscoped.user.update({
         where: { id: userId },
-        data: { totpEnabledAt: new Date(), totpLastStep: step },
+        data: { totpEnabledAt: new Date(), totpLastStep: step, twoStepResetAt: null },
       }),
       this.prisma.unscoped.backupCode.deleteMany({ where: { userId } }),
       this.prisma.unscoped.backupCode.createMany({
@@ -279,6 +280,18 @@ export class TwoStepService {
       );
     }
     // Only for someone who is still a member here: a former firm has no say over the account.
+    // A stolen Admin password alone must not be able to strip someone else's protection.
+    const resetter = await this.prisma.unscoped.user.findUniqueOrThrow({
+      where: { id: ctx.user!.id },
+      select: { totpEnabledAt: true },
+    });
+    if (!resetter.totpEnabledAt) {
+      throw new AppError(
+        'FORBIDDEN',
+        403,
+        'Turn on two-step login for yourself first (Settings → Your account), then you can reset it for others.',
+      );
+    }
     const membership = await this.prisma.db.membership.findFirst({
       where: { id: membershipId, status: 'ACTIVE' },
       select: {
@@ -292,6 +305,11 @@ export class TwoStepService {
       throw new AppError('CONFLICT', 409, "Two-step login isn't on for this person.");
     }
     await this.clear(membership.userId);
+    await this.prisma.unscoped.user.update({
+      where: { id: membership.userId },
+      data: { twoStepResetAt: new Date() },
+    });
+    await this.tellOtherFirms(membership.userId, ctx.firm!.id, membership.user.fullName);
     if (membership.user.email) {
       this.email.sendInBackground({
         to: membership.user.email,
@@ -300,6 +318,36 @@ export class TwoStepService {
           adminName: ctx.user!.fullName,
           firmName: membership.firm.name,
           resetUrl: this.resetUrl(),
+        }),
+      });
+    }
+  }
+
+  /**
+   * The reset covers the whole account, so Admins of the person's other firms are told too.
+   * The email doesn't name the firm that did it (that would show where else they work).
+   */
+  private async tellOtherFirms(userId: string, firmId: string, personName: string) {
+    // Unscoped on purpose: the person's other firms, by design.
+    const admins = await this.prisma.unscoped.membership.findMany({
+      where: {
+        role: 'ADMIN',
+        status: 'ACTIVE',
+        userId: { not: userId },
+        firmId: { not: firmId },
+        user: { status: 'ACTIVE', emailVerifiedAt: { not: null } },
+        firm: { memberships: { some: { userId, status: 'ACTIVE' } } },
+      },
+      select: { user: { select: { fullName: true, email: true } }, firm: { select: { name: true } } },
+    });
+    for (const a of admins) {
+      if (!a.user.email) continue;
+      this.email.sendInBackground({
+        to: a.user.email,
+        email: twoStepResetElsewhereTemplate({
+          name: a.user.fullName,
+          personName,
+          firmName: a.firm.name,
         }),
       });
     }

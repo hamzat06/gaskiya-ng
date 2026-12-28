@@ -197,6 +197,8 @@ model User {
   /// Authenticator key, AES-256-GCM encrypted ("v1:iv:tag:data"). Set while setting up; in use once totpEnabledAt is set.
   totpSecret      String?    @map("totp_secret")
   totpEnabledAt   DateTime?  @map("totp_enabled_at") @db.Timestamptz(3)
+  /// Set when an Admin reset two-step login (lost phone); cleared once it is set up again.
+  twoStepResetAt  DateTime?  @map("two_step_reset_at") @db.Timestamptz(3)
   /// 30-second step of the last accepted code, so one code can't be used twice.
   totpLastStep    Int?       @map("totp_last_step")
   status          UserStatus @default(ACTIVE)

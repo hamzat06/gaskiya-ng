@@ -160,6 +160,7 @@ export class UsersController {
         phone: true,
         emailVerifiedAt: true,
         totpEnabledAt: true,
+        twoStepResetAt: true,
         memberships: {
           where: { status: 'ACTIVE' },
           orderBy: { createdAt: 'asc' },
@@ -185,6 +186,7 @@ export class UsersController {
         phone: user.phone,
         emailVerified: !!user.emailVerifiedAt,
         twoStepEnabled: !!user.totpEnabledAt,
+        twoStepWasReset: !!user.twoStepResetAt && !user.totpEnabledAt,
       },
       firms: user.memberships.map((m) => ({
         firmId: m.firm.id,

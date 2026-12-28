@@ -169,6 +169,8 @@ export const MeResponse = z.object({
     phone: z.string().nullable(),
     emailVerified: z.boolean(),
     twoStepEnabled: z.boolean(),
+    /** An Admin reset it (lost phone) and it isn't set up again yet: the app asks them to. */
+    twoStepWasReset: z.boolean(),
   }),
   /** Active memberships only. */
   firms: z.array(MyFirm),

@@ -1,21 +1,23 @@
 'use client';
 import { type AuthResult, type MyFirm, ROLE_LABEL } from '@gaskiya/shared';
-import { Check, ChevronsUpDown } from 'lucide-react';
+import { Check, ChevronsUpDown, Plus } from 'lucide-react';
 import { useState } from 'react';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { FirmTile } from '@/components/firm/firm-tile';
 import { toast } from '@/components/ui/toaster';
 import { goAfterAuth } from '@/lib/after-auth';
 import { api, ApiError } from '@/lib/api';
+import { WEB_URL } from '@/lib/urls';
 import { cn } from '@/lib/utils';
 
-/** Current firm at the top of the sidebar; a menu of the person's other firms when they have some. */
+/** Current firm at the top of the sidebar: switch to another of the person's firms, or start a new one. */
 export function FirmMenu({
   firms,
   currentFirmId,
@@ -56,13 +58,6 @@ export function FirmMenu({
   );
   const box = cn('flex w-full items-center gap-3 rounded-xl p-2', collapsed && 'justify-center');
 
-  if (others.length === 0)
-    return (
-      <div className={box} title={collapsed ? name : undefined}>
-        {body}
-      </div>
-    );
-
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -96,6 +91,19 @@ export function FirmMenu({
             <span className="text-xs text-muted-foreground">{ROLE_LABEL[f.role]}</span>
           </DropdownMenuItem>
         ))}
+        <DropdownMenuSeparator />
+        {/* Same account: sign-up with the same email and password adds a firm to it. */}
+        <DropdownMenuItem
+          onSelect={() => window.location.assign(`${WEB_URL}/signup?add-firm=1`)}
+        >
+          <Plus aria-hidden className="self-start mt-0.5" />
+          <span>
+            <span className="block">Start a new firm</span>
+            <span className="block text-xs text-muted-foreground">
+              Separate from your current firms
+            </span>
+          </span>
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

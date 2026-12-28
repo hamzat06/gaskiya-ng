@@ -1,5 +1,6 @@
 'use client';
 import { SubscriptionBanner } from '@/components/billing/subscription-banner';
+import { TwoStepResetBanner } from '@/components/settings/two-step-reset-banner';
 import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
 import { ROLE_LABEL } from '@gaskiya/shared';
 import {
@@ -117,6 +118,7 @@ export function AppShell({
           <AccountMenu me={me} role={ROLE_LABEL[firm.membership.role]} isAdmin={isAdmin} />
         </header>
         <SubscriptionBanner firm={firm} />
+        <TwoStepResetBanner me={me} />
         <main className="mx-auto w-full max-w-6xl flex-1 px-4 pt-6 pb-16 sm:px-6 lg:px-8 lg:pt-8">
           {children}
         </main>

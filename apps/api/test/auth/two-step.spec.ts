@@ -506,6 +506,9 @@ describe('An Admin resets a member who lost their phone (decision A)', () => {
       membershipId,
     } = await h.join(admin, slug, 'LAWYER', 'Bola Lawyer');
     await enable(person);
+    // The Admin needs two-step login on before they can reset anyone's.
+    expect((await admin.post(`/members/${membershipId}/reset-two-step`)).status).toBe(403);
+    await enable(admin);
     expect(
       (await admin.get('/members')).body.members.find(
         (m: { membershipId: string }) => m.membershipId === membershipId,
@@ -524,10 +527,57 @@ describe('An Admin resets a member who lost their phone (decision A)', () => {
     expect((await admin.post(`/members/${membershipId}/reset-two-step`)).status).toBe(409);
   });
 
+  it('an Admin without two-step login of their own is refused, and nothing changes', async () => {
+    const { admin, slug } = await h.newFirm();
+    const { person, membershipId } = await h.join(admin, slug, 'LAWYER');
+    await enable(person);
+    const res = await admin.post(`/members/${membershipId}/reset-two-step`);
+    expect(res.status).toBe(403);
+    expect(res.body.error.message).toContain('Turn on two-step login for yourself first');
+    expect((await person.get('/me/two-step')).body.enabled).toBe(true);
+  });
+
+  it("Admins of the person's other firms are told, without naming the firm that did it; the app asks the person to set it up again", async () => {
+    const a = await h.newFirm();
+    const b = await h.newFirm();
+    const {
+      person,
+      email: personEmail,
+      membershipId,
+    } = await h.join(a.admin, a.slug, 'LAWYER', 'Chidi Two-Firms');
+    const user = await unscoped.user.findUniqueOrThrow({ where: { email: personEmail } });
+    await unscoped.membership.create({
+      data: { firmId: b.firm.id, userId: user.id, role: 'LAWYER' },
+    });
+    await enable(person);
+    await enable(a.admin);
+    expect((await a.admin.post(`/members/${membershipId}/reset-two-step`)).status).toBe(204);
+    await settle();
+
+    const told = sent(b.adminEmail, 'auth.two-step-reset-elsewhere');
+    expect(told?.subject).toBe("Chidi Two-Firms's two-step login was reset");
+    expect(told?.text).toContain(b.firm.name);
+    expect(told?.text).not.toContain(a.firm.name);
+    // Firm A's own Admin did it, so isn't emailed about it.
+    expect(sent(a.adminEmail, 'auth.two-step-reset-elsewhere')).toBeUndefined();
+
+    expect((await person.get('/me')).body.user).toMatchObject({
+      twoStepEnabled: false,
+      twoStepWasReset: true,
+    });
+    nextStep();
+    await enable(person);
+    expect((await person.get('/me')).body.user).toMatchObject({
+      twoStepEnabled: true,
+      twoStepWasReset: false,
+    });
+  });
+
   it("can't reset yourself, or anyone outside the firm", async () => {
     const a = await h.newFirm();
     const b = await h.newFirm();
     await enable(a.admin);
+    await enable(b.admin);
     const self = await a.admin.post(`/members/${a.adminMembershipId}/reset-two-step`);
     expect(self.status).toBe(403);
     const cross = await b.admin.post(`/members/${a.adminMembershipId}/reset-two-step`);
@@ -539,6 +589,7 @@ describe('An Admin resets a member who lost their phone (decision A)', () => {
     const { admin, slug } = await h.newFirm();
     const { person, membershipId } = await h.join(admin, slug, 'LAWYER', 'Bola Leaving');
     await enable(person);
+    await enable(admin);
     expect(
       (await admin.post(`/members/${membershipId}/remove`, { reassignments: [] })).status,
     ).toBe(204);

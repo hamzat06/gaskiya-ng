@@ -30,6 +30,17 @@ const PRODUCTION_DOMAIN = BASE_DOMAIN.endsWith('.localhost') ? 'gaskiya.ng' : BA
 
 export default function SignupPage() {
   const [type, setType] = useState<'SOLO' | 'FIRM' | null>(null);
+  // From "Create a new firm" in the app: the new firm joins the account they already have.
+  const [addingFirm, setAddingFirm] = useState(false);
+  useEffect(() => {
+    setAddingFirm(new URLSearchParams(window.location.search).has('add-firm'));
+  }, []);
+  const addFirmNote = addingFirm ? (
+    <Alert tone="info" className="mb-5">
+      Use the email and password you already log in with. The new firm is added to your account,
+      and you stay in your other firms. Switch between them from the firm menu.
+    </Alert>
+  ) : null;
 
   if (!type) {
     return (
@@ -45,6 +56,7 @@ export default function SignupPage() {
           </>
         }
       >
+        {addFirmNote}
         <p className="mb-3 text-sm font-medium">Who is Gaskiya for?</p>
         <div className="grid gap-3">
           <ChoiceButton

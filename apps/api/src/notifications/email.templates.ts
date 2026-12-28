@@ -309,6 +309,24 @@ export function twoStepResetTemplate(p: {
   );
 }
 
+/** To Admins of the person's other firms: a reset elsewhere also removed it for this firm. */
+export function twoStepResetElsewhereTemplate(p: {
+  name: string;
+  personName: string;
+  firmName: string;
+}): RenderedEmail {
+  return notice(
+    'auth.two-step-reset-elsewhere',
+    `${p.personName}'s two-step login was reset`,
+    p.name,
+    [
+      `An Admin at another firm ${p.personName} belongs to reset their two-step login, after they lost access to their authenticator app. Two-step login is set per person, so it is now off for their work at ${p.firmName} too.`,
+      `They've been asked to set it up again. If ${p.firmName} requires two-step login, they can't open the firm until they do.`,
+    ],
+    `If this looks wrong, talk to ${p.personName} before they next log in.`,
+  );
+}
+
 export function fileBlockedTemplate(p: {
   name: string;
   fileName: string;
