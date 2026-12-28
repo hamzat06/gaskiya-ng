@@ -2,6 +2,8 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import {
   BRAND_COLOUR,
+  contrastWithWhite,
+  MIN_FIRM_COLOUR_CONTRAST,
   type FirmProfile,
   LOGO_ACCEPT,
   MAX_LOGO_BYTES,
@@ -31,13 +33,15 @@ import { cn } from '@/lib/utils';
 type Values = z.input<typeof UpdateFirmBody>;
 
 /** A few strong colours that read well behind white or evergreen text. */
+/** All dark enough to show on white (MIN_FIRM_COLOUR_CONTRAST). */
 const PRESETS = [
-  { hex: '#012821', name: 'Evergreen' },
   { hex: '#047857', name: 'Emerald' },
+  { hex: '#0F766E', name: 'Teal' },
   { hex: '#1E3A8A', name: 'Navy' },
-  { hex: '#7F1D1D', name: 'Maroon' },
   { hex: '#5B21B6', name: 'Purple' },
-  { hex: '#C8A05A', name: 'Gold' },
+  { hex: '#7F1D1D', name: 'Maroon' },
+  { hex: '#8A6A2F', name: 'Bronze' },
+  { hex: '#374151', name: 'Charcoal' },
 ];
 
 /** Settings → Firm (SPEC: Admins only; the API enforces it). */
@@ -272,8 +276,8 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
     <form onSubmit={submit} noValidate className="space-y-6">
       <Card>
         <CardHeader
-          title="Brand colour"
-          description="Used for your firm’s tile when there’s no logo, and on invoices later."
+          title="Firm colour"
+          description="Used on your firm’s tile and, later, on invoices you send clients."
         />
         <CardContent>
           <Controller
@@ -391,7 +395,7 @@ function DetailsForm({ profile }: { profile: FirmProfile }) {
   );
 }
 
-/** Preset swatches (a radio group), a colour picker and a hex field, all kept in step. */
+/** Preset swatches (a radio group) and a hex field, kept in step. Too-light colours are refused. */
 function BrandColourPicker({
   value,
   onChange,
@@ -407,7 +411,7 @@ function BrandColourPicker({
   useEffect(() => setHex(value), [value]);
   const valid = BRAND_COLOUR.test(value);
   const current = value.toUpperCase();
-  const custom = valid && !PRESETS.some((p) => p.hex === current);
+  const tooLight = valid && contrastWithWhite(value) < MIN_FIRM_COLOUR_CONTRAST;
 
   const swatch =
     'relative inline-flex size-10 cursor-pointer items-center justify-center rounded-lg ring-offset-2 ring-offset-card has-[:checked]:ring-2 has-[:checked]:ring-emerald-strong has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring';
@@ -445,27 +449,6 @@ function BrandColourPicker({
               <span className="sr-only">{p.name}</span>
             </label>
           ))}
-          <label
-            className={cn(swatch, 'overflow-hidden border border-border-strong')}
-            title="Pick any colour"
-          >
-            <input
-              type="color"
-              className="absolute inset-0 size-full cursor-pointer opacity-0"
-              value={valid ? value : '#047857'}
-              onChange={(e) => onChange(e.target.value.toUpperCase())}
-              aria-label="Pick any colour"
-            />
-            <span
-              aria-hidden
-              className="size-full"
-              style={{
-                background: custom
-                  ? value
-                  : 'conic-gradient(#b91c1c, #c8a05a, #047857, #1e3a8a, #5b21b6, #b91c1c)',
-              }}
-            />
-          </label>
         </div>
       </fieldset>
       <div className="flex flex-wrap items-end gap-4">
@@ -478,8 +461,8 @@ function BrandColourPicker({
             value={hex}
             placeholder="#047857"
             maxLength={7}
-            aria-invalid={!!error}
-            aria-describedby={error ? 'brand-hex-error' : undefined}
+            aria-invalid={!!error || tooLight}
+            aria-describedby={error || tooLight ? 'brand-hex-error' : undefined}
             onChange={(e) => {
               const v = e.target.value.trim();
               setHex(v);
@@ -494,15 +477,19 @@ function BrandColourPicker({
           className="flex items-center gap-3 rounded-xl bg-evergreen px-3 py-2"
           aria-label="Preview"
         >
-          <FirmTile name={name} brandColour={valid ? value : null} />
+          <FirmTile name={name} brandColour={valid && !tooLight ? value : null} />
           <span className="text-sm font-medium text-white">{name}</span>
         </div>
       </div>
-      {error ? (
+      {error || tooLight ? (
         <p id="brand-hex-error" className="text-sm text-destructive">
-          {error}
+          {error ?? 'This colour is too light to show on white paper. Pick a darker one.'}
         </p>
-      ) : null}
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          Or type your firm’s own colour. Very light colours can’t be used.
+        </p>
+      )}
     </div>
   );
 }

@@ -148,6 +148,12 @@ describe('Firm settings', () => {
     const bad = await admin.put('/firm', { name: 'X Firm', email: 'a@b.ng', brandColour: 'green' });
     expect(bad.status).toBe(400);
     expect(bad.body.error.fields.brandColour).toBeDefined();
+    // Too light to show on white (gold, pale yellow): refused by the API, not only the screen.
+    for (const light of ['#C8A05A', '#FFF59D']) {
+      const res = await admin.put('/firm', { name: 'X Firm', email: 'a@b.ng', brandColour: light });
+      expect(res.status).toBe(400);
+      expect(res.body.error.fields.brandColour[0]).toMatch(/too light/);
+    }
   });
 
   it('Lawyers and Staff can’t read or change firm settings or the logo', async () => {

@@ -156,7 +156,12 @@ export const UpdateFirmBody = z.object({
     .trim()
     .nullish()
     .transform((v) => (v ? v.toUpperCase() : null))
-    .refine((v) => v === null || BRAND_COLOUR.test(v), 'Pick a colour like #0E9F6E'),
+    .refine((v) => v === null || BRAND_COLOUR.test(v), 'Pick a colour like #047857')
+    .refine(
+      (v) =>
+        v === null || !BRAND_COLOUR.test(v) || contrastWithWhite(v) >= MIN_FIRM_COLOUR_CONTRAST,
+      'This colour is too light to show on white paper. Pick a darker one.',
+    ),
 });
 export type UpdateFirmBody = z.input<typeof UpdateFirmBody>;
 
@@ -190,12 +195,28 @@ export type ConfirmEmailChangeBody = z.input<typeof ConfirmEmailChangeBody>;
  * (WCAG relative luminance). Keeps any colour an Admin picks legible.
  */
 export function textOnColour(hex: string): '#FFFFFF' | '#012821' {
-  const [r, g, b] = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }) as [number, number, number];
-  const l = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const l = luminance(hex);
   const contrast = (a: number, b2: number) => (Math.max(a, b2) + 0.05) / (Math.min(a, b2) + 0.05);
   const evergreen = 0.0163; // relative luminance of #012821
   return contrast(l, 1) >= contrast(l, evergreen) ? '#FFFFFF' : '#012821';
 }
+
+/** WCAG relative luminance of a `#RRGGBB` colour. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+/** Contrast ratio of a `#RRGGBB` colour against white (1 to 21). */
+export function contrastWithWhite(hex: string): number {
+  return 1.05 / (luminance(hex) + 0.05);
+}
+
+/**
+ * A firm colour must show up on white (the tile on light pages, invoices later): at least the
+ * WCAG 3:1 for large text and graphics.
+ */
+export const MIN_FIRM_COLOUR_CONTRAST = 3;
