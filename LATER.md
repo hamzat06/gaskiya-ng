@@ -126,3 +126,19 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Phase 2 notification settings: let people pick SMS/WhatsApp (refused by the API while a channel isn't available), and ask for a phone number when they do. Until then nobody receives SMS or WhatsApp even with Termii on.
 - Delivery reports: Termii can POST delivery status to a webhook signed with `X-Termii-Signature` (HMAC SHA-512). Needs a public address; then move rows from SENT to DELIVERED/FAILED. SPEC asks for "each send logged with delivery status".
 - Termii has no idempotency key. A send that times out is logged "Unknown outcome" and never retried, so a reminder can be lost but never doubled.
+
+## From the 4 Jan security pass (28 Dec)
+
+- Fixed on 28 Dec: auth routes always counted per address; 10 wrong passwords for one email pause it
+  for 15 minutes; a sign-up for an existing two-step account creates its firm only after the code;
+  a former firm can't reset someone's two-step login; an expired reset code reads as a wrong one;
+  5 wrong passwords pause close-account and change-email/password; staging and production refuse
+  to start on local drivers or non-Secure cookies; the web app refuses to be framed.
+- Open, low: when a Lawyer or Staff member types a suit number already used on a case they aren't
+  assigned to, the "already used" message shows that the case exists. Suit numbers have to stay
+  unique per firm, so some hint is unavoidable; consider a softer message ("ask an Admin").
+- Open, low: `pnpm audit` lists two advisories (effect, mysql2) that come only through the Prisma
+  command-line tool, not the running app. Upgrade Prisma when a fixed version is out.
+- Decide: an Admin's two-step reset (decision A) clears it for the person's whole account, so it
+  also affects their other firms. Options: keep; or only allow it when the person has no other
+  firm; or make the reset ask them to set it up again at the next login.

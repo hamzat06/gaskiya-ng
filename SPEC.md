@@ -61,52 +61,52 @@ A person has one `User` account and a `Membership` in each firm they belong to, 
 
 ### Sign-up
 
-- [ ] The first screen asks **“Just me”** or **“My firm”**. No plan is picked at sign-up.
-- [ ] **Just me:** full name, email, password. Firm name, slug and firm email are filled in from those details and can be edited before submitting.
-- [ ] **My firm:** firm name, slug (checked live, 3–30 characters, a–z, 0–9 and hyphens), firm email, phone; then the admin’s full name, email, password. NBA number, address, city and state are optional.
-- [ ] An email that already has an account signs in instead of creating a second account, then creates the new firm under the same account.
-- [ ] Sign-up creates the User, the Firm (status TRIAL, trial ends in 14 days) and an ADMIN Membership in one transaction, and sends a 6-digit email code valid for 24 hours.
-- [ ] **Verification is enforced by the API:** until the code is confirmed, every endpoint except verify, resend-code and logout returns 403.
+- [x] The first screen asks **“Just me”** or **“My firm”**. No plan is picked at sign-up.
+- [x] **Just me:** full name, email, password. Firm name, slug and firm email are filled in from those details and can be edited before submitting.
+- [x] **My firm:** firm name, slug (checked live, 3–30 characters, a–z, 0–9 and hyphens), firm email, phone; then the admin’s full name, email, password. NBA number, address, city and state are optional.
+- [x] An email that already has an account signs in instead of creating a second account, then creates the new firm under the same account.
+- [x] Sign-up creates the User, the Firm (status TRIAL, trial ends in 14 days) and an ADMIN Membership in one transaction, and sends a 6-digit email code valid for 24 hours.
+- [x] **Verification is enforced by the API:** until the code is confirmed, every endpoint except verify, resend-code and logout returns 403.
 
 ### Login
 
-- [ ] One login page at `gaskiya.ng/login`: email and password only.
-- [ ] Wrong email or wrong password give the same message: “Email or password is incorrect.” No endpoint reveals whether an email has an account.
-- [ ] One active membership → straight to that firm’s dashboard. Several → a “Choose a firm” screen.
-- [ ] A **firm switcher** in the sidebar lists the user’s firms; switching does not ask for the password again.
-- [ ] Visiting `slug.gaskiya.ng` without access to that firm shows “You don’t have access to this firm” with a link to log in.
+- [x] One login page at `gaskiya.ng/login`: email and password only.
+- [x] Wrong email or wrong password give the same message: “Email or password is incorrect.” No endpoint reveals whether an email has an account.
+- [x] One active membership → straight to that firm’s dashboard. Several → a “Choose a firm” screen.
+- [x] A **firm switcher** in the sidebar lists the user’s firms; switching does not ask for the password again.
+- [x] Visiting `slug.gaskiya.ng` without access to that firm shows “You don’t have access to this firm” with a link to log in.
 
 ### Invites
 
-- [ ] An Admin invites by email and role. The invite is a link that expires after 7 days. No password is ever emailed.
-- [ ] New email: the link opens “set your name and password”; accepting verifies the email and creates the account and membership.
-- [ ] Existing account: the link asks them to log in, then adds the membership.
-- [ ] Admins can resend or cancel pending invites. Pending invites count toward seats.
+- [x] An Admin invites by email and role. The invite is a link that expires after 7 days. No password is ever emailed.
+- [x] New email: the link opens “set your name and password”; accepting verifies the email and creates the account and membership.
+- [x] Existing account: the link asks them to log in, then adds the membership.
+- [x] Admins can resend or cancel pending invites. Pending invites count toward seats.
 
 ### Removing someone and closing an account
 
-- [ ] Removing a member sets the membership to DEACTIVATED with who did it and when. Nothing is deleted.
-- [ ] Before confirming, the Admin must reassign that person’s open cases and upcoming hearings.
-- [ ] Their name stays on all their work, shown as “Name (former member)”. They lose access to that firm only.
-- [ ] Deactivated members don’t count toward seats or get reminders, and can be reactivated.
-- [ ] Closing a whole account erases email, password and phone; the firms’ records keep the stored name as “Name (account closed)”.
-- [ ] An Admin cannot leave or be removed if they are the firm’s last Admin.
+- [x] Removing a member sets the membership to DEACTIVATED with who did it and when. Nothing is deleted.
+- [x] Before confirming, the Admin must reassign that person’s open cases and upcoming hearings.
+- [x] Their name stays on all their work, shown as “Name (former member)”. They lose access to that firm only.
+- [x] Deactivated members don’t count toward seats or get reminders, and can be reactivated.
+- [x] Closing a whole account erases email, password and phone; the firms’ records keep the stored name as “Name (account closed)”.
+- [x] An Admin cannot leave or be removed if they are the firm’s last Admin.
 
 ### Sessions
 
-- [ ] Access JWT valid 15 minutes: `{sub, active_firm_id, membership_id, role}`. Switching firms issues a new one after checking the membership is active.
-- [ ] Refresh JWT valid 7 days, belongs to the user, stored as a SHA-256 hash, rotated on every use; reuse of an old token revokes the whole chain.
-- [ ] Cookies `gsk_access` and `gsk_refresh` are httpOnly, Secure, SameSite=Lax, on `.gaskiya.ng`.
-- [ ] Every request checks that the user has an active membership in the firm of the subdomain.
-- [ ] Password reset by 6-digit email code (valid 1 hour) logs out every session. Users can see and end their sessions in settings.
+- [x] Access JWT valid 15 minutes: `{sub, active_firm_id, membership_id, role}`. Switching firms issues a new one after checking the membership is active.
+- [x] Refresh JWT valid 7 days, belongs to the user, stored as a SHA-256 hash, rotated on every use; reuse of an old token revokes the whole chain.
+- [x] Cookies `gsk_access` and `gsk_refresh` are httpOnly, Secure, SameSite=Lax, on `.gaskiya.ng`.
+- [x] Every request checks that the user has an active membership in the firm of the subdomain.
+- [x] Password reset by 6-digit email code (valid 1 hour) logs out every session. Users can see and end their sessions in settings.
 
 ### Two-step login
 
 Moved from Phase 2 on 27 Dec 2026 so testers can see it from day one.
 
-- [ ] Optional authenticator-app codes (Google Authenticator, Microsoft Authenticator, 1Password and other TOTP apps) for any user, with 10 single-use backup codes.
-- [ ] Offered right after email verification at sign-up, and after accepting an invite as a new user: set it up now or skip. It can be turned on later in settings.
-- [ ] Admins can require it for everyone in their firm, enforced by the API.
+- [x] Optional authenticator-app codes (Google Authenticator, Microsoft Authenticator, 1Password and other TOTP apps) for any user, with 10 single-use backup codes.
+- [x] Offered right after email verification at sign-up, and after accepting an invite as a new user: set it up now or skip. It can be turned on later in settings.
+- [x] Admins can require it for everyone in their firm, enforced by the API.
 
 ## Plans, trial and subscriptions
 
@@ -119,15 +119,15 @@ Plans and prices carry over from the first build. Firms pay Gaskiya through Pays
 | Pro | ₦120,000 | ₦1,200,000 | 30 | 100 GB | + analytics dashboard |
 | Enterprise | custom | custom | unlimited | unlimited | contact sales only |
 
-- [ ] **Trial:** 14 days, all features unlocked, storage capped at 25 GB.
-- [ ] **Trial seats:** “Just me” firms get 1 seat, “My firm” firms get 5.
-- [ ] A banner shows days left from day 10. The Admin can pick a plan at any time during the trial.
-- [ ] **Choosing a plan with fewer seats than active members:** the Admin picks who to deactivate before payment goes through.
-- [ ] Trial ends unpaid → firm becomes EXPIRED: read-only, with a page explaining how to pay. A daily job expires trials; the API also checks on each request.
-- [ ] Webhooks handle successful charge, failed payment and subscription disabled. A failed renewal gives 7 days’ grace with a banner, then read-only.
-- [ ] Plan upgrades take effect at once. Downgrades take effect at the next billing date.
-- [ ] Cancellation keeps access until the end of the paid period.
-- [ ] Plan limits (seats, storage, plan-only features) are enforced in the API, not only by hiding buttons.
+- [x] **Trial:** 14 days, all features unlocked, storage capped at 25 GB.
+- [x] **Trial seats:** “Just me” firms get 1 seat, “My firm” firms get 5.
+- [x] A banner shows days left from day 10. The Admin can pick a plan at any time during the trial.
+- [x] **Choosing a plan with fewer seats than active members:** the Admin picks who to deactivate before payment goes through.
+- [x] Trial ends unpaid → firm becomes EXPIRED: read-only, with a page explaining how to pay. A daily job expires trials; the API also checks on each request.
+- [x] Webhooks handle successful charge, failed payment and subscription disabled. A failed renewal gives 7 days’ grace with a banner, then read-only.
+- [x] Plan upgrades take effect at once. Downgrades take effect at the next billing date.
+- [x] Cancellation keeps access until the end of the paid period.
+- [x] Plan limits (seats, storage, plan-only features) are enforced in the API, not only by hiding buttons.
 
 The prices are the first build’s. Ask the 6 testers whether ₦15k / ₦45k feel right before the trial ends.
 
@@ -159,67 +159,67 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 
 ### Onboarding
 
-- [ ] A checklist on the dashboard until done: add a client, add a case, add a hearing, invite a colleague (My firm only), choose notification settings.
-- [ ] Dismissing it sets `onboarding_completed`.
+- [x] A checklist on the dashboard until done: add a client, add a case, add a hearing, invite a colleague (My firm only), choose notification settings.
+- [x] Dismissing it sets `onboarding_completed`.
 
 ### Clients
 
-- [ ] Individual or corporate clients: name, phone (stored as +234…), email, address, notes.
-- [ ] Create, view, edit, delete to trash; search by name or phone.
-- [ ] A client’s page lists their cases and (Phase 2) invoices.
+- [x] Individual or corporate clients: name, phone (stored as +234…), email, address, notes.
+- [x] Create, view, edit, delete to trash; search by name or phone.
+- [x] A client’s page lists their cases and (Phase 2) invoices.
 
 ### Cases
 
-- [ ] Title, suit number, case type, status (Active, Adjourned, Pending, Closed), court and division (picked from a list), judge (picked or added), parties with their roles (claimant, defendant, appellant, respondent and so on), client, assigned lawyers.
-- [ ] Suit number unique within a firm, compared in cleaned-up form (`LD/1234/2025` and `ld 1234 2025` count as the same).
-- [ ] Filter by status, court, assigned lawyer, client; sort by next hearing date.
+- [x] Title, suit number, case type, status (Active, Adjourned, Pending, Closed), court and division (picked from a list), judge (picked or added), parties with their roles (claimant, defendant, appellant, respondent and so on), client, assigned lawyers.
+- [x] Suit number unique within a firm, compared in cleaned-up form (`LD/1234/2025` and `ld 1234 2025` count as the same).
+- [x] Filter by status, court, assigned lawyer, client; sort by next hearing date.
 
 ### Hearings and reminders
 
-- [ ] Schedule a hearing: date, time (optional), purpose (mention, hearing, ruling, judgment and so on).
-- [ ] Record the outcome with an adjournment reason and next date; the next hearing is created automatically.
-- [ ] A past hearing with no outcome is flagged “outcome missing” on the dashboard.
-- [ ] Upcoming-hearings view for the firm, with a “My hearings” filter.
-- [ ] Added 28 Dec 2026: filter hearings by dates (quick ranges or chosen dates), court and, for Admins, any colleague; and a month calendar view with the same filters. Filters never widen what a Lawyer or Staff member can see.
-- [ ] **Email reminders** to assigned lawyers 24 hours before each hearing, plus a 7:00 am Lagos-time digest of the day’s hearings. Sent through the job queue.
+- [x] Schedule a hearing: date, time (optional), purpose (mention, hearing, ruling, judgment and so on).
+- [x] Record the outcome with an adjournment reason and next date; the next hearing is created automatically.
+- [x] A past hearing with no outcome is flagged “outcome missing” on the dashboard.
+- [x] Upcoming-hearings view for the firm, with a “My hearings” filter.
+- [x] Added 28 Dec 2026: filter hearings by dates (quick ranges or chosen dates), court and, for Admins, any colleague; and a month calendar view with the same filters. Filters never widen what a Lawyer or Staff member can see.
+- [x] **Email reminders** to assigned lawyers 24 hours before each hearing, plus a 7:00 am Lagos-time digest of the day’s hearings. Sent through the job queue.
 
 ### Case notes
 
-- [ ] Internal notes on a case with author and time, newest first.
-- [ ] Recording a hearing outcome adds an automatic note.
-- [ ] Authors can edit their own note for 24 hours.
+- [x] Internal notes on a case with author and time, newest first.
+- [x] Recording a hearing outcome adds an automatic note.
+- [x] Authors can edit their own note for 24 hours.
 
 ### Documents
 
-- [ ] Upload to a case with a document type (process, motion, judgment, correspondence, evidence, other). Max 50 MB per file.
-- [ ] Files are private; downloads use signed links (see Platform foundations).
-- [ ] Per-plan storage limits enforced; usage shown in settings.
-- [ ] (Added 27 Dec) Admins are emailed once when storage reaches 80%, and again at 95%; it re-arms after space is freed.
+- [x] Upload to a case with a document type (process, motion, judgment, correspondence, evidence, other). Max 50 MB per file.
+- [x] Files are private; downloads use signed links (see Platform foundations).
+- [x] Per-plan storage limits enforced; usage shown in settings.
+- [x] (Added 27 Dec) Admins are emailed once when storage reaches 80%, and again at 95%; it re-arms after space is freed.
 
-* [ ] After each upload, a background job extracts the text (PDF and Word) and stores it in `DocumentText`; scanned files with no text are marked “no text found” for now.
-* [ ] (Added 27 Dec) Every upload is virus-scanned (ClamAV) before it can be opened: “Checking for viruses” until then; an infected file is deleted, shown as “Blocked: virus found”, and the uploader and Admins are emailed. Required on staging and production.
-* [ ] (Added 27 Dec) The uploader or an Admin can rename a document (its extension is kept) or change its type. Up to 3 files upload at a time.
+* [x] After each upload, a background job extracts the text (PDF and Word) and stores it in `DocumentText`; scanned files with no text are marked “no text found” for now.
+* [x] (Added 27 Dec) Every upload is virus-scanned (ClamAV) before it can be opened: “Checking for viruses” until then; an infected file is deleted, shown as “Blocked: virus found”, and the uploader and Admins are emailed. Required on staging and production.
+* [x] (Added 27 Dec) The uploader or an Admin can rename a document (its extension is kept) or change its type. Up to 3 files upload at a time.
 
 ### Dashboard
 
-- [ ] Today’s and this week’s hearings, “outcome missing” list, recently updated cases.
-- [ ] Role-aware: Lawyers and Staff see only their assigned cases.
+- [x] Today’s and this week’s hearings, “outcome missing” list, recently updated cases.
+- [x] Role-aware: Lawyers and Staff see only their assigned cases.
 
 ### Search and conflict check
 
-- [ ] A search bar in the top bar finds cases (title, suit number, parties), clients, and documents by name and by the words inside them (Postgres full-text search over extracted text).
-- [ ] **Conflict check** page: type a person or company name and see every client and case party in the firm that matches, including closed cases and trashed records, with closeness of match shown.
-- [ ] Creating a new client or adding a party offers a one-click conflict check.
+- [x] A search bar in the top bar finds cases (title, suit number, parties), clients, and documents by name and by the words inside them (Postgres full-text search over extracted text).
+- [x] **Conflict check** page: type a person or company name and see every client and case party in the firm that matches, including closed cases and trashed records, with closeness of match shown.
+- [x] Creating a new client or adding a party offers a one-click conflict check.
 
 ### Firm and user settings
 
-- [ ] Firm: name, address, logo, brand colour (Admin only).
-- [ ] User: name, phone, password, active sessions.
-- [ ] Members page: invite, resend, cancel, change role, deactivate, reactivate.
+- [x] Firm: name, address, logo, brand colour (Admin only).
+- [x] User: name, phone, password, active sessions.
+- [x] Members page: invite, resend, cancel, change role, deactivate, reactivate.
 
 ### Subscriptions
 
-- [ ] Everything in Plans, trial and subscriptions works in Paystack test mode, and switches to live keys by environment variable.
+- [x] Everything in Plans, trial and subscriptions works in Paystack test mode, and switches to live keys by environment variable.
 
 ## Phase 2 features (about 19 Jan 2027)
 
@@ -290,17 +290,19 @@ Phase 3 is new ground, so each item gets its own short spec once testers have us
 
 These are Phase 1 requirements: cheap to build now, expensive to add once firms have real data in the system.
 
-- [ ] **Private documents.** Files live in a private Bunny Storage zone, never on a public CDN path. Downloads go through the API, which checks membership and case access, then returns a signed link that expires in 5 minutes.
-- [ ] **Firm isolation.** Every Prisma query on firm data includes `firm_id` from the active membership (a Prisma extension or repository layer adds it). Automated tests prove firm A cannot read or change firm B’s records.
-- [ ] **Soft delete.** Cases, clients, documents and invoices go to a trash for 30 days; Admins can restore; a daily job deletes them for good after 30 days.
+- [x] **Private documents.** Files live in a private Bunny Storage zone, never on a public CDN path. Downloads go through the API, which checks membership and case access, then returns a signed link that expires in 5 minutes.
+- [x] **Firm isolation.** Every Prisma query on firm data includes `firm_id` from the active membership (a Prisma extension or repository layer adds it). Automated tests prove firm A cannot read or change firm B’s records.
+- [x] **Soft delete.** Cases, clients, documents and invoices go to a trash for 30 days; Admins can restore; a daily job deletes them for good after 30 days.
 - [ ] **Backups.** Railway database backups switched on, plus a nightly pg\_dump job that copies the dump to a separate private Bunny zone, kept 14 days; one restore tested before 5 Jan.
-- [ ] **Time.** All timestamps stored in UTC; shown and scheduled in Africa/Lagos time.
-- [ ] **Author snapshots.** Notes, hearings, documents, invoices and audit entries store the author’s name at the time, alongside the user ID.
+- [x] **Time.** All timestamps stored in UTC; shown and scheduled in Africa/Lagos time.
+- [x] **Author snapshots.** Notes, hearings, documents, invoices and audit entries store the author’s name at the time, alongside the user ID.
 - [ ] **Monitoring.** Sentry on API and web; an uptime check on the API and login page that alerts by email.
-- [ ] **Rate limits.** Auth endpoints 10 requests per minute per IP; everything else 60.
-- [ ] **Passwords and codes.** Passwords hashed with argon2 or bcrypt; email codes hashed, single-use, limited to 5 wrong tries.
-- [ ] **Secrets.** All keys in environment variables; nothing committed to the repo.
+- [x] **Rate limits.** Auth endpoints 10 requests per minute per IP; everything else 60.
+- [x] **Passwords and codes.** Passwords hashed with argon2 or bcrypt; email codes hashed, single-use, limited to 5 wrong tries.
+- [x] **Secrets.** All keys in environment variables; nothing committed to the repo.
 - [ ] **Code ownership.** Repo, domain, hosting, Paystack, Termii, Resend and Bunny accounts are all in your own name, not Pgold’s.
+
+Ticked 28 Dec 2026 after an audit of every box against the code and tests. The three open boxes need the deploy: switch on Railway backups and run one restore from the Bunny backup zone; set the Sentry DSNs and the uptime checks; confirm every account is in your own name.
 
 ## Data model
 
