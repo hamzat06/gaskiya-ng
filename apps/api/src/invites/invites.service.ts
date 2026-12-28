@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { auditFirm, auditUnscoped } from '../audit/audit.js';
+import { type AuditActor, auditFirm, auditUnscoped } from '../audit/audit.js';
 import { Injectable } from '@nestjs/common';
 import {
   type AuthResult,
@@ -155,7 +155,8 @@ export class InvitesService {
   }
 
   /** New link and a fresh 7 days. The old link stops working. */
-  async resend(id: string): Promise<InviteInfo> {
+  /** `by`: who the firm's audit log names (the console passes Gaskiya). */
+  async resend(id: string, by?: AuditActor): Promise<InviteInfo> {
     const ctx = RequestContextStore.get()!;
     const token = newToken();
     const now = new Date();
@@ -176,7 +177,7 @@ export class InvitesService {
         data: { tokenHash: sha256(token), expiresAt: new Date(now.getTime() + INVITE_TTL_MS) },
         include: { invitedBy: { select: { fullName: true } } },
       });
-      await auditFirm(tx, { action: 'invite.resent', entity: 'invite', entityId: id });
+      await auditFirm(tx, { action: 'invite.resent', entity: 'invite', entityId: id }, by);
       return updated;
     });
     await this.send(invite, token);
@@ -206,7 +207,12 @@ export class InvitesService {
   }
 
   private async send(
-    invite: { email: string; role: InviteInfo['role']; expiresAt: Date },
+    invite: {
+      email: string;
+      role: InviteInfo['role'];
+      expiresAt: Date;
+      invitedBy?: { fullName: string };
+    },
     token: string,
   ) {
     const ctx = RequestContextStore.get()!;
@@ -220,7 +226,8 @@ export class InvitesService {
       to: invite.email,
       email: inviteTemplate({
         firmName: firm.name,
-        inviterName: ctx.user!.fullName,
+        // A resend from the operator console has no person: the original inviter is named.
+        inviterName: ctx.user?.fullName ?? invite.invitedBy?.fullName ?? firm.name,
         roleLabel: ROLE_LABEL[invite.role],
         // In the fragment, so the token never reaches a server log or a Referer header.
         link: `${env().WEB_BASE_URL}/invite#${token}`,

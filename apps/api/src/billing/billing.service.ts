@@ -789,6 +789,11 @@ export class BillingService {
     });
   }
 
+  /** Moves the firm's next renewal to its current price (after a founding change), via the job. */
+  async queueReprice(firmId: string) {
+    await this.queue.add('billing-reprice', { firmId });
+  }
+
   /**
    * In a request: try the switch now; if Paystack fails, the change the firm paid for or chose
    * still stands (access is never held back), and the billing-reprice job retries with backoff.

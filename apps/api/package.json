@@ -21,7 +21,9 @@
     "backup:now": "tsx src/cli/backup-now.ts",
     "backup:restore-check": "tsx src/cli/restore-check.ts",
     "founding:mark": "tsx src/cli/founding.ts mark",
-    "founding:unmark": "tsx src/cli/founding.ts unmark"
+    "founding:unmark": "tsx src/cli/founding.ts unmark",
+    "ops:create-operator": "tsx src/cli/ops-create-operator.ts",
+    "ops:reset-two-step": "tsx src/cli/ops-reset-two-step.ts"
   },
   "dependencies": {
     "@gaskiya/shared": "workspace:*",

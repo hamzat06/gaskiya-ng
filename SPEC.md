@@ -141,7 +141,7 @@ Enterprise is shown as a band under the four plans (pricing table and Settings �
 
 **Founding firms** (added 28 Dec 2026):
 
-- [x] Up to 10 firms are marked by hand with `pnpm --filter api founding:mark <slug>` (and `founding:unmark`). No admin screen. The script refuses an 11th.
+- [x] Up to 10 firms are marked by hand with `pnpm --filter api founding:mark <slug>` (and `founding:unmark`), or from the operator console (same rules, reason required, audited). Both refuse an 11th.
 - [x] 50% off every self-serve plan (Solo, Chambers, Firm, Pro), monthly and annual alike. The founding price is derived from the plan price (`PLANS[plan].foundingPriceKobo`), never typed separately.
 - [x] Charged through half-price Paystack plans ("Gaskiya Chambers (monthly, founding)" and so on), found or created by name like the full-price ones, or taken from `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` when set. Marking or unmarking a paying firm moves its next renewal to the matching plan.
 - [x] Lasts while the subscription stays active, through upgrades and downgrades. The flag is cleared only when (a) a cancelled subscription's paid period ends, or (b) the firm has been EXPIRED for 30 days without paying. Grace running out or a trial ending doesn't clear it, and a firm that pays within the 30 days keeps the founding price. Once cleared, a returning firm pays full price.
@@ -266,6 +266,23 @@ Phase 2 brings back the rest of the first build and adds import and notification
 - [x] Lock-screen text is generic by default ("You have 2 hearings tomorrow", "Hearing at 9:30 am today"). "Show case names in notifications" is per person per firm, off by default.
 - [x] A tap opens the case (one hearing) or Hearings filtered to that day (several). Signed out of that firm: "Sign in to {firm}", then back to it.
 - [x] Only devices whose session is signed in to that firm receive. Devices go on log out of the firm, log out of everything, session end, two-step changes and member removal; push services' 404/410 delete them; a nightly sweep clears ended sessions.
+
+### Operator console (added 28 Dec 2026, before the case update link)
+
+For Gaskiya staff, not firms. A separate Next.js app (`apps/ops`) on `ops.gaskiya.ng` ("ops" is a reserved slug).
+
+- [x] **Separate API surface:** the `ops` module serves `/ops/*` only when `OPS_ENABLED=true`. Deployed twice later: `api` (false, public) and `ops-api` (true, private network). The console's proxy forwards only `/ops/*`, with a shared `OPS_PROXY_SECRET`; without it every `/ops` route answers 404. It passes the real client IP (X-Forwarded-For, trusted only from the console) and never forwards firm cookies.
+- [x] **Operator accounts:** `OperatorUser` table, own login and `OPS_JWT_SECRET`. Two-step is mandatory (set up on first sign-in). Host-only cookies `gsk_ops_access` / `gsk_ops_refresh` (httpOnly, SameSite=Strict). 15-minute access, 12-hour sessions, refresh rotated with reuse detection. Firm tokens are ignored on `/ops`; operator tokens are refused on firm routes. Generic login error; 5 wrong tries lock for 15 minutes.
+- [x] CLI: `pnpm --filter api ops:create-operator` (first operator; password typed, never echoed) and `ops:reset-two-step <email> --reason "…"` (no backup codes). Both audited.
+- [x] **No client data, ever:** no case titles, client names, notes, documents, invoice lines, member names or emails. Firms appear with counts and statuses only.
+- [x] **Dashboard:** firms total, on trial, paying, MRR in ₦ (ACTIVE only; annual ÷ 12; founding at half price; GRACE shown "at risk"; Enterprise counted but excluded), trials ending in 7 days, failed payments, sign-ups in 30 days, emails today.
+- [x] **Firms:** search and status filter; plan, status, trial end, seats, storage, founding, created, last activity (newest firm audit entry). **Firm detail:** members by role (counts), subscription and payment history, renewal-guard alerts, last activity.
+- [x] **Operations:** emails per day for 30 days against `EMAIL_DAILY_LIMIT`, failed jobs per queue (first line, redacted: emails, tokens, URL queries, long digit runs hidden), last backups (`BackupRun`).
+- [x] **Email limit alerts** at 70% and 90% of today's sends: Sentry message (once per level per day), console Operations and a dashboard banner.
+- [x] **Enquiries inbox:** Enterprise enquiries; mark handled.
+- [x] **Actions**, each with a required reason (10+ characters) and audited: mark or unmark founding; extend a trial by 1–30 days (TRIAL firms, or EXPIRED firms that never paid, which go back to TRIAL; also written to the firm's audit as "Trial extended by Gaskiya"); resend a verification code or pending invite to an email typed in (stored masked, e.g. a\*\*\*@okafor.com).
+- [x] **Activity:** every operator sign-in, failure and action, newest first. `OperatorAuditLog` is insert-only (database triggers block update, delete and truncate).
+- [x] Tests: operator and firm auth separate both ways; no client data in any `/ops` response; every action audited; `OPS_ENABLED=false` removes the routes.
 
 ### Case update link for clients (after invoicing)
 

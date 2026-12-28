@@ -1,6 +1,8 @@
 import 'dotenv/config';
 import { BackupsService } from '../backups/backups.service.js';
+import { recordBackup } from '../backups/backup-runs.js';
 import { env } from '../config/env.js';
+import { createBaseClient } from '../prisma/prisma.factory.js';
 
 /**
  * `pnpm --filter @gaskiya/api backup:now` (or `node dist/src/cli/backup-now.js` on the server):
@@ -12,7 +14,10 @@ async function main() {
     process.exitCode = 1;
     return;
   }
-  const r = await new BackupsService().run();
+  const prisma = createBaseClient(env().DATABASE_URL);
+  const r = await recordBackup(prisma, () => new BackupsService().run()).finally(() =>
+    prisma.$disconnect(),
+  );
   console.log(
     r.skipped
       ? `Today's backup ${r.name} already exists.`

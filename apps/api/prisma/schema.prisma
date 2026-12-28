@@ -841,17 +841,21 @@ model BillingEvent {
 /// Not firm-owned: most come from people without an account. firm_id/user_id are set when an
 /// Admin sends it from inside a firm.
 model EnterpriseEnquiry {
-  id        String   @id @default(uuid(7)) @db.Uuid
-  name      String
-  firmName  String   @map("firm_name")
-  email     String
-  phone     String?
-  firmSize  String   @map("firm_size")
-  message   String?
-  firmId    String?  @map("firm_id") @db.Uuid
-  userId    String?  @map("user_id") @db.Uuid
-  ip        String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id            String    @id @default(uuid(7)) @db.Uuid
+  name          String
+  firmName      String    @map("firm_name")
+  email         String
+  phone         String?
+  firmSize      String    @map("firm_size")
+  message       String?
+  firmId        String?   @map("firm_id") @db.Uuid
+  userId        String?   @map("user_id") @db.Uuid
+  ip            String?
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  /// Marked handled in the operator console (operator name snapshot).
+  handledAt     DateTime? @map("handled_at") @db.Timestamptz(3)
+  handledById   String?   @map("handled_by_id") @db.Uuid
+  handledByName String?   @map("handled_by_name")
 
   @@index([createdAt])
   @@map("enterprise_enquiries")
@@ -1042,6 +1046,7 @@ model NotificationLog {
   firm Firm? @relation(fields: [firmId], references: [id], onDelete: Restrict)
 
   @@index([firmId, createdAt])
+  @@index([channel, createdAt])
   @@map("notification_logs")
 }
 
@@ -1095,4 +1100,79 @@ model InspectorEntry {
   @@index([batchId])
   @@index([createdAt])
   @@map("inspector_entries")
+}
+
+// ───────────────────────── Operator console (Gaskiya staff, not firm accounts) ─────────────────────────
+
+/// A Gaskiya operator (decided 28 Dec 2026). Separate from User: own login, two-step always on,
+/// own JWT secret and host-only cookies on ops.gaskiya.ng. Created with `ops:create-operator`.
+model OperatorUser {
+  id            String    @id @default(uuid(7)) @db.Uuid
+  email         String    @unique // lower-case
+  name          String
+  passwordHash  String    @map("password_hash")
+  /// AES-256-GCM like User.totpSecret. Set while setting up; in use once totpEnabledAt is set.
+  totpSecret    String?   @map("totp_secret")
+  totpEnabledAt DateTime? @map("totp_enabled_at") @db.Timestamptz(3)
+  totpLastStep  Int?      @map("totp_last_step")
+  disabledAt    DateTime? @map("disabled_at") @db.Timestamptz(3)
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  refreshTokens OperatorRefreshToken[]
+
+  @@map("operator_users")
+}
+
+/// SHA-256 of the operator refresh token; rotated on every use, reuse revokes the family.
+model OperatorRefreshToken {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  operatorId   String    @map("operator_id") @db.Uuid
+  familyId     String    @map("family_id") @db.Uuid
+  tokenHash    String    @unique @map("token_hash")
+  expiresAt    DateTime  @map("expires_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  replacedById String?   @unique @map("replaced_by_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  operator OperatorUser @relation(fields: [operatorId], references: [id], onDelete: Cascade)
+
+  @@index([operatorId])
+  @@index([familyId])
+  @@map("operator_refresh_tokens")
+}
+
+/// Every operator action, with its reason. Insert-only: a database trigger rejects UPDATE,
+/// DELETE and TRUNCATE. No foreign keys, so it outlives the rows it names.
+model OperatorAuditLog {
+  id           String   @id @default(uuid(7)) @db.Uuid
+  operatorId   String?  @map("operator_id") @db.Uuid
+  operatorName String   @map("operator_name")
+  action       String
+  firmId       String?  @map("firm_id") @db.Uuid
+  /// What was acted on, e.g. "enquiry:<id>" or a masked email "a***@okafor.com". Never client data.
+  target       String?
+  reason       String?
+  detail       Json?
+  ip           String?
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@index([firmId, createdAt])
+  @@map("operator_audit_logs")
+}
+
+/// One nightly (or `backup:now`) backup attempt, for the console's Operations screen.
+model BackupRun {
+  id         String    @id @default(uuid(7)) @db.Uuid
+  /// gaskiya-2026-12-28.dump.enc
+  name       String
+  status     String // running | ok | skipped | failed
+  bytes      BigInt?
+  error      String?
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  @@index([startedAt])
+  @@map("backup_runs")
 }

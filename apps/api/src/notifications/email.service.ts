@@ -1,6 +1,7 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { env } from '../config/env.js';
 import { devMailbox } from '../inspector/dev-mailbox.js';
+import { EmailUsageService } from './email-usage.service.js';
 import type { RenderedEmail } from './email.templates.js';
 import {
   type FinalStatus,
@@ -41,7 +42,10 @@ export class EmailService {
   /** Messages sent by the log driver, newest last. Tests read codes from here. */
   readonly outbox: SentMessage[] = [];
 
-  constructor(private readonly log: NotificationLogService) {}
+  constructor(
+    private readonly log: NotificationLogService,
+    @Optional() private readonly usage?: EmailUsageService,
+  ) {}
 
   /**
    * Sends one email. With a `dedupeKey`, the key is claimed in NotificationLog before sending, so
@@ -123,6 +127,7 @@ export class EmailService {
     }
 
     await this.log.finish(claimedId, entry, { status, providerRef, error });
+    if (status !== 'FAILED') void this.usage?.check().catch(() => undefined);
     return true;
   }
 

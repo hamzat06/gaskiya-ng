@@ -146,6 +146,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'firm.purged': 'Deleted the firm’s records for good',
   'firm.founding_marked': 'Marked as a founding firm',
   'firm.founding_unmarked': 'No longer a founding firm',
+  'firm.trial_extended': 'Trial extended by Gaskiya',
   'firm.two_step_required': 'Required two-step login for everyone',
   'firm.two_step_not_required': 'Stopped requiring two-step login',
   'firm.client_updates_on': 'Switched on updates to clients',

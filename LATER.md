@@ -200,3 +200,11 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - `pushsubscriptionchange` in the service worker: when a browser rotates its push address, resubscribe without the person turning push on again. Today the old one gets a 404/410 and is deleted, and the person sees "Turn on for this device" again.
 - A notification bell (in-app list of recent reminders) if firms ask for it. Not in SPEC; push and email cover reminders today.
 - Push for other events (a new assignment, a document shared) once the hearing pushes have run for a while.
+
+## From the operator console (28 Dec)
+
+- Before launch: email send priority + delayed-retry when the daily limit is hit (codes and invites first, then reminders, digests, client updates, invoices)
+- Shared UI package (`packages/ui`) instead of the primitives copied into `apps/ops`.
+- Sentry for `apps/ops`.
+- Operator management in the console (add, disable operators); today it's the CLI and the database.
+- Local dev counts log-driver emails toward the daily limit, so the banner shows locally; fine, but could exclude `LOGGED` outside production.

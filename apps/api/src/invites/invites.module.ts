@@ -8,5 +8,6 @@ import { InvitesService } from './invites.service.js';
   imports: [AuthModule, MembershipsModule],
   controllers: [InvitesController],
   providers: [InvitesService],
+  exports: [InvitesService],
 })
 export class InvitesModule {}

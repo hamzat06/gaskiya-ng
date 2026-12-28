@@ -29,6 +29,8 @@ import { InvoicesModule } from './invoices/invoices.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { MembershipsModule } from './memberships/memberships.module.js';
 import { NotesModule } from './notes/notes.module.js';
+import { opsEnabled } from './config/env.js';
+import { OpsModule } from './ops/ops.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { RedisModule } from './redis/redis.module.js';
@@ -67,6 +69,8 @@ import { throttleLimit, throttleTracker } from './common/http/throttle.js';
     BillingModule,
     InvoicesModule,
     BackupsModule,
+    // The operator console API exists only where OPS_ENABLED=true (the ops-api deployment).
+    ...(opsEnabled() ? [OpsModule] : []),
   ],
   providers: [
     // Global guards run in this order (CLAUDE.md): throttle -> auth -> email verified ->

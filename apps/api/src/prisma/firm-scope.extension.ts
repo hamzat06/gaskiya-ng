@@ -62,9 +62,14 @@ export const SYSTEM_MODELS = new Set<string>([
   'BillingEvent',
   'SessionFirm',
   'EnterpriseEnquiry',
+  // Operator console (Gaskiya staff): read and written only by the ops module and its CLI.
+  'OperatorUser',
+  'OperatorRefreshToken',
+  'OperatorAuditLog',
+  'BackupRun',
 ]);
 
-const INSERT_ONLY_MODELS = new Set<string>(['AuditLog']);
+const INSERT_ONLY_MODELS = new Set<string>(['AuditLog', 'OperatorAuditLog']);
 
 const READ_OPS = new Set([
   'findUnique',

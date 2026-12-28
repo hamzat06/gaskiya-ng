@@ -22,6 +22,7 @@ its auth or invite code: those are the parts the rebuild fixes.
 gaskiya-ng/
 ├── apps/api/          NestJS 11 backend (ES modules, imports end in .js)
 ├── apps/web/          Next.js 16 App Router + React 19 (API client only)
+├── apps/ops/          Operator console (Gaskiya staff), Next.js 16, ops.gaskiya.ng
 ├── packages/shared/   @gaskiya/shared: Zod 4 schemas, enums, API types
 ├── SPEC.md
 ├── LATER.md
@@ -29,7 +30,7 @@ gaskiya-ng/
 ```
 
 - pnpm 10 workspaces. No Turborepo or Nx. Root scripts use `pnpm --filter`:
-  `dev:api`, `dev:web`, `build:api`, `build:web`, `test:api`, `lint`, `typecheck`, `db:migrate`, `db:studio`.
+  `dev:api`, `dev:web`, `dev:ops`, `build:api`, `build:web`, `build:ops`, `test:api`, `lint`, `typecheck`, `db:migrate`, `db:studio`.
 - Prisma 7, client generated into `apps/api/generated/prisma`.
 
 ## Shared package (strict)
@@ -42,7 +43,11 @@ gaskiya-ng/
 ## Backend conventions (`apps/api`)
 
 - Modules by domain: `auth`, `users`, `firms`, `memberships`, `invites`, `clients`, `cases`, `hearings`,
-  `notes`, `documents`, `search`, `billing` (subscriptions), `invoices` (the firm's invoices to its clients), `notifications`, `jobs`, `audit`, `health`.
+  `notes`, `documents`, `search`, `billing` (subscriptions), `invoices` (the firm's invoices to its clients), `notifications`, `jobs`, `audit`, `health`, `ops` (operator console API).
+- The `ops` module loads only when `OPS_ENABLED=true` and serves `/ops/*` to the console's proxy only
+  (`OPS_PROXY_SECRET`). It never returns client data (case titles, client names, notes, documents,
+  invoice lines, member names or emails): firms appear as counts and statuses. Operator auth is separate
+  from firm auth both ways; every operator action needs a reason and goes in the insert-only `OperatorAuditLog`.
 - Controllers are thin. Business logic lives in services. Database access goes through Prisma only.
 - **Firm isolation is mandatory.** A Prisma client extension adds `firm_id` from the request's active
   membership to every query on firm-owned models. Never query firm data without it. Shared reference
@@ -139,15 +144,20 @@ VIRUS_SCAN_DRIVER (clamav required on staging/production), CLAMAV_HOST, CLAMAV_P
 STORAGE_DRIVER, STORAGE_LOCAL_DIR, BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY, BUNNY_STORAGE_REGION,
 BUNNY_SIGNING_KEY, BACKUP_DRIVER (bunny required on staging/production), BACKUP_LOCAL_DIR,
 BACKUP_ENCRYPTION_KEY, BUNNY_BACKUP_ZONE, BUNNY_BACKUP_KEY, BUNNY_BACKUP_REGION, PG_BIN_DIR, SENTRY_DSN, SENTRY_ENVIRONMENT,
-INSPECTOR_ENABLED, INSPECTOR_TOKEN
+INSPECTOR_ENABLED, INSPECTOR_TOKEN, OPS_ENABLED (true only on ops-api), OPS_JWT_SECRET, OPS_PROXY_SECRET,
+EMAIL_DAILY_LIMIT
 # web
 NEXT_PUBLIC_API_URL=https://api.gaskiya.ng, NEXT_PUBLIC_WEB_URL, NEXT_PUBLIC_BASE_DOMAIN=gaskiya.ng,
 NEXT_PUBLIC_SENTRY_DSN, NEXT_PUBLIC_SENTRY_ENVIRONMENT, SENTRY_AUTH_TOKEN (build only)
+# ops (console)
+OPS_API_URL (the private ops-api address), OPS_PROXY_SECRET (same value as ops-api)
 ```
 
 ## Deployment
 
 - API: Railway via `railway.toml` (nixpacks), `prisma generate` at build, migrations run on boot
   (`start:migrate`). Postgres (with the `vector` extension) and Redis in the same Railway project.
+- Ops: a second API deployment `ops-api` (`OPS_ENABLED=true`) on the private network only, plus `apps/ops`
+  on `ops.gaskiya.ng` whose proxy forwards `/ops/*` to it. The public `api` runs with `OPS_ENABLED=false`.
 - Web: Railway or Vercel, whichever passes the day-1 wildcard subdomain + SSL test.
 - Nightly `pg_dump` job copies a dump to the private Bunny backup zone; keep 14 days.

@@ -1,0 +1,307 @@
+import { z } from 'zod';
+import { BillingInterval, Plan, Role, SubscriptionStatus } from './enums.js';
+
+/**
+ * Operator console (decided 28 Dec 2026): Gaskiya's own staff on ops.gaskiya.ng, separate from
+ * firm accounts. Firms appear with counts, statuses, plans, dates and money only: never a case,
+ * client, note, document or invoice line, and never a member's name or email.
+ */
+
+// ───────────── Sign-in ─────────────
+
+export const OpsLoginBody = z.object({
+  email: z
+    .email()
+    .max(254)
+    .transform((e) => e.toLowerCase()),
+  password: z.string().min(1).max(200),
+});
+export type OpsLoginBody = z.input<typeof OpsLoginBody>;
+
+/** After a right password: set up two-step (first time) or enter the code. */
+export const OpsLoginStep = z.object({
+  next: z.enum(['setup', 'code']),
+  /** Short-lived (5 minutes); proves the password step. Not a session. */
+  ticket: z.string(),
+});
+export type OpsLoginStep = z.infer<typeof OpsLoginStep>;
+
+export const OpsTicketBody = z.object({ ticket: z.string().min(1).max(2000) });
+export type OpsTicketBody = z.input<typeof OpsTicketBody>;
+
+export const OpsCodeBody = z.object({
+  ticket: z.string().min(1).max(2000),
+  code: z
+    .string()
+    .trim()
+    .regex(/^\d{6}$/, 'Enter the 6-digit code'),
+});
+export type OpsCodeBody = z.input<typeof OpsCodeBody>;
+
+export const OpsSetupInfo = z.object({ secret: z.string(), otpauthUrl: z.string() });
+export type OpsSetupInfo = z.infer<typeof OpsSetupInfo>;
+
+export const OpsMe = z.object({ id: z.string(), name: z.string(), email: z.string() });
+export type OpsMe = z.infer<typeof OpsMe>;
+
+// ───────────── Firms ─────────────
+
+/** Status as the console shows it: the subscription status, or CLOSED for a closed firm. */
+export const OpsFirmStatus = z.enum([...SubscriptionStatus.options, 'CLOSED']);
+export type OpsFirmStatus = z.infer<typeof OpsFirmStatus>;
+
+export const OpsFirmRow = z.object({
+  id: z.string(),
+  name: z.string(),
+  slug: z.string(),
+  plan: Plan.nullable(),
+  interval: BillingInterval.nullable(),
+  status: OpsFirmStatus,
+  trialEndsAt: z.iso.datetime(),
+  seats: z.object({ used: z.number(), limit: z.number().nullable() }),
+  storage: z.object({ usedBytes: z.number(), limitBytes: z.number().nullable() }),
+  founding: z.boolean(),
+  createdAt: z.iso.datetime(),
+  /** Newest entry in the firm's audit log (sign-ins included). */
+  lastActivityAt: z.iso.datetime().nullable(),
+});
+export type OpsFirmRow = z.infer<typeof OpsFirmRow>;
+
+export const OpsFirmsQuery = z.object({
+  q: z.string().trim().max(100).optional(),
+  status: OpsFirmStatus.optional(),
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+});
+export type OpsFirmsQuery = z.input<typeof OpsFirmsQuery>;
+
+export const OPS_PAGE_SIZE = 50;
+
+export const OpsFirmsPage = z.object({
+  firms: z.array(OpsFirmRow),
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+});
+export type OpsFirmsPage = z.infer<typeof OpsFirmsPage>;
+
+export const OpsFirmDetail = OpsFirmRow.extend({
+  firmEmail: z.string(),
+  signupType: z.enum(['SOLO', 'FIRM']),
+  foundingMarkedAt: z.iso.datetime().nullable(),
+  closedAt: z.iso.datetime().nullable(),
+  /** Counts only, by role. */
+  members: z.array(z.object({ role: Role, active: z.number(), deactivated: z.number() })),
+  pendingInvites: z.number(),
+  subscription: z
+    .object({
+      plan: Plan,
+      interval: BillingInterval,
+      status: SubscriptionStatus,
+      currentPeriodEnd: z.iso.datetime().nullable(),
+      graceUntil: z.iso.datetime().nullable(),
+      cancelAtPeriodEnd: z.boolean(),
+      pendingPlan: Plan.nullable(),
+      renewalSwitchInProgress: z.boolean(),
+    })
+    .nullable(),
+  payments: z.array(
+    z.object({
+      paidAt: z.iso.datetime(),
+      kind: z.enum(['NEW_PLAN', 'UPGRADE', 'RENEWAL']),
+      plan: Plan,
+      interval: BillingInterval,
+      amountKobo: z.number(),
+      reference: z.string().nullable(),
+    }),
+  ),
+  failedCheckouts: z.array(
+    z.object({ createdAt: z.iso.datetime(), plan: Plan, amountKobo: z.number() }),
+  ),
+  /** Renewal-guard alerts: the action and when, nothing else. */
+  guardAlerts: z.array(z.object({ action: z.string(), at: z.iso.datetime() })),
+  /** Trial extension is offered (on trial, or expired without ever paying). */
+  canExtendTrial: z.boolean(),
+});
+export type OpsFirmDetail = z.infer<typeof OpsFirmDetail>;
+
+// ───────────── Dashboard and operations ─────────────
+
+/** Today's emails against EMAIL_DAILY_LIMIT: ok below 70 %, warn from 70 %, high from 90 %. */
+export const OpsEmailLevel = z.enum(['ok', 'warn', 'high']);
+export type OpsEmailLevel = z.infer<typeof OpsEmailLevel>;
+
+export const OpsEmailToday = z.object({
+  sent: z.number(),
+  limit: z.number(),
+  level: OpsEmailLevel,
+});
+export type OpsEmailToday = z.infer<typeof OpsEmailToday>;
+
+export const OpsDashboard = z.object({
+  firms: z.object({
+    total: z.number(),
+    trial: z.number(),
+    paying: z.number(),
+    grace: z.number(),
+    expired: z.number(),
+    cancelled: z.number(),
+    closed: z.number(),
+  }),
+  /** Monthly recurring revenue from ACTIVE subscriptions: annual / 12, founding at half price. */
+  mrrKobo: z.number(),
+  /** The same for firms in grace (a failed renewal): at risk, not counted in MRR. */
+  atRiskKobo: z.number(),
+  enterprise: z.number(),
+  trialsEnding: z.array(
+    z.object({ id: z.string(), name: z.string(), slug: z.string(), trialEndsAt: z.iso.datetime() }),
+  ),
+  failedPayments: z.object({ inGrace: z.number(), failedCheckouts30d: z.number() }),
+  signups30d: z.number(),
+  email: OpsEmailToday,
+});
+export type OpsDashboard = z.infer<typeof OpsDashboard>;
+
+export const OpsOperations = z.object({
+  email: OpsEmailToday.extend({
+    /** Oldest first, 30 Lagos days, today last. */
+    days: z.array(z.object({ date: z.string(), sent: z.number(), failed: z.number() })),
+  }),
+  failedJobCounts: z.array(z.object({ queue: z.string(), count: z.number() })),
+  /** Newest first. The error's first line with emails, numbers, tokens and query strings hidden. */
+  failedJobs: z.array(
+    z.object({
+      queue: z.string(),
+      name: z.string(),
+      id: z.string(),
+      failedAt: z.iso.datetime().nullable(),
+      attempts: z.number(),
+      firmSlug: z.string().nullable(),
+      error: z.string(),
+    }),
+  ),
+  backups: z.array(
+    z.object({
+      name: z.string(),
+      status: z.enum(['running', 'ok', 'skipped', 'failed']),
+      bytes: z.number().nullable(),
+      startedAt: z.iso.datetime(),
+      finishedAt: z.iso.datetime().nullable(),
+      error: z.string().nullable(),
+    }),
+  ),
+});
+export type OpsOperations = z.infer<typeof OpsOperations>;
+
+// ───────────── Enquiries and activity ─────────────
+
+export const OpsEnquiry = z.object({
+  id: z.string(),
+  name: z.string(),
+  firmName: z.string(),
+  email: z.string(),
+  phone: z.string().nullable(),
+  firmSize: z.string(),
+  message: z.string().nullable(),
+  /** Sent from inside a firm (Settings → Billing). */
+  fromFirmSlug: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  handledAt: z.iso.datetime().nullable(),
+  handledByName: z.string().nullable(),
+});
+export type OpsEnquiry = z.infer<typeof OpsEnquiry>;
+
+export const OpsEnquiriesQuery = z.object({
+  status: z.enum(['open', 'handled', 'all']).default('open'),
+});
+export type OpsEnquiriesQuery = z.input<typeof OpsEnquiriesQuery>;
+
+export const OpsEnquiryHandledBody = z.object({ handled: z.boolean() });
+export type OpsEnquiryHandledBody = z.input<typeof OpsEnquiryHandledBody>;
+
+export const OpsAuditEntry = z.object({
+  id: z.string(),
+  operatorName: z.string(),
+  action: z.string(),
+  firm: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
+  target: z.string().nullable(),
+  reason: z.string().nullable(),
+  detail: z.record(z.string(), z.unknown()).nullable(),
+  ip: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type OpsAuditEntry = z.infer<typeof OpsAuditEntry>;
+
+export const OpsAuditQuery = z.object({
+  /** Entries older than this id (the next page). */
+  before: z.uuid().optional(),
+  firmId: z.uuid().optional(),
+});
+export type OpsAuditQuery = z.input<typeof OpsAuditQuery>;
+
+export const OpsAuditPage = z.object({
+  entries: z.array(OpsAuditEntry),
+  nextBefore: z.string().nullable(),
+});
+export type OpsAuditPage = z.infer<typeof OpsAuditPage>;
+
+/** Plain words for the Activity screen. */
+export const OPS_ACTION_LABEL: Record<string, string> = {
+  'ops.signed_in': 'Signed in',
+  'ops.sign_in_failed': 'Sign-in failed',
+  'ops.signed_out': 'Signed out',
+  'ops.two_step_set_up': 'Set up two-step login',
+  'ops.two_step_reset': 'Two-step login reset (command line)',
+  'ops.operator_created': 'Operator created (command line)',
+  'ops.session_reuse': 'Session ended: an old sign-in token was reused',
+  'ops.founding_marked': 'Marked as a founding firm',
+  'ops.founding_unmarked': 'Unmarked as a founding firm',
+  'ops.trial_extended': 'Extended the trial',
+  'ops.verification_resent': 'Resent the verification email',
+  'ops.invite_resent': 'Resent an invite',
+  'ops.resend_nothing': 'Tried to resend: nothing pending for that address',
+  'ops.enquiry_handled': 'Marked an enquiry handled',
+  'ops.enquiry_reopened': 'Marked an enquiry open again',
+};
+
+// ───────────── Actions (each needs a reason) ─────────────
+
+export const OpsReason = z
+  .string()
+  .trim()
+  .min(10, 'Say why in at least 10 characters')
+  .max(500, 'Keep the reason under 500 characters');
+
+export const OpsFoundingBody = z.object({ on: z.boolean(), reason: OpsReason });
+export type OpsFoundingBody = z.input<typeof OpsFoundingBody>;
+
+export const OPS_MAX_TRIAL_EXTENSION_DAYS = 30;
+
+export const OpsExtendTrialBody = z.object({
+  days: z.coerce.number().int().min(1).max(OPS_MAX_TRIAL_EXTENSION_DAYS),
+  reason: OpsReason,
+});
+export type OpsExtendTrialBody = z.input<typeof OpsExtendTrialBody>;
+
+export const OpsResendBody = z.object({
+  email: z
+    .email()
+    .max(254)
+    .transform((e) => e.toLowerCase()),
+  reason: OpsReason,
+});
+export type OpsResendBody = z.input<typeof OpsResendBody>;
+
+export const OpsResendResult = z.object({
+  /** What went: the member's verification code, the pending invite, or nothing to resend. */
+  sent: z.enum(['verification', 'invite', 'nothing']),
+  /** The address as recorded, masked: "a***@okafor.com". */
+  masked: z.string(),
+});
+export type OpsResendResult = z.infer<typeof OpsResendResult>;
+
+/** "adaeze@okafor.com" → "a***@okafor.com". */
+export function maskEmail(email: string): string {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return '***';
+  return `${email[0]}***${email.slice(at)}`;
+}

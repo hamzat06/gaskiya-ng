@@ -16,6 +16,7 @@ export async function resetDatabase() {
       TRUNCATE audit_logs, notification_logs, notification_preferences, payments, invoice_items,
         invoices, subscriptions, document_texts, documents, case_notes, hearings, case_assignments,
         case_parties, cases, clients, invites, memberships, refresh_tokens, email_codes, judges,
-        courts, firms, users CASCADE`),
+        courts, firms, users, operator_audit_logs, operator_refresh_tokens, operator_users,
+        backup_runs CASCADE`),
   ]);
 }

@@ -4,6 +4,8 @@ import { verifyAccessToken } from '../auth/access-token.js';
 import { accessCookie, headerSlot } from '../auth/account-slots.js';
 import { readCookie } from '../auth/cookies.js';
 import { AUTH_LIMITED } from '../auth/decorators.js';
+import { isOpsPath, OPS_ACCESS_COOKIE, opsClientIp } from '../../ops/ops-http.js';
+import { verifyOpsAccess } from '../../ops/ops-tokens.js';
 
 /**
  * Request limits (decided 27 Dec). A firm's whole office often shares one internet address, so
@@ -20,6 +22,12 @@ type Tagged = Request & { [USER]?: Promise<string | null> };
 /** The signed-in user id, from a valid access cookie. Checked once per request. */
 function userOf(req: Tagged): Promise<string | null> {
   req[USER] ??= (async () => {
+    // The console: its own token, never a firm cookie.
+    if (isOpsPath(req.path)) {
+      const t = readCookie(req, OPS_ACCESS_COOKIE);
+      const c = t ? await verifyOpsAccess(t).catch(() => null) : null;
+      return c ? `ops:${c.sub}` : null;
+    }
     // Runs before the auth guard, so no database here: the named account, else the main one.
     const token = readCookie(req, accessCookie(headerSlot(req) ?? 0));
     const claims = token ? await verifyAccessToken(token) : null;
@@ -37,9 +45,11 @@ export async function throttleTracker(
     context &&
     (Reflect.getMetadata(AUTH_LIMITED, context.getHandler()) ??
       Reflect.getMetadata(AUTH_LIMITED, context.getClass()));
-  if (authLimited) return `ip:${req.ip}`;
+  // The console passes the operator's real address; trusted only from the console.
+  const ip = isOpsPath(req.path) ? opsClientIp(req) : req.ip;
+  if (authLimited) return `ip:${ip}`;
   const user = await userOf(req);
-  return user ? `user:${user}` : `ip:${req.ip}`;
+  return user ? `user:${user}` : `ip:${ip}`;
 }
 
 export async function throttleLimit(context: ExecutionContext): Promise<number> {

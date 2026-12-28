@@ -1,9 +1,9 @@
 import { MAX_FOUNDING_FIRMS } from '@gaskiya/shared';
-import type { PrismaClient } from '../../generated/prisma/client.js';
+import type { Prisma, PrismaClient } from '../../generated/prisma/client.js';
 import { auditUnscoped } from '../audit/audit.js';
 
 /** Who marks founding firms: Gaskiya itself, from the command line. */
-const GASKIYA = { id: null, name: 'Gaskiya' };
+export const GASKIYA = { id: null, name: 'Gaskiya' };
 
 export class FoundingError extends Error {}
 
@@ -19,7 +19,14 @@ export interface FoundingResult {
  * active (SPEC "Founding firms"). At most MAX_FOUNDING_FIRMS at once. Unscoped on purpose: an
  * operator command, not a firm request.
  */
-export async function markFounding(prisma: PrismaClient, slug: string): Promise<FoundingResult> {
+/** Runs inside the same transaction once the flag changed (the console's own audit entry). */
+export type FoundingAfter = (tx: Prisma.TransactionClient, firmId: string) => Promise<void>;
+
+export async function markFounding(
+  prisma: PrismaClient,
+  slug: string,
+  after?: FoundingAfter,
+): Promise<FoundingResult> {
   return prisma.$transaction(async (tx) => {
     // One marking at a time, so two runs can't both take the 10th place.
     await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtext('gaskiya:founding-firms'))`;
@@ -36,11 +43,16 @@ export async function markFounding(prisma: PrismaClient, slug: string): Promise<
       data: { isFoundingMember: true, foundingMarkedAt: new Date() },
     });
     await auditUnscoped(tx, firm.id, GASKIYA, { action: 'firm.founding_marked', entity: 'firm' });
+    await after?.(tx, firm.id);
     return { firmId: firm.id, firmName: firm.name, changed: true };
   });
 }
 
-export async function unmarkFounding(prisma: PrismaClient, slug: string): Promise<FoundingResult> {
+export async function unmarkFounding(
+  prisma: PrismaClient,
+  slug: string,
+  after?: FoundingAfter,
+): Promise<FoundingResult> {
   return prisma.$transaction(async (tx) => {
     const firm = await findFirm(tx, slug);
     if (!firm.isFoundingMember) return { firmId: firm.id, firmName: firm.name, changed: false };
@@ -49,6 +61,7 @@ export async function unmarkFounding(prisma: PrismaClient, slug: string): Promis
       data: { isFoundingMember: false, foundingMarkedAt: null },
     });
     await auditUnscoped(tx, firm.id, GASKIYA, { action: 'firm.founding_unmarked', entity: 'firm' });
+    await after?.(tx, firm.id);
     return { firmId: firm.id, firmName: firm.name, changed: true };
   });
 }

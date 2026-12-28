@@ -1,5 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { EmailService } from './email.service.js';
+import { EmailUsageService } from './email-usage.service.js';
 import { NotificationLogService } from './notification-log.service.js';
 import { NotificationSettingsService } from './notification-settings.service.js';
 import { NotificationsController } from './notifications.controller.js';
@@ -16,6 +17,7 @@ import { WhatsAppService } from './whatsapp.service.js';
   providers: [
     NotificationLogService,
     EmailService,
+    EmailUsageService,
     TermiiClient,
     SmsService,
     WhatsAppService,
@@ -23,6 +25,6 @@ import { WhatsAppService } from './whatsapp.service.js';
     PushService,
     PushDevicesService,
   ],
-  exports: [EmailService, SmsService, WhatsAppService, PushService],
+  exports: [EmailService, EmailUsageService, SmsService, WhatsAppService, PushService],
 })
 export class NotificationsModule {}

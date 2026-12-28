@@ -155,6 +155,28 @@ const Env = z.object({
     .min(24)
     .optional()
     .or(z.literal('').transform(() => undefined)),
+  /**
+   * Operator console API (/ops/*). Only the "ops-api" deployment sets true; the public API never
+   * serves /ops. Needs OPS_JWT_SECRET and OPS_PROXY_SECRET.
+   */
+  OPS_ENABLED: z.enum(['true', 'false']).default('false'),
+  /** Signs operator tokens. Must differ from the firm JWT secrets. */
+  OPS_JWT_SECRET: z
+    .string()
+    .min(32)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  /**
+   * Shared with the console (apps/ops). Its proxy sends it on every /ops request; the ops API
+   * answers 404 without it and trusts X-Forwarded-For only with it.
+   */
+  OPS_PROXY_SECRET: z
+    .string()
+    .min(32)
+    .optional()
+    .or(z.literal('').transform(() => undefined)),
+  /** The email provider's daily send limit (Resend free: 100). Shown and alerted on at 70/90 %. */
+  EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(100),
   ...PlanCodeVars,
 });
 export type Env = z.infer<typeof Env>;
@@ -251,6 +273,25 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
       'Invalid environment variables: WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY, WEB_PUSH_SUBJECT (needed when PUSH_DRIVER=webpush)',
     );
   }
+  if (parsed.data.OPS_ENABLED === 'true') {
+    const d = parsed.data;
+    const missing = [
+      !d.OPS_JWT_SECRET && 'OPS_JWT_SECRET',
+      !d.OPS_PROXY_SECRET && 'OPS_PROXY_SECRET',
+    ].filter(Boolean);
+    if (missing.length)
+      throw new Error(
+        `Invalid environment variables: ${missing.join(', ')} (needed when OPS_ENABLED=true)`,
+      );
+    if (
+      d.OPS_JWT_SECRET === d.JWT_ACCESS_SECRET ||
+      d.OPS_JWT_SECRET === d.JWT_REFRESH_SECRET ||
+      d.OPS_PROXY_SECRET === d.OPS_JWT_SECRET
+    )
+      throw new Error(
+        'Invalid environment variables: OPS_JWT_SECRET (must differ from JWT_ACCESS_SECRET, JWT_REFRESH_SECRET and OPS_PROXY_SECRET)',
+      );
+  }
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {
     throw new Error(
       'Invalid environment variables: RESEND_API_KEY (needed when EMAIL_DRIVER=resend)',
@@ -284,4 +325,9 @@ export function inspectorEnabled(): boolean {
   const { INSPECTOR_ENABLED, NODE_ENV } = env();
   if (INSPECTOR_ENABLED) return INSPECTOR_ENABLED === 'true';
   return NODE_ENV === 'development' || NODE_ENV === 'staging';
+}
+
+/** The operator console API is served (the "ops-api" deployment, or local dev). */
+export function opsEnabled(): boolean {
+  return env().OPS_ENABLED === 'true';
 }

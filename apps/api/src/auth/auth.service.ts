@@ -226,6 +226,16 @@ export class AuthService {
 
   // ───────────── Verification ─────────────
 
+  /**
+   * The operator console's "Resend verification email": a new code to an unverified account,
+   * paced like the person's own resend. False when one went out less than a minute ago.
+   */
+  async resendVerificationFor(userId: string): Promise<boolean> {
+    const user = await this.prisma.unscoped.user.findUnique({ where: { id: userId } });
+    if (!user?.email || user.emailVerifiedAt || user.status !== 'ACTIVE') return false;
+    return this.sendVerifyCode(user.id, user.email, user.fullName);
+  }
+
   private async sendVerifyCode(
     userId: string,
     email: string,

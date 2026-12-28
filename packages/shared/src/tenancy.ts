@@ -24,6 +24,7 @@ export const RESERVED_SLUGS = [
   'test',
   'dev',
   'pricing',
+  'ops', // the operator console (ops.gaskiya.ng)
 ] as const;
 
 /** 3–30 characters, a–z, 0–9 and hyphens, not starting or ending with a hyphen. */
