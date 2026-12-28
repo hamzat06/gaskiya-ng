@@ -26,6 +26,7 @@ import { SeatsService } from '../memberships/seats.service.js';
 import { EmailService } from '../notifications/email.service.js';
 import {
   paymentFailedTemplate,
+  seatsOverTemplate,
   subscriptionEndedTemplate,
 } from '../notifications/email.templates.js';
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
@@ -127,6 +128,7 @@ export class BillingService {
               interval: sub.pendingInterval ?? sub.interval,
               startsOn: sub.currentPeriodEnd.toISOString(),
               freeing,
+              byName: sub.pendingByName,
             }
           : null,
       card:
@@ -381,6 +383,8 @@ export class BillingService {
       pendingInterval: null,
       pendingDeactivateIds: [],
       pendingCancelInviteIds: [],
+      pendingById: null,
+      pendingByName: null,
       cancelAtPeriodEnd: !renewal,
       paystackCustomerCode: charge.customerCode,
       paystackSubscriptionCode: renewal?.code ?? null,
@@ -436,6 +440,7 @@ export class BillingService {
       renews: !!renewal,
     });
     await this.freeSeats(checkout.deactivateIds, checkout.cancelInviteIds, checkout.createdById);
+    await this.fitSeats(reference);
     return 'paid';
   }
 
@@ -484,6 +489,8 @@ export class BillingService {
           pendingInterval: interval === s.interval ? null : interval,
           pendingDeactivateIds: [],
           pendingCancelInviteIds: [],
+          pendingById: null,
+          pendingByName: null,
         },
       });
       await tx.firm.update({
@@ -535,6 +542,8 @@ export class BillingService {
           pendingInterval: back ? null : interval,
           pendingDeactivateIds: back ? [] : free.memberships,
           pendingCancelInviteIds: back ? [] : free.invites,
+          pendingById: back ? null : me.userId,
+          pendingByName: back ? null : me.userName,
         },
       });
       await tx.firm.update({ where: { id: me.firmId }, data: { subscriptionStatus: 'ACTIVE' } });
@@ -582,6 +591,8 @@ export class BillingService {
           pendingInterval: null,
           pendingDeactivateIds: [],
           pendingCancelInviteIds: [],
+          pendingById: null,
+          pendingByName: null,
         },
       });
       await tx.firm.update({ where: { id: me.firmId }, data: { subscriptionStatus: 'CANCELLED' } });
@@ -803,6 +814,8 @@ export class BillingService {
           pendingInterval: null,
           pendingDeactivateIds: [],
           pendingCancelInviteIds: [],
+          pendingById: null,
+          pendingByName: null,
         },
       });
       await tx.firm.update({ where: { id: sub.firmId }, data: { plan } });
@@ -811,7 +824,51 @@ export class BillingService {
     });
     if (!claimed) return;
     this.syncContext(plan, null);
-    await this.freeSeats(sub.pendingDeactivateIds, sub.pendingCancelInviteIds, null);
+    // The Admin who scheduled it is recorded as having deactivated them.
+    await this.freeSeats(sub.pendingDeactivateIds, sub.pendingCancelInviteIds, sub.pendingById);
+  }
+
+  /**
+   * After a payment: someone may have joined between choosing a smaller plan and paying. Newest
+   * pending invites are cancelled first (nobody has access through them yet); if the firm is
+   * still over, Admins are told how many to remove. Nobody is deactivated automatically.
+   */
+  private async fitSeats(reference: string) {
+    const { used, limit } = await this.seats.seats();
+    if (limit === null || used <= limit) return;
+    let over = used - limit;
+    const invites = await this.prisma.db.invite.findMany({
+      where: { acceptedAt: null, cancelledAt: null, expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: 'desc' },
+      take: over,
+      select: { id: true, email: true },
+    });
+    if (invites.length) {
+      await this.prisma.db.$transaction(async (tx) => {
+        await tx.invite.updateMany({
+          where: { id: { in: invites.map((i) => i.id) } },
+          data: { cancelledAt: new Date() },
+        });
+        await this.audit(tx, 'billing.invites_cancelled_for_seats', {
+          count: invites.length,
+          limit,
+        });
+      });
+      over -= invites.length;
+    }
+    const firm = await this.prisma.db.firm.findFirstOrThrow({ select: { name: true, slug: true } });
+    if (over > 0 || invites.length) {
+      await this.tellAdmins(
+        seatsOverTemplate({
+          firmName: firm.name,
+          limit,
+          over: Math.max(over, 0),
+          cancelledInvites: invites.map((i) => i.email),
+          membersUrl: this.firmUrl(firm.slug, '/settings/members'),
+        }),
+        `seats-over:${reference}`,
+      );
+    }
   }
 
   /** Deactivates the picked members (cases handed over as when removing someone) and cancels invites. */

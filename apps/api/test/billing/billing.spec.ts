@@ -427,6 +427,7 @@ describe('Plan changes', () => {
       interval: 'ANNUAL',
       startsOn: end.toISOString(),
       freeing: ['Bola Lawyer'],
+      byName: 'Ada Admin',
     });
     expect(fake.subscriptions.get(row.subscription!.paystackSubscriptionCode!)!.planCode).toBe(
       'PLN_fake_SOLO_ANNUAL',
@@ -459,9 +460,44 @@ describe('Plan changes', () => {
     expect(row.subscription!.interval).toBe('ANNUAL');
     expect(row.subscriptionStatus).toBe('ACTIVE');
     expect(row.subscription!.currentPeriodEnd).toEqual(renewed);
+    const gone = await unscoped.membership.findUniqueOrThrow({ where: { id: bola.membershipId } });
+    expect(gone.status).toBe('DEACTIVATED');
+    // Recorded as deactivated by the Admin who scheduled it, not by Bola.
+    const adminUser = await unscoped.user.findFirstOrThrow({
+      where: { fullName: 'Ada Admin', memberships: { some: { firmId: firm.id } } },
+    });
+    expect(gone.deactivatedById).toBe(adminUser.id);
+    expect((await firmRow(firm.id)).subscription!.pendingById).toBeNull();
+  });
+
+  it('someone added between choosing a smaller plan and paying: newest invites are cancelled, Admins told', async () => {
+    const { admin, firm, adminEmail } = await h.newFirm();
+    // Solo has 1 seat; the Admin alone fits when choosing.
+    const chosen = await admin.post('/billing/choose', {
+      plan: 'SOLO',
+      interval: 'MONTHLY',
+      free: { memberships: [], invites: [] },
+    });
+    expect(chosen.body.kind).toBe('CHECKOUT');
+    // Meanwhile (still on the trial's seats) an invite goes out.
+    const late = `late-${Date.now()}@example.ng`;
+    expect((await admin.post('/invites', { email: late, role: 'LAWYER' })).status).toBe(201);
+    await admin.post('/billing/test-checkout', {
+      reference: chosen.body.reference,
+      outcome: 'success',
+    });
     expect(
-      (await unscoped.membership.findUniqueOrThrow({ where: { id: bola.membershipId } })).status,
-    ).toBe('DEACTIVATED');
+      (await admin.post('/billing/verify', { reference: chosen.body.reference })).body.result,
+    ).toBe('paid');
+
+    expect((await admin.get('/invites')).body.invites).toEqual([]);
+    expect((await admin.get('/members')).body.seats).toEqual({ used: 1, limit: 1 });
+    await new Promise((r) => setTimeout(r, 80));
+    const told = email.outbox.find(
+      (m) => m.to === adminEmail && m.template === 'billing.seats-over',
+    );
+    expect(told?.text).toContain(late);
+    expect(told?.text).not.toContain('still');
   });
 
   it('cancelling keeps access to the end of the paid period, can be resumed, then expires', async () => {

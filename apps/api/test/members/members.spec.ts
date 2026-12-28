@@ -316,6 +316,20 @@ describe('Invites', () => {
     expect(await unscoped.membership.count({ where: { firmId: firm.id } })).toBe(2);
   });
 
+  it('a firm can send at most 30 invite emails an hour (spam guard)', async () => {
+    const { admin, firm } = await newFirm();
+    const redis = app.get(RedisService).client;
+    await redis.set(`hourly:invites:${firm.id}`, '30', 'EX', 3600);
+    const res = await admin.post('/invites', { email: `${uniq('cap')}@example.ng`, role: 'STAFF' });
+    expect(res.status).toBe(429);
+    expect(res.body.error.code).toBe('INVITE_LIMIT');
+    expect(res.body.error.message).toContain('30 invites in the last hour');
+    await redis.del(`hourly:invites:${firm.id}`);
+    expect(
+      (await admin.post('/invites', { email: `${uniq('cap')}@example.ng`, role: 'STAFF' })).status,
+    ).toBe(201);
+  });
+
   it('resend is paced: once a minute per invite', async () => {
     const { admin } = await newFirm();
     const created = await admin.post('/invites', {

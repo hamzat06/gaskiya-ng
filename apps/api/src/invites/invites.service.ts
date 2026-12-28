@@ -29,6 +29,9 @@ import { inviteTemplate } from '../notifications/email.templates.js';
 import { lockFirm } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
+/** Invite emails a firm can send in an hour (new and resent). */
+export const INVITES_PER_FIRM_PER_HOUR = 30;
+
 const INVITE_TTL_MS = 7 * 24 * 3600 * 1000;
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 const newToken = () => randomBytes(32).toString('base64url'); // 43 characters
@@ -120,6 +123,7 @@ export class InvitesService {
       if (pending)
         await tx.invite.update({ where: { id: pending.id }, data: { cancelledAt: now } });
       await this.seats.assertRoom(tx);
+      await this.assertFirmPace(ctx.firm!.id);
       return tx.invite.create({
         data: {
           firmId: ctx.firm!.id,
@@ -152,6 +156,7 @@ export class InvitesService {
       if (!(await this.limits.takeSendSlot(`invite:${id}`))) {
         throw new AppError('RESEND_TOO_SOON', 429, 'Please wait a minute before sending it again.');
       }
+      await this.assertFirmPace(ctx.firm!.id);
       return tx.invite.update({
         where: { id },
         data: { tokenHash: sha256(token), expiresAt: new Date(now.getTime() + INVITE_TTL_MS) },
@@ -160,6 +165,17 @@ export class InvitesService {
     });
     await this.send(invite, token);
     return this.info(invite, now);
+  }
+
+  /** Spam guard: invite emails (new and resent) per firm per hour. Far above any real use. */
+  private async assertFirmPace(firmId: string) {
+    if (!(await this.limits.takeHourly(`invites:${firmId}`, INVITES_PER_FIRM_PER_HOUR))) {
+      throw new AppError(
+        'INVITE_LIMIT',
+        429,
+        `Your firm has sent ${INVITES_PER_FIRM_PER_HOUR} invites in the last hour. Please try again later.`,
+      );
+    }
   }
 
   async cancel(id: string): Promise<void> {

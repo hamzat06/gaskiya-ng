@@ -30,7 +30,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 ## From Day 3 (invites and members)
 
 - Firms left with no members (their only member closed the account): decide whether to export, then delete, their data after a grace period. Today they stay, untouched.
-- Invite sending has a per-invite resend pace (1 a minute) and seat limits, but no per-firm hourly cap. Add one if invite spam shows up.
+- Invite sending: per-invite resend pace (1 a minute), seat limits, and a per-firm cap of 30 invite emails an hour (built 28 Dec).
 - Email a member when they are removed or reactivated ("You no longer have access to X"). Built 27 Dec (Phase 1 extras).
 - Members list for case assignment pickers (Lawyers need to see colleagues' names on 30 Dec); `GET /members` is Admin-only today.
 
@@ -91,8 +91,8 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - No credit for downgrades or a mid-period interval change: both start at the next billing date, so nothing is refunded. Upgrades charge the difference for the rest of the period.
 - Receipts: Paystack emails them. Past payments are listed in Settings → Billing (built 28 Dec). Payments made before 28 Dec are not in the list (no backfill).
 - While read-only, Add/Edit buttons are hidden (forms disabled). Built 27 Dec: the API also sends every can* flag as false, and still refuses writes.
-- Seats picked for a scheduled downgrade are deactivated by the system at the renewal; the membership records the person themselves as "deactivated by". Store who scheduled it.
-- If someone joins between choosing a smaller plan and paying, the firm can end up over its seats: adding more is blocked until someone is removed. Consider re-checking at payment.
+- Seats picked for a scheduled downgrade are deactivated at the renewal and recorded as deactivated by the Admin who scheduled it (built 28 Dec); Billing shows "Scheduled by …".
+- If someone is added between choosing a smaller plan and paying, seats are re-checked at payment (built 28 Dec): the newest pending invites are cancelled; if still over, Admins are emailed how many to remove. Nobody is deactivated automatically.
 - CLAUDE.md lists PAYSTACK_WEBHOOK_SECRET, but Paystack signs webhooks with the secret key itself; that variable isn't used.
 - Plan-only features today: team invites and assigning colleagues (Firm and up). The Pro analytics dashboard isn't built (Phase 2).
 

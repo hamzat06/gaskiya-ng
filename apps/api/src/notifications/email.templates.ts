@@ -426,3 +426,30 @@ export function emailChangedTemplate(
     `If you didn't do this, someone may have your password. Contact your firm's Admin straight away, or reset your password from the new address: ${resetUrl}`,
   ]);
 }
+
+/** After a payment left the firm over its seats (someone joined between choosing and paying). */
+export function seatsOverTemplate(p: {
+  firmName: string;
+  limit: number;
+  over: number;
+  cancelledInvites: string[];
+  membersUrl: string;
+}): RenderedEmail {
+  const lines = [
+    `${p.firmName}'s new plan has ${p.limit} seat${p.limit === 1 ? '' : 's'}, but more people were added between choosing it and paying.`,
+  ];
+  if (p.cancelledInvites.length)
+    lines.push(
+      `To make room, these pending invites were cancelled: ${p.cancelledInvites.join(', ')}. You can invite them again once there is a free seat.`,
+    );
+  if (p.over > 0)
+    lines.push(
+      `The firm is still ${p.over} seat${p.over === 1 ? '' : 's'} over. Everyone keeps access for now, but nobody new can be added until you remove ${p.over} ${p.over === 1 ? 'person' : 'people'}: ${p.membersUrl}`,
+    );
+  return notice(
+    'billing.seats-over',
+    `${p.firmName} has more people than its plan allows`,
+    'there',
+    lines,
+  );
+}

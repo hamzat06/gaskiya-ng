@@ -327,6 +327,11 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
                 ? ` ${b.pending.freeing.join(', ')} will lose access then.`
                 : ''}
             </p>
+            {b.pending.byName ? (
+              <p className="mt-1 text-[0.8125rem] text-muted-foreground">
+                Scheduled by {b.pending.byName}.
+              </p>
+            ) : null}
             {keep.error ? (
               <p className="mt-1 text-destructive">
                 {errorText(keep.error, 'Could not change it.')}

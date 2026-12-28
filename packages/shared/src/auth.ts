@@ -250,6 +250,7 @@ export const ErrorCode = z.enum([
   'CODE_EXPIRED',
   'CODE_LOCKED',
   'RESEND_TOO_SOON',
+  'INVITE_LIMIT',
   'SLUG_TAKEN',
   'RATE_LIMITED',
   'NOT_FOUND',

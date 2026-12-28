@@ -28,6 +28,14 @@ export class LimitsService {
     await this.redis.client.del(`attempts:${key}`);
   }
 
+  /** Counts one use of `key` in the current hour; true while still within `max`. */
+  async takeHourly(key: string, max: number): Promise<boolean> {
+    const k = `hourly:${key}`;
+    const n = await this.redis.client.incr(k);
+    if (n === 1) await this.redis.client.expire(k, 3600);
+    return n <= max;
+  }
+
   /** True if a send is allowed now (60-second gap, at most 5 an hour); records it if so. */
   async takeSendSlot(key: string): Promise<boolean> {
     const gap = await this.redis.client.set(

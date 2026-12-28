@@ -131,6 +131,8 @@ export const BillingSummary = z.object({
       startsOn: z.iso.datetime(),
       /** Names of members who'll be deactivated and invites cancelled when it starts. */
       freeing: z.array(z.string()),
+      /** The Admin who scheduled it. */
+      byName: z.string().nullable(),
     })
     .nullable(),
   card: z

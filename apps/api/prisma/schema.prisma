@@ -648,6 +648,9 @@ model Subscription {
   /// Members to deactivate and invites to cancel when the pending plan starts (fewer seats).
   pendingDeactivateIds     String[]           @default([]) @map("pending_deactivate_ids") @db.Uuid
   pendingCancelInviteIds   String[]           @default([]) @map("pending_cancel_invite_ids") @db.Uuid
+  /// The Admin who scheduled the change: recorded as "deactivated by" when the seats are freed.
+  pendingById              String?            @map("pending_by") @db.Uuid
+  pendingByName            String?            @map("pending_by_name")
   cancelAtPeriodEnd        Boolean            @default(false) @map("cancel_at_period_end")
   /// The Paystack customer's email: charges on the saved card must use it.
   billingEmail             String?            @map("billing_email")
