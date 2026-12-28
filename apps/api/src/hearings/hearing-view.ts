@@ -1,5 +1,10 @@
 import { type AuthorLabel, asStored } from '../common/author-labels.js';
-import { EDIT_WINDOW_HOURS, type Hearing, lagosDateKey } from '@gaskiya/shared';
+import {
+  EDIT_WINDOW_HOURS,
+  HEARING_DELETE_WINDOW_HOURS,
+  type Hearing,
+  lagosDateKey,
+} from '@gaskiya/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 
 /** Fields every hearing response needs. */
@@ -18,6 +23,11 @@ export const hearingSelect = {
   createdById: true,
   recordedByName: true,
   createdByName: true,
+  createdAt: true,
+  cancelledAt: true,
+  cancelledById: true,
+  cancelledByName: true,
+  cancelReason: true,
   nextHearing: {
     select: {
       id: true,
@@ -41,13 +51,15 @@ export const dateValue = (key: string) => new Date(`${key}T00:00:00Z`);
 
 export function toHearing(
   h: HearingRow,
-  viewer: { userId: string; canWrite: boolean },
+  viewer: { userId: string; canWrite: boolean; isAdmin?: boolean },
   now = new Date(),
   label: AuthorLabel = asStored,
 ): Hearing {
   const key = dateKey(h.date);
   const today = lagosDateKey(now);
   const recorded = h.outcomeRecordedAt;
+  const cancelled = h.cancelledAt;
+  const open = !recorded && !cancelled;
   const withinWindow =
     !!recorded && now.getTime() - recorded.getTime() < EDIT_WINDOW_HOURS * 3600_000;
   return {
@@ -58,13 +70,16 @@ export function toHearing(
     startsAt: h.startsAt.toISOString(),
     purpose: h.purpose,
     purposeDetail: h.purposeDetail,
-    state: recorded ? 'DONE' : key < today ? 'MISSING' : 'UPCOMING',
+    state: cancelled ? 'CANCELLED' : recorded ? 'DONE' : key < today ? 'MISSING' : 'UPCOMING',
     outcome: h.outcome,
     adjourned: h.adjournmentReason !== null,
     adjournmentReason: h.adjournmentReason,
     outcomeRecordedAt: recorded?.toISOString() ?? null,
     recordedByName: label(h.recordedById, h.recordedByName),
     createdByName: label(h.createdById, h.createdByName),
+    cancelledAt: cancelled?.toISOString() ?? null,
+    cancelledByName: h.cancelledByName ? label(h.cancelledById, h.cancelledByName) : null,
+    cancelReason: h.cancelReason,
     nextHearing: h.nextHearing
       ? {
           id: h.nextHearing.id,
@@ -75,12 +90,27 @@ export function toHearing(
         }
       : null,
     previousHearingId: h.previousHearing?.id ?? null,
-    canRecordOutcome: viewer.canWrite && !recorded && key <= today,
+    canRecordOutcome: viewer.canWrite && open && key <= today,
     canCorrectOutcome:
       viewer.canWrite &&
       withinWindow &&
       h.recordedById === viewer.userId &&
       !h.nextHearing?.outcomeRecordedAt,
-    canEdit: viewer.canWrite && !recorded,
+    canEdit: viewer.canWrite && open,
+    canCancel: viewer.canWrite && open,
+    canDelete: viewer.canWrite && !recorded && canDeleteHearing(h, viewer, now),
   };
+}
+
+/** Admins may delete a hearing with no outcome; whoever added it may, within 24 hours. */
+export function canDeleteHearing(
+  h: { createdById: string | null; createdAt: Date },
+  viewer: { userId: string; isAdmin?: boolean },
+  now = new Date(),
+): boolean {
+  if (viewer.isAdmin) return true;
+  return (
+    h.createdById === viewer.userId &&
+    now.getTime() - h.createdAt.getTime() < HEARING_DELETE_WINDOW_HOURS * 3600_000
+  );
 }

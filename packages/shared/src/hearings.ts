@@ -129,8 +129,9 @@ export type HearingsQuery = z.input<typeof HearingsQuery>;
 /**
  * upcoming: today or later with no outcome yet. done: outcome recorded.
  * missing: an earlier day with no outcome ("outcome missing" on the dashboard).
+ * cancelled: taken off the list; kept on the case's history, skipped by reminders and lists.
  */
-export const HearingState = z.enum(['UPCOMING', 'DONE', 'MISSING']);
+export const HearingState = z.enum(['UPCOMING', 'DONE', 'MISSING', 'CANCELLED']);
 export type HearingState = z.infer<typeof HearingState>;
 
 export const Hearing = z.object({
@@ -150,6 +151,9 @@ export const Hearing = z.object({
   outcomeRecordedAt: z.iso.datetime().nullable(),
   recordedByName: z.string().nullable(),
   createdByName: z.string(),
+  cancelledAt: z.iso.datetime().nullable(),
+  cancelledByName: z.string().nullable(),
+  cancelReason: z.string().nullable(),
   nextHearing: z
     .object({
       id: z.string(),
@@ -165,10 +169,27 @@ export const Hearing = z.object({
   canRecordOutcome: z.boolean(),
   /** The recorder, within 24 hours, while any next hearing has no outcome. */
   canCorrectOutcome: z.boolean(),
-  /** No outcome yet: the date, time and purpose can change, or the hearing can be cancelled. */
+  /** No outcome yet and not cancelled: the date, time and purpose can change. */
   canEdit: z.boolean(),
+  /** Anyone on the case, until there is an outcome. It stays on the history as "Cancelled". */
+  canCancel: z.boolean(),
+  /** Removes it completely, for a mistake: whoever added it within 24 hours, or an Admin. */
+  canDelete: z.boolean(),
 });
 export type Hearing = z.infer<typeof Hearing>;
+
+/** Hours after adding a hearing during which its author may delete it outright. */
+export const HEARING_DELETE_WINDOW_HOURS = 24;
+
+export const CancelHearingBody = z.object({
+  reason: z
+    .string()
+    .trim()
+    .max(500, 'Keep the reason under 500 characters')
+    .optional()
+    .transform((v) => v || undefined),
+});
+export type CancelHearingBody = z.infer<typeof CancelHearingBody>;
 
 /** A hearing in firm-wide lists, with enough of its case to show and open it. */
 export const HearingListItem = Hearing.extend({

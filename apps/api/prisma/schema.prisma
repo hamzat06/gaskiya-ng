@@ -537,6 +537,11 @@ model Hearing {
   createdByName     String         @map("created_by_name")
   recordedById      String?        @map("recorded_by") @db.Uuid
   recordedByName    String?        @map("recorded_by_name")
+  /// Taken off the list (it stays on the case's history). Reminders and lists skip it.
+  cancelledAt       DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelledById     String?        @map("cancelled_by") @db.Uuid
+  cancelledByName   String?        @map("cancelled_by_name")
+  cancelReason      String?        @map("cancel_reason")
   externalRef       String?        @map("external_ref") // CauseList.ng, later
   createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)

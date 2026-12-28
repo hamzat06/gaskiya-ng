@@ -33,6 +33,7 @@ const STATE: Record<HearingState, { label: string; tone: BadgeTone }> = {
   UPCOMING: { label: 'Upcoming', tone: 'info' },
   DONE: { label: 'Outcome recorded', tone: 'success' },
   MISSING: { label: 'Outcome missing', tone: 'danger' },
+  CANCELLED: { label: 'Cancelled', tone: 'neutral' },
 };
 
 /** Always the word; the colour is only a hint. */

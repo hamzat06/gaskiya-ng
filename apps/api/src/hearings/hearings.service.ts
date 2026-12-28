@@ -2,6 +2,7 @@ import { type AuthorLabel, authorLabels } from '../common/author-labels.js';
 import { Injectable } from '@nestjs/common';
 import {
   addDays,
+  type CancelHearingBody,
   type CaseHearingsResponse,
   EDIT_WINDOW_HOURS,
   formatDateKey,
@@ -30,7 +31,14 @@ import { type CurrentMember, currentMember } from '../common/context/current-mem
 import { AppError, Errors } from '../common/http/app-error.js';
 import type { ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { dateKey, dateValue, type HearingRow, hearingSelect, toHearing } from './hearing-view.js';
+import {
+  canDeleteHearing,
+  dateKey,
+  dateValue,
+  type HearingRow,
+  hearingSelect,
+  toHearing,
+} from './hearing-view.js';
 
 type HearingInput = z.output<typeof HearingBody>;
 type OutcomeInput = z.output<typeof OutcomeBody>;
@@ -77,6 +85,7 @@ const fieldError = (field: string, message: string) =>
   new AppError('VALIDATION', 400, 'Some fields need attention.', { [field]: [message] });
 
 const ALREADY_RECORDED = 'An outcome has already been recorded for this hearing.';
+const CANCELLED = 'This hearing was cancelled. Add a new hearing if it is back on.';
 
 /**
  * Hearings and outcomes (SPEC "Hearings and reminders"). Every query goes through the hearing's
@@ -94,13 +103,14 @@ export class HearingsService {
     const today = lagosDateKey(now);
     const byView: Record<ListQuery['view'], Prisma.HearingWhereInput> = {
       upcoming: {
+        cancelledAt: null,
         date: {
           gte: dateValue(today),
           ...(query.days ? { lte: dateValue(addDays(today, query.days - 1)) } : {}),
         },
       },
       past: { date: { lt: dateValue(today) } },
-      missing: { date: { lt: dateValue(today) }, outcomeRecordedAt: null },
+      missing: { date: { lt: dateValue(today) }, outcomeRecordedAt: null, cancelledAt: null },
     };
     // A date range narrows the view: both must hold.
     const range: Prisma.HearingWhereInput = {
@@ -136,6 +146,7 @@ export class HearingsService {
       where: {
         case: this.caseFilter(me, query),
         date: { gte: dateValue(from), lte: dateValue(to) },
+        cancelledAt: null,
       },
       orderBy: [{ startsAt: 'asc' }, { id: 'asc' }],
       take: CALENDAR_MAX_HEARINGS + 1,
@@ -209,8 +220,9 @@ export class HearingsService {
       const h = await this.findHearing(tx, me, id);
       if (h.outcomeRecordedAt)
         throw Errors.conflict('This hearing already has an outcome. Correct the outcome instead.');
+      if (h.cancelledAt) throw Errors.conflict(CANCELLED);
       const { count } = await tx.hearing.updateMany({
-        where: { id, outcomeRecordedAt: null },
+        where: { id, outcomeRecordedAt: null, cancelledAt: null },
         data: schedule(body),
       });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
@@ -219,13 +231,64 @@ export class HearingsService {
     return toHearing(row, me);
   }
 
-  /** Cancel a hearing that was set by mistake or won't hold. Not once it has an outcome. */
-  async cancel(id: string): Promise<void> {
+  /**
+   * Takes a hearing off the list (it won't hold, or was struck out). It stays on the case's
+   * history as "Cancelled" with who, when and why; reminders and lists skip it. Anyone on the
+   * case, until there is an outcome.
+   */
+  async cancel(id: string, body: CancelHearingBody): Promise<Hearing> {
     const me = currentMember();
+    const now = new Date();
     await this.prisma.db.$transaction(async (tx) => {
       const h = await this.findHearing(tx, me, id);
       if (h.outcomeRecordedAt)
         throw Errors.conflict('A hearing with an outcome can’t be cancelled.');
+      if (h.cancelledAt) throw Errors.conflict(CANCELLED);
+      const { count } = await tx.hearing.updateMany({
+        where: { id, outcomeRecordedAt: null, cancelledAt: null },
+        data: {
+          cancelledAt: now,
+          cancelledById: me.userId,
+          cancelledByName: me.userName,
+          cancelReason: body.reason ?? null,
+        },
+      });
+      if (!count) throw Errors.conflict(ALREADY_RECORDED);
+      await touchCase(tx, h.caseId);
+      await tx.caseNote.create({
+        data: {
+          firmId: me.firmId,
+          caseId: h.caseId,
+          authorId: null,
+          authorName: me.userName,
+          isSystem: true,
+          body: `The ${purposeText(h).toLowerCase()} on ${formatDateKey(dateKey(h.date))} was cancelled by ${me.userName}.${body.reason ? ` Reason: ${body.reason}` : ''}`,
+        },
+      });
+    });
+    const row = await this.prisma.db.hearing.findUniqueOrThrow({
+      where: { id },
+      select: hearingSelect,
+    });
+    return toHearing(row, me, now, await hearingLabels(this.prisma.db, [row]));
+  }
+
+  /**
+   * Removes a hearing completely, for one added by mistake: whoever added it within 24 hours,
+   * or an Admin at any time. Never once it has an outcome (that is the case's record).
+   */
+  async remove(id: string): Promise<void> {
+    const me = currentMember();
+    await this.prisma.db.$transaction(async (tx) => {
+      const h = await this.findHearing(tx, me, id);
+      if (h.outcomeRecordedAt) throw Errors.conflict('A hearing with an outcome can’t be deleted.');
+      if (!canDeleteHearing(h, me)) {
+        throw new AppError(
+          'FORBIDDEN',
+          403,
+          'Only an Admin, or whoever added it within the last 24 hours, can delete a hearing. You can cancel it instead.',
+        );
+      }
       const { count } = await tx.hearing.deleteMany({ where: { id, outcomeRecordedAt: null } });
       if (!count) throw Errors.conflict(ALREADY_RECORDED);
     });
@@ -243,6 +306,7 @@ export class HearingsService {
     const ids = await this.prisma.db.$transaction(async (tx) => {
       const h = await this.findHearing(tx, me, id);
       if (h.outcomeRecordedAt) throw Errors.conflict(ALREADY_RECORDED);
+      if (h.cancelledAt) throw Errors.conflict(CANCELLED);
       if (dateKey(h.date) > lagosDateKey(now))
         throw Errors.conflict('You can record the outcome on the day of the hearing or after it.');
       checkNextDate(h, body);
@@ -446,13 +510,13 @@ function outcomeNote(h: HearingRow, body: OutcomeInput): string {
   return lines.join('\n');
 }
 
-/** Labels for whoever scheduled each hearing or recorded its outcome. */
+/** Labels for whoever scheduled, recorded or cancelled each hearing. */
 function hearingLabels(
   db: Parameters<typeof authorLabels>[0],
-  rows: { createdById: string | null; recordedById: string | null }[],
+  rows: { createdById: string | null; recordedById: string | null; cancelledById: string | null }[],
 ): Promise<AuthorLabel> {
   return authorLabels(
     db,
-    rows.flatMap((h) => [h.createdById, h.recordedById]),
+    rows.flatMap((h) => [h.createdById, h.recordedById, h.cancelledById]),
   );
 }

@@ -40,6 +40,7 @@ const STATE_WORD: Record<HearingListItem['state'], string | null> = {
   UPCOMING: null,
   DONE: 'Done',
   MISSING: 'No outcome',
+  CANCELLED: 'Cancelled',
 };
 
 /**

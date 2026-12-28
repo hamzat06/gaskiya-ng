@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  CancelHearingBody,
   type CaseHearingsResponse,
   type Hearing,
   HearingBody,
@@ -67,10 +68,19 @@ export class HearingsController {
     return this.hearings.update(id, body);
   }
 
+  @Post('hearings/:id/cancel')
+  @HttpCode(200)
+  cancel(
+    @Param('id', uuid) id: string,
+    @Body(new ZodPipe(CancelHearingBody)) body: z.output<typeof CancelHearingBody>,
+  ): Promise<Hearing> {
+    return this.hearings.cancel(id, body);
+  }
+
   @Delete('hearings/:id')
   @HttpCode(204)
-  cancel(@Param('id', uuid) id: string): Promise<void> {
-    return this.hearings.cancel(id);
+  remove(@Param('id', uuid) id: string): Promise<void> {
+    return this.hearings.remove(id);
   }
 
   @Post('hearings/:id/outcome')

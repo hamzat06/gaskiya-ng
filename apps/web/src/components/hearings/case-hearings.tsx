@@ -18,7 +18,7 @@ import {
   purposeText,
   whenText,
 } from './hearing-bits';
-import { HearingFormDialog, OutcomeDialog } from './hearing-dialogs';
+import { DeleteHearing, HearingFormDialog, OutcomeDialog } from './hearing-dialogs';
 
 /**
  * A case's hearings as a timeline, newest first, with the one that needs attention (outcome
@@ -167,6 +167,20 @@ function TimelineItem({ h, last }: { h: Hearing; last: boolean }) {
                 Recorded by {h.recordedByName}, {formatDateTime(h.outcomeRecordedAt)}
               </p>
             ) : null}
+          </div>
+        ) : null}
+        {h.state === 'CANCELLED' ? (
+          <div className="mt-2 rounded-lg bg-muted/60 px-3 py-2 text-[0.8125rem] text-muted-foreground">
+            <p>
+              Cancelled{h.cancelledByName ? ` by ${h.cancelledByName}` : ''}
+              {h.cancelledAt ? `, ${formatDateTime(h.cancelledAt)}` : ''}
+            </p>
+            {h.cancelReason ? <p className="mt-0.5">Reason: {h.cancelReason}</p> : null}
+          </div>
+        ) : null}
+        {h.state === 'CANCELLED' && h.canDelete ? (
+          <div className="mt-2">
+            <DeleteHearing hearing={h} size="sm" />
           </div>
         ) : null}
         {h.canRecordOutcome || h.canEdit || h.canCorrectOutcome ? (

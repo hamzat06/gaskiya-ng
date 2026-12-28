@@ -132,11 +132,12 @@ function NoteItem({ n }: { n: CaseNote }) {
       <div className="min-w-0 flex-1">
         <p className="flex flex-wrap items-baseline gap-x-2 text-[0.8125rem]">
           <span className="font-semibold text-foreground">
-            {n.isSystem ? 'Hearing outcome' : n.authorName}
+            {/* Outcome notes are linked to their hearing; others (a cancellation) are not. */}
+            {n.isSystem ? (n.hearingId ? 'Hearing outcome' : 'Hearing update') : n.authorName}
           </span>
           <span className="text-muted-foreground">
             {formatDateTime(n.createdAt)}
-            {n.isSystem ? ` · recorded by ${n.authorName}` : ''}
+            {n.isSystem ? ` · ${n.hearingId ? 'recorded by' : 'by'} ${n.authorName}` : ''}
             {n.editedAt ? ' · Edited' : ''}
           </span>
         </p>

@@ -53,7 +53,7 @@ export function useRefreshHearings() {
 
 type HearingValues = z.input<typeof HearingBody>;
 
-/** Add a hearing to a case, or change one with no outcome yet (and cancel it from here). */
+/** Add a hearing to a case, or change one with no outcome yet (and cancel or delete it from here). */
 export function HearingFormDialog({
   caseId,
   hearing,
@@ -128,7 +128,16 @@ export function HearingFormDialog({
             />
           </DialogBody>
           <DialogFooter className={cn(hearing && 'sm:justify-between')}>
-            {hearing ? <CancelHearing hearing={hearing} onDone={() => setOpen(false)} /> : null}
+            {hearing ? (
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                {hearing.canDelete ? (
+                  <DeleteHearing hearing={hearing} onDone={() => setOpen(false)} />
+                ) : null}
+                {hearing.canCancel ? (
+                  <CancelHearing hearing={hearing} onDone={() => setOpen(false)} />
+                ) : null}
+              </div>
+            ) : null}
             <div className="flex flex-col-reverse gap-2 sm:flex-row">
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>
                 Close
@@ -144,8 +153,13 @@ export function HearingFormDialog({
   );
 }
 
+/**
+ * Takes the hearing off the list. It stays on the case as "Cancelled", with who, when and why,
+ * and nobody is reminded about it.
+ */
 function CancelHearing({ hearing, onDone }: { hearing: Hearing; onDone: () => void }) {
   const refresh = useRefreshHearings();
+  const [reason, setReason] = useState('');
   return (
     <ConfirmDialog
       trigger={
@@ -154,15 +168,65 @@ function CancelHearing({ hearing, onDone }: { hearing: Hearing; onDone: () => vo
         </Button>
       }
       title="Cancel this hearing?"
-      description={`The ${purposeText(hearing).toLowerCase()} on ${formatDateKey(hearing.date)} is removed and nobody is reminded about it.`}
+      description={`The ${purposeText(hearing).toLowerCase()} on ${formatDateKey(hearing.date)} stays on the case as “Cancelled”, and nobody is reminded about it.`}
       confirmLabel="Cancel hearing"
       pendingLabel="Cancelling…"
       destructive
       onConfirm={async () => {
-        await api(`/hearings/${hearing.id}`, { method: 'DELETE' });
+        await api(`/hearings/${hearing.id}/cancel`, { body: { reason } });
         await refresh(hearing.caseId);
         toast.success('Hearing cancelled');
+        setReason('');
         onDone();
+      }}
+    >
+      <Field id={`cancel-reason-${hearing.id}`} label="Reason" optional>
+        <Textarea
+          id={`cancel-reason-${hearing.id}`}
+          rows={2}
+          maxLength={500}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+          placeholder="e.g. Taken off the cause list"
+        />
+      </Field>
+    </ConfirmDialog>
+  );
+}
+
+/** Removes it completely, for one added by mistake. Whoever added it (24 hours) or an Admin. */
+export function DeleteHearing({
+  hearing,
+  onDone,
+  size,
+}: {
+  hearing: Hearing;
+  onDone?: () => void;
+  size?: 'sm';
+}) {
+  const refresh = useRefreshHearings();
+  return (
+    <ConfirmDialog
+      trigger={
+        <Button
+          type="button"
+          variant="ghost"
+          size={size}
+          aria-label={`Delete hearing: ${purposeText(hearing)}, ${formatDateKey(hearing.date)}`}
+        >
+          Delete
+        </Button>
+      }
+      title="Delete this hearing?"
+      description="Only for a hearing added by mistake: it disappears from the case completely. If it just won’t hold, cancel it instead so the case keeps a record."
+      confirmLabel="Delete hearing"
+      pendingLabel="Deleting…"
+      destructive
+      onConfirm={async () => {
+        await api(`/hearings/${hearing.id}`, { method: 'DELETE' });
+        await refresh(hearing.caseId);
+        toast.success('Hearing deleted');
+        onDone?.();
       }}
     />
   );

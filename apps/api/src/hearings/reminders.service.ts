@@ -84,6 +84,7 @@ export class RemindersService {
     const due: Prisma.HearingWhereInput = {
       startsAt: { gt: now, lte: new Date(now.getTime() + DAY_MS) },
       outcomeRecordedAt: null,
+      cancelledAt: null,
       case: { deletedAt: null },
     };
     const firmIds = await this.firmsWith(due);
@@ -154,7 +155,11 @@ export class RemindersService {
    */
   async sendDailyDigest(now = new Date()): Promise<number> {
     const today = lagosDateKey(now);
-    const where: Prisma.HearingWhereInput = { date: dateValue(today), case: { deletedAt: null } };
+    const where: Prisma.HearingWhereInput = {
+      date: dateValue(today),
+      cancelledAt: null,
+      case: { deletedAt: null },
+    };
     const firmIds = await this.firmsWith(where);
     let sent = 0;
     for (const firmId of firmIds) {
