@@ -16,7 +16,7 @@ import {
   type HearingLine,
   hearingReminderTemplate,
 } from '../notifications/email.templates.js';
-import { availableChannels } from '../notifications/channels.js';
+import { availableChannels, chosenChannels } from '../notifications/channels.js';
 import { EmailService } from '../notifications/email.service.js';
 import { hearingReminderMessage } from '../notifications/phone-messages.js';
 import { SmsService } from '../notifications/sms.service.js';
@@ -78,7 +78,8 @@ type Recipient = Prisma.MembershipGetPayload<{ select: typeof recipientSelect }>
  * was switched off again), email, so nobody silently stops getting reminders.
  */
 export function reachVia(m: Recipient, available: NotificationChannel[]): NotificationChannel[] {
-  const chosen = m.notificationPreference?.channels ?? DEFAULT_CHANNELS;
+  const stored = m.notificationPreference?.channels;
+  const chosen = stored ? chosenChannels(stored) : DEFAULT_CHANNELS;
   const out = chosen.filter(
     (c) => available.includes(c) && (c === 'EMAIL' ? !!m.user.email : !!m.user.phone),
   );

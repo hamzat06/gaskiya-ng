@@ -193,3 +193,10 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - 4b: Paystack subaccount per firm (Gaskiya takes 0%, the firm bears the fee), "Copy payment link", the pay page and webhook replays. Starts only once Paystack confirms split payments on the account.
 - WhatsApp template for the overdue invoice reminder, once Termii is on.
 - A client with invoices is never deleted for good by the trash purge (invoices are financial records); it stays in trash.
+
+## From push notifications (28 Dec)
+
+- iPhone push needs HTTPS (home-screen app on staging or production); untestable on the local `.localhost` setup. Check on staging once deployed.
+- `pushsubscriptionchange` in the service worker: when a browser rotates its push address, resubscribe without the person turning push on again. Today the old one gets a 404/410 and is deleted, and the person sees "Turn on for this device" again.
+- A notification bell (in-app list of recent reminders) if firms ask for it. Not in SPEC; push and email cover reminders today.
+- Push for other events (a new assignment, a document shared) once the hearing pushes have run for a while.

@@ -76,6 +76,9 @@ gaskiya-ng/
 - Adding the keys and switching the driver to `termii` must turn the channels on with no code change.
 - On staging, SMS and WhatsApp only send to numbers in `SMS_ALLOWED_NUMBERS`; others are blocked and logged.
 - Phone numbers are stored in E.164 format (`+234…`).
+- **Web push** (decided 28 Dec 2026) sits behind `PushService` with `PUSH_DRIVER=log|webpush` (log is the default in
+  local dev and tests). It is available once the three `WEB_PUSH_*` keys are set. Push only to devices whose session is
+  signed in to that firm; lock-screen text is generic unless the person turns on "Show case names".
 
 ## Security rules (never break these)
 
@@ -129,7 +132,8 @@ COOKIE_DOMAIN=.gaskiya.ng, COOKIE_SECURE, APP_BASE_DOMAIN=gaskiya.ng, WEB_ORIGIN
 EMAIL_DRIVER, RESEND_API_KEY, EMAIL_FROM, EMAIL_REPLY_TO,
 SMS_DRIVER, WHATSAPP_DRIVER, TERMII_BASE_URL, TERMII_API_KEY, TERMII_SENDER_ID (empty until approved),
 TERMII_WHATSAPP_DEVICE_ID, TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER, TERMII_WHATSAPP_TEMPLATE_CLIENT_UPDATE (empty until approved),
-SMS_ALLOWED_NUMBERS (staging only), PAYMENTS_DRIVER, PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET,
+SMS_ALLOWED_NUMBERS (staging only), PUSH_DRIVER (log|webpush), WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY,
+WEB_PUSH_SUBJECT (mailto: or https:), PAYMENTS_DRIVER, PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET,
 PAYSTACK_PLAN_<PLAN>_<INTERVAL>[_FOUNDING] (optional plan codes; found by name when unset),
 VIRUS_SCAN_DRIVER (clamav required on staging/production), CLAMAV_HOST, CLAMAV_PORT,
 STORAGE_DRIVER, STORAGE_LOCAL_DIR, BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY, BUNNY_STORAGE_REGION,

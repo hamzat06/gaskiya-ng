@@ -43,6 +43,7 @@ import {
 } from './accounts';
 import { FirmMenu } from './firm-menu';
 import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
+import { useServiceWorker } from '@/lib/pwa';
 
 /** Kept for existing imports (`logout` from app-shell). */
 export { logout };
@@ -74,6 +75,7 @@ export function AppShell({
     });
   const isAdmin = firm.membership.role === 'ADMIN';
   useKeepAccountChoice();
+  useServiceWorker();
 
   return (
     <div className="min-h-dvh bg-background lg:flex">

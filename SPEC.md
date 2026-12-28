@@ -257,6 +257,16 @@ Phase 2 brings back the rest of the first build and adds import and notification
 - [x] Printable and PDF invoice with the firm’s logo and brand colour. Logos are stored as PNG whatever was uploaded (PNG, JPG, WebP), so the PDF always draws them.
 - [x] A daily job marks invoices overdue and emails the client a reminder (day 1, 8 and 15 overdue; at most 3).
 
+### Installable app and push notifications (added 28 Dec 2026, before the case update link)
+
+- [x] Installable web app: manifest (Gaskiya, evergreen theme, app icons), a service worker (offline page; no firm data cached), an "Install Gaskiya" card on the dashboard (Chrome, Edge, Android: the browser's install; iPhone: Share → Add to Home Screen guide). Dismissible.
+- [x] Web push (VAPID, `web-push`), behind `PushService` with `PUSH_DRIVER=log|webpush`. Free on every plan. Push is only sent to the browsers' own push services (FCM, Mozilla, Apple, Windows).
+- [x] Settings → Notifications → **Push (this device)**: Turn on for this device, Send a test, Turn off; "Your devices for this firm" with Remove. Browsers tie push to one web address, so each firm's address has its own devices.
+- [x] Pushes: one at 18:00 Lagos for tomorrow's hearings and one at 07:00 for today's, for hearings on the person's own (assigned) cases, Admins included, following their "day before" / "morning of" choice. Email reminders unchanged.
+- [x] Lock-screen text is generic by default ("You have 2 hearings tomorrow", "Hearing at 9:30 am today"). "Show case names in notifications" is per person per firm, off by default.
+- [x] A tap opens the case (one hearing) or Hearings filtered to that day (several). Signed out of that firm: "Sign in to {firm}", then back to it.
+- [x] Only devices whose session is signed in to that firm receive. Devices go on log out of the firm, log out of everything, session end, two-step changes and member removal; push services' 404/410 delete them; a nightly sweep clears ended sessions.
+
 ### Case update link for clients (after invoicing)
 
 A Bolt-style link a firm can send a client to follow one case, with no account. Added 28 Dec 2026; the full client portal stays in Phase 3.

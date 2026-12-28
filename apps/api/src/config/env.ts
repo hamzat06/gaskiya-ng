@@ -81,6 +81,20 @@ const Env = z.object({
   TERMII_WHATSAPP_TEMPLATE_HEARING_REMINDER: z.string().optional(),
   /** Approved template for client updates ("{Firm}: Your matter … is next in …"). */
   TERMII_WHATSAPP_TEMPLATE_CLIENT_UPDATE: z.string().optional(),
+  /**
+   * Web push (decided 28 Dec 2026). Push is available once the three VAPID keys are set (the
+   * browser needs the public key to subscribe). PUSH_DRIVER: `log` writes NotificationLog and
+   * sends nothing (local dev, tests); `webpush` sends through the browser's push service.
+   * Make keys with `pnpm --filter api exec web-push generate-vapid-keys`.
+   */
+  PUSH_DRIVER: z.enum(['log', 'webpush']).default('log'),
+  WEB_PUSH_PUBLIC_KEY: z.string().optional(),
+  WEB_PUSH_PRIVATE_KEY: z.string().optional(),
+  /** Who the push services can contact about our sends: mailto:… or https://… */
+  WEB_PUSH_SUBJECT: z
+    .string()
+    .regex(/^(mailto:|https:\/\/)/, 'Use mailto:… or https://…')
+    .optional(),
   /** Staging only: comma-separated E.164 numbers that SMS and WhatsApp may go to. */
   SMS_ALLOWED_NUMBERS: z.string().default(''),
   /**
@@ -225,6 +239,16 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
   ) {
     throw new Error(
       'Invalid environment variables: TERMII_WHATSAPP_DEVICE_ID (needed when WHATSAPP_DRIVER=termii)',
+    );
+  }
+  if (
+    parsed.data.PUSH_DRIVER === 'webpush' &&
+    (!parsed.data.WEB_PUSH_PUBLIC_KEY ||
+      !parsed.data.WEB_PUSH_PRIVATE_KEY ||
+      !parsed.data.WEB_PUSH_SUBJECT)
+  ) {
+    throw new Error(
+      'Invalid environment variables: WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY, WEB_PUSH_SUBJECT (needed when PUSH_DRIVER=webpush)',
     );
   }
   if (parsed.data.EMAIL_DRIVER === 'resend' && !parsed.data.RESEND_API_KEY) {

@@ -174,6 +174,8 @@ enum NotificationChannel {
   EMAIL
   SMS
   WHATSAPP
+  /// Web push to an installed app or browser (decided 28 Dec 2026). A person turns it on per device.
+  PUSH
 }
 
 enum NotificationStatus {
@@ -209,11 +211,12 @@ model User {
   updatedAt       DateTime   @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships            Membership[]
-  deactivatedMemberships Membership[]    @relation("MembershipDeactivatedBy")
+  deactivatedMemberships Membership[]       @relation("MembershipDeactivatedBy")
   refreshTokens          RefreshToken[]
   sessionFirms           SessionFirm[]
+  pushSubscriptions      PushSubscription[]
   emailCodes             EmailCode[]
-  invitesSent            Invite[]        @relation("InviteInvitedBy")
+  invitesSent            Invite[]           @relation("InviteInvitedBy")
   backupCodes            BackupCode[]
   trustedDevices         TrustedDevice[]
 
@@ -308,6 +311,7 @@ model Firm {
 
   memberships          Membership[]
   sessionFirms         SessionFirm[]
+  pushSubscriptions    PushSubscription[]
   invites              Invite[]
   clients              Client[]
   cases                Case[]
@@ -973,18 +977,50 @@ model Payment {
 
 /// Phase 2 stub: per-membership channel and timing choices.
 model NotificationPreference {
-  membershipId String                @id @map("membership_id") @db.Uuid
-  firmId       String                @map("firm_id") @db.Uuid
-  channels     NotificationChannel[] @default([EMAIL])
-  timing       String[]              @default(["DAY_BEFORE", "MORNING_OF"]) // DAY_BEFORE, MORNING_OF
-  createdAt    DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
+  membershipId  String                @id @map("membership_id") @db.Uuid
+  firmId        String                @map("firm_id") @db.Uuid
+  channels      NotificationChannel[] @default([EMAIL])
+  timing        String[]              @default(["DAY_BEFORE", "MORNING_OF"]) // DAY_BEFORE, MORNING_OF
+  /// Push only: case names on the lock screen. Off: "You have 2 hearings tomorrow".
+  showCaseNames Boolean               @default(false) @map("show_case_names")
+  createdAt     DateTime              @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime              @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   firm       Firm       @relation(fields: [firmId], references: [id], onDelete: Restrict)
   membership Membership @relation(fields: [firmId, membershipId], references: [firmId, id], onDelete: Cascade)
 
   @@unique([firmId, membershipId])
   @@map("notification_preferences")
+}
+
+/**
+ * A device that gets this firm's push notifications (decided 28 Dec 2026). Browsers tie a push
+ * subscription to one web address, so a device turned on at {slug}.gaskiya.ng belongs to that
+ * firm. It is tied to the session (refresh-token family) that turned it on: it only receives
+ * while that session is signed in to the firm, and is revoked when the session or membership
+ * ends. Deleted when the push service says it's gone (404/410).
+ */
+model PushSubscription {
+  id          String    @id @default(uuid(7)) @db.Uuid
+  firmId      String    @map("firm_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  familyId    String    @map("family_id") @db.Uuid
+  /// "Chrome on Android", from the browser's user agent at the time.
+  deviceLabel String    @map("device_label")
+  /// The push service's address for this device. Never returned to the app or logged.
+  endpoint    String    @unique
+  p256dh      String
+  auth        String
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt  DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt   DateTime? @map("revoked_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([firmId, userId])
+  @@index([familyId])
+  @@map("push_subscriptions")
 }
 
 /// Every outbound message, including ones the `log` driver only wrote down.

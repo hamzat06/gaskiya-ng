@@ -42,6 +42,7 @@ export const FIRM_OWNED_MODELS = new Set<string>([
   'SubscriptionPayment',
   'NotificationPreference',
   'NotificationLog',
+  'PushSubscription',
   'AuditLog',
 ]);
 

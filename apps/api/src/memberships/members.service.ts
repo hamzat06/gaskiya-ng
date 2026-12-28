@@ -23,6 +23,7 @@ import {
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { SeatsService } from './seats.service.js';
+import { revokePush } from '../notifications/push-revoke.js';
 
 type Reassignment = RemoveMemberBody['reassignments'][number];
 
@@ -366,8 +367,10 @@ export class MembersService {
       where: { id: membershipId },
       select: { userId: true },
     });
-    if (m)
+    if (m) {
       await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId: m.userId, firmId } });
+      await revokePush(this.prisma.unscoped, { userId: m.userId, firmId });
+    }
   }
 
   // ───────────── helpers ─────────────

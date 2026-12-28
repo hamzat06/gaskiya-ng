@@ -17,3 +17,13 @@ export function availableChannels(): NotificationChannel[] {
     out.push('WHATSAPP');
   return out;
 }
+
+/**
+ * A person's chosen channels as stored. PUSH is a log-only value (push is on per device, not
+ * chosen here), so it never counts as a choice.
+ */
+export function chosenChannels(stored: readonly string[]): NotificationChannel[] {
+  return stored.filter(
+    (c): c is NotificationChannel => c === 'EMAIL' || c === 'SMS' || c === 'WHATSAPP',
+  );
+}

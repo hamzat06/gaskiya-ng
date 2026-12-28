@@ -19,6 +19,7 @@ import type { z } from 'zod';
 import { errorText } from '@/components/cases/data';
 import { useFirm } from '@/components/firm/firm-context';
 import { WriteArea } from '@/components/firm/write-area';
+import { PushSettings } from '@/components/pwa/push-settings';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -65,6 +66,7 @@ export default function NotificationsPage() {
     <WriteArea>
       <div className="space-y-6">
         <MyReminders s={q.data} />
+        <PushSettings />
         {q.data.firm ? <ClientUpdates firm={q.data.firm} /> : null}
       </div>
     </WriteArea>

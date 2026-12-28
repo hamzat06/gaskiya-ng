@@ -59,5 +59,9 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|.*\\.(?:png|jpg|svg|ico|webp|txt)$).*)'],
+  // The service worker, app manifest and offline page are the same on every address, and the
+  // browser fetches them without a page, so they skip the firm routing.
+  matcher: [
+    '/((?!_next/static|_next/image|favicon.ico|sw\\.js|manifest\\.webmanifest|offline\\.html|.*\\.(?:png|jpg|svg|ico|webp|txt)$).*)',
+  ],
 };

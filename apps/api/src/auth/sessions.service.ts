@@ -11,6 +11,7 @@ import {
   signRefreshToken,
   verifyRefreshToken,
 } from '../common/auth/access-token.js';
+import { revokePush } from '../notifications/push-revoke.js';
 
 export interface ClientMeta {
   ip?: string;
@@ -92,6 +93,7 @@ export class SessionsService {
     const { count } = await this.prisma.unscoped.sessionFirm.deleteMany({
       where: { familyId, firmId },
     });
+    await revokePush(this.prisma.unscoped, { familyId, firmId });
     return count > 0;
   }
 
@@ -119,6 +121,7 @@ export class SessionsService {
   /** Removed from a firm: every session of theirs is signed out of it. */
   async forgetFirm(userId: string, firmId: string): Promise<void> {
     await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId, firmId } });
+    await revokePush(this.prisma.unscoped, { userId, firmId });
   }
 
   /**
@@ -267,6 +270,7 @@ export class SessionsService {
       data: { revokedAt: new Date() },
     });
     await this.prisma.unscoped.sessionFirm.deleteMany({ where: { familyId } });
+    await revokePush(this.prisma.unscoped, { familyId });
     if (reason === 'reuse' || reason === 'race')
       this.logger.warn(`Refresh token ${reason}: session ended (${count} tokens)`);
     if (!count && reason !== 'reuse') return;
@@ -288,6 +292,7 @@ export class SessionsService {
       data: { revokedAt: new Date() },
     });
     await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId } });
+    await revokePush(this.prisma.unscoped, { userId });
   }
 
   async familyOf(refreshToken: string | undefined): Promise<string | null> {
@@ -330,6 +335,7 @@ export class SessionsService {
       data: { revokedAt: new Date() },
     });
     await this.prisma.unscoped.sessionFirm.deleteMany({ where: { userId, familyId } });
+    await revokePush(this.prisma.unscoped, { userId, familyId });
     return count > 0;
   }
 }

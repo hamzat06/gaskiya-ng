@@ -187,6 +187,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
    - [x] Staff (when allowed), Lawyers and Admins record cash, transfer, USSD or withholding tax.
    - [x] Printable PDF with the firm's logo and colour.
    - [x] Daily job marks overdue invoices and emails the client.
+4c. [x] **Installable app and push** (28 Dec): manifest, icons, service worker with an offline page; "Install Gaskiya" card on the dashboard (iPhone: Add to Home Screen guide). Settings → Notifications → Push (this device): turn on, test, turn off, device list with Remove, "Show case names in notifications" (off by default). Pushes at 18:00 (tomorrow's hearings) and 07:00 (today's) on your own cases; generic text unless case names are on; a tap opens the case or that day's hearings. Only devices signed in to the firm get them; removed on log out, session end and member removal; 404/410 cleaned up. `PUSH_DRIVER=log|webpush`. Real push checked on Android Chrome (emulator over adb reverse). Screens: docs/screens/push/.
 5. [ ] **Case update link for clients** (no login):
    - [ ] Shows the case title for the client, court, status, next hearing, and an optional "Client update"; never outcomes or notes.
    - [ ] Off by default; a Lawyer or Admin turns it on or revokes it; expires after 90 days unless renewed.

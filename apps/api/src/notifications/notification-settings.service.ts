@@ -13,7 +13,7 @@ import { auditFirm } from '../audit/audit.js';
 import { currentMember } from '../common/context/current-member.js';
 import { Errors } from '../common/http/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { availableChannels } from './channels.js';
+import { availableChannels, chosenChannels } from './channels.js';
 
 type Prefs = z.output<typeof NotificationPreferencesBody>;
 
@@ -41,7 +41,9 @@ export class NotificationSettingsService {
     ]);
     return {
       available: availableChannels(),
-      channels: m.notificationPreference?.channels ?? DEFAULT_CHANNELS,
+      channels: m.notificationPreference
+        ? chosenChannels(m.notificationPreference.channels)
+        : DEFAULT_CHANNELS,
       timing: (m.notificationPreference?.timing ?? DEFAULT_TIMING) as ReminderTiming[],
       phone: m.user.phone,
       reviewedAt: m.notificationsReviewedAt?.toISOString() ?? null,

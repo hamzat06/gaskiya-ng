@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { unscoped } from './db.js';
 
 let counter = 0;
@@ -176,6 +177,17 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       template: 'test',
       status: 'LOGGED',
       driver: 'log',
+    },
+  });
+  await unscoped.pushSubscription.create({
+    data: {
+      firmId: firm.id,
+      userId: user.id,
+      familyId: randomUUID(),
+      deviceLabel: 'Chrome on Android',
+      endpoint: `https://fcm.googleapis.com/fcm/send/fixture-${firm.id}`,
+      p256dh: 'BFixture',
+      auth: 'fixture',
     },
   });
   await unscoped.auditLog.create({

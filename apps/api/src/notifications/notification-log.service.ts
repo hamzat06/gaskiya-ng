@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import type { NotificationChannel } from '@gaskiya/shared';
+import type { NotificationChannel } from '../../generated/prisma/enums.js';
 import { Prisma } from '../../generated/prisma/client.js';
 import { InspectorService } from '../inspector/inspector.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';

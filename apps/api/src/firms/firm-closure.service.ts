@@ -147,6 +147,7 @@ export class FirmClosureService {
         await tx.invite.deleteMany({ where: { firmId } });
         await tx.notificationPreference.deleteMany({ where: { firmId } });
         await tx.notificationLog.deleteMany({ where: { firmId } });
+        await tx.pushSubscription.deleteMany({ where: { firmId } });
         await tx.membership.deleteMany({ where: { firmId } });
         await tx.firm.update({
           where: { id: firmId },

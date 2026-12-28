@@ -1,4 +1,4 @@
-import type { Metadata } from 'next';
+import type { Metadata, Viewport } from 'next';
 import { Inter, Outfit } from 'next/font/google';
 import './globals.css';
 import { Providers } from './providers';
@@ -12,7 +12,11 @@ export const metadata: Metadata = {
   description: 'Practice management for Nigerian law firms',
   openGraph: { siteName: 'Gaskiya', locale: 'en_NG', type: 'website' },
   twitter: { card: 'summary_large_image' },
+  // Installed on an iPhone home screen (push there needs it installed).
+  appleWebApp: { capable: true, title: 'Gaskiya', statusBarStyle: 'default' },
 };
+
+export const viewport: Viewport = { themeColor: '#012821' };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (

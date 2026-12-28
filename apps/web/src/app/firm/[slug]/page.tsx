@@ -37,6 +37,7 @@ import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { formatDate } from '@/lib/dates';
 import { cn } from '@/lib/utils';
+import { InstallCard } from '@/components/pwa/install-card';
 
 const STATUS: Record<SubscriptionStatus, { label: string; tone: BadgeTone }> = {
   TRIAL: { label: 'Free trial', tone: 'info' },
@@ -95,6 +96,10 @@ export default function DashboardPage() {
       />
 
       <OnboardingChecklist />
+
+      <div className="mb-6 empty:hidden">
+        <InstallCard dismissible />
+      </div>
 
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="Today" value={week.data ? todays.length : '–'} hint={scope} href="/hearings" />

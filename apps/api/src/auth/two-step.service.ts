@@ -35,6 +35,7 @@ import {
   otpauthUrl,
   sha256,
 } from './totp.js';
+import { revokePush } from '../notifications/push-revoke.js';
 
 /** How long the code screen after the password stays usable. */
 export const TWO_STEP_TICKET_SECONDS = 5 * 60;
@@ -167,6 +168,7 @@ export class TwoStepService {
       this.prisma.unscoped.sessionFirm.deleteMany({
         where: { userId, familyId: { not: sessionId } },
       }),
+      revokePush(this.prisma.unscoped, { userId, familyId: { not: sessionId } }),
       this.prisma.unscoped.auditLog.create({
         data: accountEntry(userId, user.fullName, 'account.two_step_on'),
       }),

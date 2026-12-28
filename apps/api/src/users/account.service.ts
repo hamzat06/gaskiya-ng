@@ -25,6 +25,7 @@ import { runAsFirm } from '../common/context/request-context.js';
 import { Errors } from '../common/http/app-error.js';
 import { MembersService } from '../memberships/members.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { revokePush } from '../notifications/push-revoke.js';
 
 /**
  * Closing an account (SPEC "Closing a whole account erases email, password and phone; the firms'
@@ -166,6 +167,10 @@ export class AccountService {
         this.prisma.unscoped.sessionFirm.deleteMany({
           where: { userId, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
         }),
+        revokePush(this.prisma.unscoped, {
+          userId,
+          ...(sessionId ? { familyId: { not: sessionId } } : {}),
+        }),
         this.prisma.unscoped.auditLog.create({
           data: accountEntry(userId, user.fullName, 'account.email_changed'),
         }),
@@ -207,6 +212,10 @@ export class AccountService {
       }),
       this.prisma.unscoped.sessionFirm.deleteMany({
         where: { userId, ...(sessionId ? { familyId: { not: sessionId } } : {}) },
+      }),
+      revokePush(this.prisma.unscoped, {
+        userId,
+        ...(sessionId ? { familyId: { not: sessionId } } : {}),
       }),
       this.prisma.unscoped.auditLog.create({
         data: accountEntry(userId, user.fullName, 'account.password_changed'),
