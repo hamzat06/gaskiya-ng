@@ -1,3 +1,4 @@
+import { type AuthorLabel, asStored } from '../common/author-labels.js';
 import { EDIT_WINDOW_HOURS, type Hearing, lagosDateKey } from '@gaskiya/shared';
 import type { Prisma } from '../../generated/prisma/client.js';
 
@@ -14,6 +15,7 @@ export const hearingSelect = {
   adjournmentReason: true,
   outcomeRecordedAt: true,
   recordedById: true,
+  createdById: true,
   recordedByName: true,
   createdByName: true,
   nextHearing: {
@@ -41,6 +43,7 @@ export function toHearing(
   h: HearingRow,
   viewer: { userId: string; canWrite: boolean },
   now = new Date(),
+  label: AuthorLabel = asStored,
 ): Hearing {
   const key = dateKey(h.date);
   const today = lagosDateKey(now);
@@ -60,8 +63,8 @@ export function toHearing(
     adjourned: h.adjournmentReason !== null,
     adjournmentReason: h.adjournmentReason,
     outcomeRecordedAt: recorded?.toISOString() ?? null,
-    recordedByName: h.recordedByName,
-    createdByName: h.createdByName,
+    recordedByName: label(h.recordedById, h.recordedByName),
+    createdByName: label(h.createdById, h.createdByName),
     nextHearing: h.nextHearing
       ? {
           id: h.nextHearing.id,

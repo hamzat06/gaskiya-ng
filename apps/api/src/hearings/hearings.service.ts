@@ -1,3 +1,4 @@
+import { type AuthorLabel, authorLabels } from '../common/author-labels.js';
 import { Injectable } from '@nestjs/common';
 import {
   addDays,
@@ -57,9 +58,10 @@ function toListItem(
   h: Prisma.HearingGetPayload<{ select: typeof listSelect }>,
   me: CurrentMember,
   now: Date,
+  label: AuthorLabel,
 ): HearingListItem {
   return {
-    ...toHearing(h, me, now),
+    ...toHearing(h, me, now, label),
     case: {
       id: h.case.id,
       title: h.case.title,
@@ -117,8 +119,9 @@ export class HearingsService {
       take: PAGE_SIZE + 1,
       select: listSelect,
     });
+    const label = await hearingLabels(this.prisma.db, rows);
     return {
-      hearings: rows.slice(0, PAGE_SIZE).map((h) => toListItem(h, me, now)),
+      hearings: rows.slice(0, PAGE_SIZE).map((h) => toListItem(h, me, now, label)),
       page: query.page,
       hasMore: rows.length > PAGE_SIZE,
     };
@@ -138,9 +141,10 @@ export class HearingsService {
       take: CALENDAR_MAX_HEARINGS + 1,
       select: listSelect,
     });
+    const label = await hearingLabels(this.prisma.db, rows);
     return {
       month: query.month,
-      hearings: rows.slice(0, CALENDAR_MAX_HEARINGS).map((h) => toListItem(h, me, now)),
+      hearings: rows.slice(0, CALENDAR_MAX_HEARINGS).map((h) => toListItem(h, me, now, label)),
       truncated: rows.length > CALENDAR_MAX_HEARINGS,
     };
   }
@@ -173,7 +177,8 @@ export class HearingsService {
       select: hearingSelect,
     });
     const now = new Date();
-    return { hearings: rows.map((h) => toHearing(h, me, now)) };
+    const label = await hearingLabels(this.prisma.db, rows);
+    return { hearings: rows.map((h) => toHearing(h, me, now, label)) };
   }
 
   // ───────────── Scheduling ─────────────
@@ -340,9 +345,10 @@ export class HearingsService {
         : null,
     ]);
     const now = new Date();
+    const label = await hearingLabels(this.prisma.db, next ? [hearing, next] : [hearing]);
     return {
-      hearing: toHearing(hearing, me, now),
-      nextHearing: next ? toHearing(next, me, now) : null,
+      hearing: toHearing(hearing, me, now, label),
+      nextHearing: next ? toHearing(next, me, now, label) : null,
     };
   }
 
@@ -438,4 +444,15 @@ function outcomeNote(h: HearingRow, body: OutcomeInput): string {
     );
   }
   return lines.join('\n');
+}
+
+/** Labels for whoever scheduled each hearing or recorded its outcome. */
+function hearingLabels(
+  db: Parameters<typeof authorLabels>[0],
+  rows: { createdById: string | null; recordedById: string | null }[],
+): Promise<AuthorLabel> {
+  return authorLabels(
+    db,
+    rows.flatMap((h) => [h.createdById, h.recordedById]),
+  );
 }

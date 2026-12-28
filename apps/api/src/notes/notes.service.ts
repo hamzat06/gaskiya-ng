@@ -1,3 +1,4 @@
+import { type AuthorLabel, asStored, authorLabels } from '../common/author-labels.js';
 import { Injectable } from '@nestjs/common';
 import {
   type CaseNote,
@@ -48,7 +49,11 @@ export class NotesService {
       select: noteSelect,
     });
     const now = Date.now();
-    return { notes: rows.map((n) => toNote(n, me, now)) };
+    const label = await authorLabels(
+      this.prisma.db,
+      rows.map((n) => n.authorId),
+    );
+    return { notes: rows.map((n) => toNote(n, me, now, label)) };
   }
 
   async create(caseId: string, body: NoteInput): Promise<CaseNote> {
@@ -104,12 +109,17 @@ export class NotesService {
   }
 }
 
-function toNote(n: NoteRow, me: { userId: string; canWrite: boolean }, now: number): CaseNote {
+function toNote(
+  n: NoteRow,
+  me: { userId: string; canWrite: boolean },
+  now: number,
+  label: AuthorLabel = asStored,
+): CaseNote {
   return {
     id: n.id,
     caseId: n.caseId,
     body: n.body,
-    authorName: n.authorName,
+    authorName: n.isSystem ? n.authorName : label(n.authorId, n.authorName),
     isSystem: n.isSystem,
     hearingId: n.hearingId,
     createdAt: n.createdAt.toISOString(),

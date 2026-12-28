@@ -636,6 +636,70 @@ describe('Members: roles, removal and reactivation', () => {
     });
   });
 
+  it('their notes, documents and hearings show them as "(former member)", then "(account closed)"', async () => {
+    const { admin, slug, firm } = await newFirm();
+    const p = await join(admin, slug, 'LAWYER', 'Femi Leaving');
+    const kase = await makeCase(firm.id, [p.membershipId]);
+    expect(
+      (await p.person.post(`/cases/${kase.id}/notes`, { body: 'Filed the motion.' })).status,
+    ).toBeLessThan(300);
+    expect(
+      (
+        await p.person.upload(
+          `/cases/${kase.id}/documents`,
+          { docType: 'OTHER' },
+          { name: 'memo.txt', data: Buffer.from('A short memo.') },
+        )
+      ).status,
+    ).toBeLessThan(300);
+    const past = new Date(Date.now() - 2 * 864e5).toISOString().slice(0, 10);
+    const h = await p.person.post(`/cases/${kase.id}/hearings`, { date: past, purpose: 'MENTION' });
+    expect(h.status).toBe(201);
+    expect(
+      (await p.person.post(`/hearings/${h.body.id}/outcome`, { outcome: 'Matter heard.' })).status,
+    ).toBeLessThan(300);
+
+    const names = async () => {
+      const [n, d, hs] = await Promise.all([
+        admin.get(`/cases/${kase.id}/notes`),
+        admin.get(`/cases/${kase.id}/documents`),
+        admin.get(`/cases/${kase.id}/hearings`),
+      ]);
+      const note = n.body.notes.find((x: { isSystem: boolean }) => !x.isSystem);
+      return {
+        note: note.authorName,
+        doc: d.body.documents[0].uploadedByName,
+        created: hs.body.hearings[0].createdByName,
+        recorded: hs.body.hearings[0].recordedByName,
+      };
+    };
+    expect(await names()).toEqual({
+      note: 'Femi Leaving',
+      doc: 'Femi Leaving',
+      created: 'Femi Leaving',
+      recorded: 'Femi Leaving',
+    });
+
+    await admin.post(`/members/${p.membershipId}/remove`, {
+      reassignments: [
+        {
+          caseId: kase.id,
+          toMembershipId: (
+            await unscoped.membership.findFirstOrThrow({
+              where: { firmId: firm.id, role: 'ADMIN' },
+            })
+          ).id,
+        },
+      ],
+    });
+    const former = 'Femi Leaving (former member)';
+    expect(await names()).toEqual({ note: former, doc: former, created: former, recorded: former });
+
+    await unscoped.user.update({ where: { email: p.email }, data: { status: 'CLOSED' } });
+    const closed = 'Femi Leaving (account closed)';
+    expect(await names()).toEqual({ note: closed, doc: closed, created: closed, recorded: closed });
+  });
+
   it("deactivated members don't use a seat, and can be reactivated if there is room", async () => {
     const { admin, slug } = await newFirm();
     const person = await join(admin, slug, 'LAWYER');

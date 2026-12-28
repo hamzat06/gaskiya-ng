@@ -1,3 +1,4 @@
+import { type AuthorLabel, asStored, authorLabels } from '../common/author-labels.js';
 import { randomUUID } from 'node:crypto';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
@@ -98,7 +99,11 @@ export class DocumentsService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       select: documentSelect,
     });
-    return { documents: rows.map((d) => toDocument(d, me)) };
+    const label = await authorLabels(
+      this.prisma.db,
+      rows.map((d) => d.uploadedById),
+    );
+    return { documents: rows.map((d) => toDocument(d, me, label)) };
   }
 
   async upload(
@@ -327,7 +332,11 @@ async function usedBytes(tx: ScopedTx): Promise<number> {
   return Number(sum._sum.sizeBytes ?? 0n);
 }
 
-function toDocument(d: DocumentRow, me: CurrentMember): CaseDocument {
+function toDocument(
+  d: DocumentRow,
+  me: CurrentMember,
+  label: AuthorLabel = asStored,
+): CaseDocument {
   return {
     id: d.id,
     caseId: d.caseId,
@@ -335,7 +344,7 @@ function toDocument(d: DocumentRow, me: CurrentMember): CaseDocument {
     fileName: d.fileName,
     mimeType: d.mimeType,
     sizeBytes: Number(d.sizeBytes),
-    uploadedByName: d.uploadedByName,
+    uploadedByName: label(d.uploadedById, d.uploadedByName),
     createdAt: d.createdAt.toISOString(),
     textStatus: d.text?.status ?? 'PENDING',
     scanStatus: d.scanStatus,
