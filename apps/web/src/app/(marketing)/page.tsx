@@ -32,7 +32,7 @@ const SAFEGUARDS = [
   },
   {
     icon: Users,
-    text: 'Every person has their own login with a verified email address. Nobody shares a password.',
+    text: 'Every person has their own login with a verified email address. Add two-step login with a phone app, and require it for the whole firm.',
   },
   {
     icon: Trash2,
@@ -262,6 +262,10 @@ export default function HomePage() {
               {
                 q: 'Can my staff see every case?',
                 a: 'Only if you make them an Admin. Lawyers and staff see only the cases they are assigned to, everywhere in the app, including search and documents.',
+              },
+              {
+                q: 'What if someone gets hold of a password?',
+                a: 'Turn on two-step login: after the password, Gaskiya asks for a 6-digit code from an authenticator app on your phone, so a password alone isn’t enough. Admins can require it for everyone in the firm. It comes with every plan.',
               },
               {
                 q: 'Do reminders come by SMS or WhatsApp?',

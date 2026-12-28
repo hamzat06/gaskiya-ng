@@ -115,7 +115,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Passkeys or security keys (WebAuthn) as a second option; SMS codes stay off (SIM-swap risk).
 - A list of trusted devices in Settings with "Forget this device" (and "Forget all"). Built 28 Dec (Phase 1 extras), in Settings → Sessions.
 - When a firm starts requiring two-step login, members without it are emailed how to set it up. Built 27 Dec (Phase 1 extras).
-- Marketing: the landing page's confidentiality section and the pricing FAQ can now mention two-step login (it works).
+- Marketing: the landing page's safeguards and FAQ, and the pricing FAQ, mention two-step login. Done 28 Dec.
 - Audit entries for turning two-step on/off and Admin resets once the audit log row lands, if it isn't covered already.
 
 ## From the Termii plumbing (28 Dec)

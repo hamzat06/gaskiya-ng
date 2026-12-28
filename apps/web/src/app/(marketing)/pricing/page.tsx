@@ -62,10 +62,15 @@ export default function PricingPage() {
                 a: 'Every active member of the firm, and every invite that hasn’t been accepted yet. If you choose a plan with fewer places than you use, you pick who to remove before it starts.',
               },
               {
+                q: 'Is two-step login included?',
+                a: 'Yes, on every plan and during the trial. Admins can also require it for everyone in the firm.',
+              },
+              {
                 q: 'Can I get a receipt or an invoice?',
                 a: (
                   <>
-                    Yes. Write to{' '}
+                    Yes. Paystack emails a receipt for every payment, and admins can see past
+                    payments in Settings → Billing. For an invoice, write to{' '}
                     <a href={`mailto:${SUPPORT_EMAIL}`} className="text-emerald-strong underline">
                       {SUPPORT_EMAIL}
                     </a>{' '}
