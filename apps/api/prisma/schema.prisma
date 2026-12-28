@@ -671,6 +671,8 @@ model Subscription {
   renewalSwitchCode        String?            @map("renewal_switch_code")
   renewalSwitchToken       String?            @map("renewal_switch_token")
   renewalSwitchPlanCode    String?            @map("renewal_switch_plan_code")
+  /// Lease: one renewal move or guard run per firm at a time (expires if the holder crashes).
+  renewalLockUntil         DateTime?          @map("renewal_lock_until") @db.Timestamptz(3)
   plan                     Plan
   interval                 BillingInterval
   status                   SubscriptionStatus

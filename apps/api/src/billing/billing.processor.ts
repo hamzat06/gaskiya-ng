@@ -6,7 +6,7 @@ import { runAsFirm } from '../common/context/request-context.js';
 import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { BillingService } from './billing.service.js';
+import { BillingService, RenewalBusyError } from './billing.service.js';
 import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 /** Between firms in the renewal guard sweep (none in tests, which call the job directly). */
@@ -55,7 +55,7 @@ export class BillingProcessor extends WorkerHost {
         return { result: await this.billing.syncRenewal() };
       });
     } catch (e) {
-      this.billing.renewalMoveFailed(firmId, 'job', e);
+      if (!(e instanceof RenewalBusyError)) this.billing.renewalMoveFailed(firmId, 'job', e);
       throw e; // BullMQ retries with backoff
     }
   }

@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { BillingProcessor } from '../../src/billing/billing.processor.js';
-import { BillingService } from '../../src/billing/billing.service.js';
+import { BillingService, RenewalBusyError } from '../../src/billing/billing.service.js';
 import { FAKE_WEBHOOK_KEY, type FakePaymentsDriver } from '../../src/billing/fake.driver.js';
 import { markFounding } from '../../src/billing/founding.js';
 import { PaymentsService } from '../../src/billing/payments.service.js';
@@ -251,5 +251,23 @@ describe('Renewal guard: never two Paystack subscriptions on one payment date', 
     const row = await firmRow(f.firm.id);
     expect(row.subscriptionStatus).toBe('ACTIVE');
     expect(row.subscription!.paystackSubscriptionCode).toBe(f.newCode);
+  });
+
+  it('two renewal moves at once for one firm create one new subscription, not two', async () => {
+    const f = await paying();
+    await markFounding(unscoped, f.slug);
+    const created = fake.subscriptions.size;
+    const as = { id: f.firm.id, slug: f.slug };
+    const runs = await Promise.allSettled([
+      runAsFirm(as, () => billing.syncRenewal()),
+      runAsFirm(as, () => billing.syncRenewal()),
+    ]);
+    expect(runs.filter((r) => r.status === 'fulfilled').map((r) => r.value)).toEqual(['moved']);
+    const busy = runs.find((r) => r.status === 'rejected');
+    expect(busy?.reason).toBeInstanceOf(RenewalBusyError);
+    expect(fake.subscriptions.size).toBe(created + 1);
+    expect(fake.liveFor(f.customer)).toHaveLength(1);
+    // The lease is released: the next move runs.
+    expect(await runAsFirm(as, () => billing.syncRenewal())).toBe('up to date');
   });
 });

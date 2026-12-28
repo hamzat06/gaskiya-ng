@@ -44,6 +44,17 @@ const DAY = 24 * 3600 * 1000;
 /** Renewal guard: a double this close to its payment date is stopped at once, not left to retries. */
 export const GUARD_WINDOW_MS = 48 * 3600 * 1000;
 
+/** How long one renewal move may hold the firm's lease before another may take over. */
+const RENEWAL_LEASE_MS = 2 * 60 * 1000;
+const RETRY_DELAY_MS = 60 * 1000;
+
+/** Another renewal move or guard run holds the firm's lease. Retried, never reported. */
+export class RenewalBusyError extends Error {
+  constructor() {
+    super('another renewal move for this firm is running; retrying');
+  }
+}
+
 export type GuardResult =
   | { result: 'nothing to check' | 'one renewal' }
   | { result: 'resolved'; stopped: number }
@@ -670,6 +681,36 @@ export class BillingService {
    * retry (billing-reprice job) carries on from where it stopped instead of creating another.
    */
   async syncRenewal(now = new Date()): Promise<'moved' | 'up to date' | 'nothing to move'> {
+    return this.withRenewalLock(() => this.syncRenewalLocked(now));
+  }
+
+  /**
+   * One renewal move or guard run per firm at a time, across API processes and workers: two at
+   * once could each create a new Paystack subscription. A lease on the subscription row, so a
+   * crashed holder can't block the firm for more than RENEWAL_LEASE_MS.
+   */
+  private async withRenewalLock<T>(fn: () => Promise<T>): Promise<T> {
+    const sub = await this.prisma.db.subscription.findFirst({ select: { id: true } });
+    if (!sub) return fn();
+    const claimed = await this.prisma.db.subscription.updateMany({
+      where: {
+        id: sub.id,
+        OR: [{ renewalLockUntil: null }, { renewalLockUntil: { lt: new Date() } }],
+      },
+      data: { renewalLockUntil: new Date(Date.now() + RENEWAL_LEASE_MS) },
+    });
+    if (!claimed.count) throw new RenewalBusyError();
+    try {
+      return await fn();
+    } finally {
+      await this.prisma.db.subscription.update({
+        where: { id: sub.id },
+        data: { renewalLockUntil: null },
+      });
+    }
+  }
+
+  private async syncRenewalLocked(now: Date): Promise<'moved' | 'up to date' | 'nothing to move'> {
     const { firm, sub } = await this.load();
     if (
       firm.subscriptionStatus !== 'ACTIVE' ||
@@ -757,11 +798,13 @@ export class BillingService {
       await this.syncRenewal();
     } catch (e) {
       const firmId = currentMember().firmId;
-      this.renewalMoveFailed(firmId, why, e);
+      // Busy: another move for this firm is running right now; the retry just follows it.
+      if (!(e instanceof RenewalBusyError)) this.renewalMoveFailed(firmId, why, e);
+      // Paystack just failed: the first retry waits a minute; the job's backoff does the rest.
       await this.queue.add(
         'billing-reprice',
         { firmId },
-        { jobId: `reprice-${firmId}-${Date.now()}` },
+        { jobId: `reprice-${firmId}-${Date.now()}`, delay: RETRY_DELAY_MS },
       );
     }
   }
@@ -777,6 +820,10 @@ export class BillingService {
    * Never changes access: that comes from our own paid-until date. Idempotent.
    */
   async guardRenewals(now = new Date(), opts: { retry?: boolean } = {}): Promise<GuardResult> {
+    return this.withRenewalLock(() => this.guardRenewalsLocked(now, opts));
+  }
+
+  private async guardRenewalsLocked(now: Date, opts: { retry?: boolean }): Promise<GuardResult> {
     const { firm, sub } = await this.load();
     if (!sub?.paystackCustomerCode) return { result: 'nothing to check' };
     let customerId = sub.paystackCustomerId;
