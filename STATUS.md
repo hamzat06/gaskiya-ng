@@ -149,7 +149,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 
 ### Phase 2 (in your approved order)
 0. [x] Renewal guard (added before the test run, 28 Dec).
-1. [ ] **Full test run**: the whole API suite and every browser script.
+1. [x] **Full test run** (28 Dec): API 368/368 across 27 files; 21 browser scripts pass. It found and fixed a real race (two renewal moves at once could make a second Paystack subscription; now one per firm at a time). day13's switcher steps await the switcher change below.
 2. [ ] **Audit log screen**: Admins view and filter entries. (Recording is already on.)
 3. [ ] **Notification settings**: each person picks email, SMS or WhatsApp and timing (24 hours before, the morning of, both); Admins switch client notifications on or off.
    - [ ] **SMS and WhatsApp reminders**: to assigned lawyers, and optional client updates. Needs the Termii keys to actually send.
