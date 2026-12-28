@@ -125,6 +125,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] **Founding firms (new):** 50% off every plan; marked with `pnpm --filter api founding:mark <slug>` / `founding:unmark`, at most 10.
 - [x] Founding price ends only when a cancelled plan's period ends or after 30 days expired without paying.
 - [x] Renewal moves between Paystack plans with no gap and no double charge; failures retried and reported.
+- [x] **Renewal guard (new):** a daily check, and the first step of every retry, finds any firm with two Paystack subscriptions that can charge. Within 48 hours of the payment it stops the extra one at once and alerts you (Sentry, inspector, audit log); otherwise it warns and retries the switch.
 - [x] Paystack plan codes from `PAYSTACK_PLAN_*` when set, otherwise found or created by name.
 - [x] Plans page: four cards, "Most firms" on Chambers, founding price with the full price struck through, "Coming soon" lines.
 
@@ -147,6 +148,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 ## ⏳ Not built yet
 
 ### Phase 2 (in your approved order)
+0. [x] Renewal guard (added before the test run, 28 Dec).
 1. [ ] **Full test run**: the whole API suite and every browser script.
 2. [ ] **Audit log screen**: Admins view and filter entries. (Recording is already on.)
 3. [ ] **Notification settings**: each person picks email, SMS or WhatsApp and timing (24 hours before, the morning of, both); Admins switch client notifications on or off.

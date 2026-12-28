@@ -1,5 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import type { PaymentsDriver, VerifiedCharge } from './payments.types.js';
+import type { PaymentsDriver, ProviderSubscription, VerifiedCharge } from './payments.types.js';
 import { planCodeOverride } from './plan-code-source.js';
 import type { PlanKey } from './plan-codes.js';
 
@@ -22,8 +22,18 @@ export class FakePaymentsDriver implements PaymentsDriver {
   readonly checkouts = new Map<string, FakeCheckout>();
   readonly subscriptions = new Map<
     string,
-    { planCode: string; customerCode: string; nextPaymentDate: Date; disabled: boolean }
+    {
+      planCode: string;
+      customerCode: string;
+      nextPaymentDate: Date;
+      disabled: boolean;
+      /** Tests: Paystack's status, e.g. "attention" after a failed charge. Disabled = cancelled. */
+      status?: string;
+      createdAt: Date;
+    }
   >();
+  /** Tests: Paystack-side subscription listing fails (outage). */
+  failListing = false;
   /** Tests: the next createSubscription / disableSubscription call fails, as a Paystack outage. */
   failNext: { create?: boolean; disable?: boolean } = {};
   /** Tests: the next saved-card charge is declined. */
@@ -59,6 +69,7 @@ export class FakePaymentsDriver implements PaymentsDriver {
       status,
       amountKobo: c?.amountKobo ?? 0,
       customerCode: c ? `CUS_fake_${c.email}` : null,
+      customerId: c ? fakeCustomerId(`CUS_fake_${c.email}`) : null,
       email: c?.email ?? null,
       card:
         status === 'success'
@@ -93,6 +104,7 @@ export class FakePaymentsDriver implements PaymentsDriver {
       customerCode: p.customerCode,
       nextPaymentDate: p.startDate,
       disabled: false,
+      createdAt: new Date(Date.now() + this.subscriptions.size), // strictly increasing
     });
     return Promise.resolve({ code, emailToken: `tok_${code}` });
   }
@@ -114,6 +126,26 @@ export class FakePaymentsDriver implements PaymentsDriver {
       .map(([code, x]) => ({ code, ...x }));
   }
 
+  customerId(customerCode: string) {
+    return Promise.resolve(fakeCustomerId(customerCode));
+  }
+
+  subscriptionsOf(customerId: number): Promise<ProviderSubscription[]> {
+    if (this.failListing) return Promise.reject(new Error('Paystack is unavailable (test)'));
+    return Promise.resolve(
+      [...this.subscriptions.entries()]
+        .filter(([, x]) => fakeCustomerId(x.customerCode) === customerId)
+        .map(([code, x]) => ({
+          code,
+          emailToken: `tok_${code}`,
+          planCode: x.planCode,
+          status: x.disabled ? 'cancelled' : (x.status ?? 'active'),
+          nextPaymentDate: x.nextPaymentDate,
+          createdAt: x.createdAt,
+        })),
+    );
+  }
+
   nextPaymentDate(code: string) {
     return Promise.resolve(this.subscriptions.get(code)?.nextPaymentDate ?? null);
   }
@@ -123,4 +155,11 @@ export class FakePaymentsDriver implements PaymentsDriver {
     const expected = createHmac('sha512', FAKE_WEBHOOK_KEY).update(rawBody).digest();
     return timingSafeEqual(expected, Buffer.from(signature, 'hex'));
   }
+}
+
+/** A stable numeric id per fake customer code, as Paystack gives each customer. */
+export function fakeCustomerId(customerCode: string): number {
+  let h = 0;
+  for (const ch of customerCode) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return (h % 2_000_000_000) + 1;
 }

@@ -660,6 +660,8 @@ model Subscription {
   id                       String             @id @default(uuid(7)) @db.Uuid
   firmId                   String             @unique @map("firm_id") @db.Uuid
   paystackCustomerCode     String?            @map("paystack_customer_code")
+  /// Paystack's numeric customer id: listing subscriptions filters by it, not by the code.
+  paystackCustomerId       BigInt?            @map("paystack_customer_id")
   paystackSubscriptionCode String?            @unique @map("paystack_subscription_code")
   paystackEmailToken       String?            @map("paystack_email_token")
   /// The Paystack plan the current renewal is on, so a move to the same plan is skipped.

@@ -10,10 +10,31 @@ export interface SavedCard {
   expires: string;
 }
 
+/** A subscription as the provider has it, whether or not we have it on record. */
+export interface ProviderSubscription {
+  code: string;
+  emailToken: string;
+  planCode: string;
+  /** Paystack: active, attention, non-renewing, complete, cancelled. */
+  status: string;
+  nextPaymentDate: Date | null;
+  createdAt: Date;
+}
+
+/**
+ * Will Paystack still charge it? "attention" is a payment problem Paystack keeps retrying, so it
+ * counts. A status we don't know also counts: for spotting a double charge, assuming a
+ * subscription can charge is the safe side (stopping a dead one is harmless).
+ */
+const NOT_LIVE = new Set(['non-renewing', 'complete', 'completed', 'cancelled']);
+export const isLive = (status: string) => !NOT_LIVE.has(status);
+
 export interface VerifiedCharge {
   status: 'success' | 'failed' | 'pending';
   amountKobo: number;
   customerCode: string | null;
+  /** Paystack's numeric customer id (listing subscriptions filters by it). */
+  customerId: number | null;
   email: string | null;
   card: SavedCard | null;
 }
@@ -56,6 +77,10 @@ export interface PaymentsDriver {
   }): Promise<{ code: string; emailToken: string }>;
   /** Stops renewals. Safe to call for one already disabled. */
   disableSubscription(p: { code: string; emailToken: string }): Promise<void>;
+  /** The numeric id of a customer, for records saved before we kept it. */
+  customerId(customerCode: string): Promise<number>;
+  /** Every subscription of the customer, all pages, any status. */
+  subscriptionsOf(customerId: number): Promise<ProviderSubscription[]>;
   /** The provider's next charge date for a subscription, for renewals. */
   nextPaymentDate(code: string): Promise<Date | null>;
   /** Paystack signs webhooks with HMAC-SHA512 of the raw body. */

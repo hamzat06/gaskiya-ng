@@ -3,10 +3,14 @@ import { Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import type { Job } from 'bullmq';
 import { runAsFirm } from '../common/context/request-context.js';
+import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BillingService } from './billing.service.js';
 import { WelcomeEmailsService } from './welcome-emails.service.js';
+
+/** Between firms in the renewal guard sweep (none in tests, which call the job directly). */
+const GUARD_PAUSE_MS = env().NODE_ENV === 'test' ? 0 : 250;
 
 /**
  * Daily (SPEC "A daily job expires trials"): every firm that isn't already EXPIRED gets its status
@@ -44,14 +48,19 @@ export class BillingProcessor extends WorkerHost {
     });
     if (!f) return { result: 'no firm' };
     try {
-      return { result: await runAsFirm(f, () => this.billing.syncRenewal()) };
+      return await runAsFirm(f, async () => {
+        // A double close to its payment date is stopped first; otherwise the switch carries on.
+        const guard = await this.billing.guardRenewals(new Date(), { retry: true });
+        if (guard.result === 'resolved') return guard;
+        return { result: await this.billing.syncRenewal() };
+      });
     } catch (e) {
       this.billing.renewalMoveFailed(firmId, 'job', e);
       throw e; // BullMQ retries with backoff
     }
   }
 
-  async daily(now = new Date()) {
+  async daily(now = new Date(), pauseMs = GUARD_PAUSE_MS) {
     // Unscoped on purpose: the job walks every firm, then acts as each one.
     const firms = await this.prisma.unscoped.firm.findMany({
       where: { subscriptionStatus: { not: 'EXPIRED' } },
@@ -82,10 +91,43 @@ export class BillingProcessor extends WorkerHost {
         this.logger.error(`founding check failed for ${f.id}: ${(e as Error).message}`);
       }
     }
+    failed += await this.guardAll(now, pauseMs);
     // Trial tips after statuses are current, so a trial that just ended gets none.
     const welcome = await this.welcome.sendDue(now);
     if (failed) throw new Error(`${failed} firm(s) failed; retrying`);
     return { checked: firms.length, changed, welcomeSent: welcome.sent };
+  }
+
+  /**
+   * Renewal guard over every firm with a Paystack customer, one at a time with a pause between
+   * them (the driver also backs off on 429), so a long run stays inside Paystack's rate limits.
+   * Daily, so a double is always seen at least once inside the guard's 48 hours.
+   */
+  async guardAll(now = new Date(), pauseMs = GUARD_PAUSE_MS): Promise<number> {
+    // Unscoped on purpose: finds the firms, then acts as each.
+    const firms = await this.prisma.unscoped.firm.findMany({
+      where: { subscription: { paystackCustomerCode: { not: null } } },
+      select: { id: true, slug: true, plan: true, subscriptionStatus: true },
+      orderBy: { createdAt: 'asc' },
+    });
+    const n = { checked: 0, doubles: 0, resolved: 0, warnings: 0, failed: 0 };
+    for (const [i, f] of firms.entries()) {
+      if (i && pauseMs) await new Promise((r) => setTimeout(r, pauseMs));
+      try {
+        const g = await runAsFirm(f, () => this.billing.guardRenewals(now));
+        n.checked++;
+        if (g.result === 'resolved' || g.result === 'warned') n.doubles++;
+        if (g.result === 'resolved') n.resolved++;
+        if (g.result === 'warned') n.warnings++;
+      } catch (e) {
+        n.failed++;
+        this.logger.error(`renewal guard failed for ${f.id}: ${(e as Error).message}`);
+      }
+    }
+    this.logger.log(
+      `renewal guard: ${n.checked} firms checked, ${n.doubles} doubles found, ${n.resolved} resolved, ${n.warnings} warnings, ${n.failed} failed`,
+    );
+    return n.failed;
   }
 
   /** Out of retries: logged and sent to Sentry so it gets looked at before the renewal date. */

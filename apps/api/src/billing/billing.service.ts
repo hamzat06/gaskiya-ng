@@ -38,8 +38,16 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { addInterval, effectiveStatus, prorate } from './billing-state.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PaymentsService } from './payments.service.js';
+import { isLive, type ProviderSubscription } from './payments.types.js';
 
 const DAY = 24 * 3600 * 1000;
+/** Renewal guard: a double this close to its payment date is stopped at once, not left to retries. */
+export const GUARD_WINDOW_MS = 48 * 3600 * 1000;
+
+export type GuardResult =
+  | { result: 'nothing to check' | 'one renewal' }
+  | { result: 'resolved'; stopped: number }
+  | { result: 'warned'; live: number; dueAt: Date | null };
 const newReference = (kind: 'co' | 'up') => `gsk_${kind}_${randomBytes(10).toString('hex')}`;
 
 type Sub = NonNullable<Awaited<ReturnType<BillingService['load']>>['sub']>;
@@ -407,6 +415,7 @@ export class BillingService {
       pendingByName: null,
       cancelAtPeriodEnd: !renewal,
       paystackCustomerCode: charge.customerCode,
+      paystackCustomerId: charge.customerId != null ? BigInt(charge.customerId) : null,
       paystackSubscriptionCode: renewal?.code ?? null,
       paystackEmailToken: renewal?.emailToken ?? null,
       paystackPlanCode: renewal ? renewalPlan : null,
@@ -755,6 +764,106 @@ export class BillingService {
         { jobId: `reprice-${firmId}-${Date.now()}` },
       );
     }
+  }
+
+  /**
+   * Renewal guard (SPEC "Founding firms", renewal moves). Asks Paystack for every subscription of
+   * the firm's customer, including ones we never recorded (created, then our write failed). More
+   * than one that can still charge is a double:
+   * - keep the newest on the plan the firm should renew on (else the newest);
+   * - if any of them charges within 48 hours, stop the others now, make the keeper the firm's
+   *   renewal, and alert (Sentry + inspector + audit);
+   * - otherwise warn and leave it to the normal switch (billing-reprice), which finishes it.
+   * Never changes access: that comes from our own paid-until date. Idempotent.
+   */
+  async guardRenewals(now = new Date(), opts: { retry?: boolean } = {}): Promise<GuardResult> {
+    const { firm, sub } = await this.load();
+    if (!sub?.paystackCustomerCode) return { result: 'nothing to check' };
+    let customerId = sub.paystackCustomerId;
+    if (customerId == null) {
+      customerId = BigInt(await this.driver.customerId(sub.paystackCustomerCode));
+      await this.prisma.db.subscription.update({
+        where: { id: sub.id },
+        data: { paystackCustomerId: customerId },
+      });
+    }
+    const live = (await this.driver.subscriptionsOf(Number(customerId))).filter((x) =>
+      isLive(x.status),
+    );
+    if (live.length < 2) return { result: 'one renewal' };
+
+    const target =
+      firm.plan && firm.plan !== 'ENTERPRISE'
+        ? await this.driver.planCode({
+            plan: (sub.pendingPlan ?? firm.plan) as PaidPlan,
+            interval: sub.pendingInterval ?? sub.interval,
+            founding: firm.isFoundingMember,
+          })
+        : null;
+    const newestFirst = [...live].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+    const keeper = newestFirst.find((x) => x.planCode === target) ?? newestFirst[0]!;
+    const others = live.filter((x) => x !== keeper);
+    // The first charge any of them would make. Unknown date: treat as due.
+    const dates = live.map((x) => x.nextPaymentDate?.getTime() ?? now.getTime());
+    const dueAt = new Date(Math.min(...dates));
+
+    if (dueAt.getTime() - now.getTime() > GUARD_WINDOW_MS) {
+      this.logger.warn(
+        `renewal guard: firm ${firm.id} has ${live.length} live Paystack subscriptions; the switch will finish it`,
+      );
+      this.payments.record(
+        'renewal guard: double subscription',
+        'WARNING',
+        { firmId: firm.id, live: live.length, dueAt: dueAt.toISOString() },
+        firm.id,
+      );
+      if (!opts.retry)
+        await this.queue.add(
+          'billing-reprice',
+          { firmId: firm.id },
+          { jobId: `reprice-${firm.id}-${now.getTime()}` },
+        );
+      return { result: 'warned', live: live.length, dueAt };
+    }
+
+    for (const o of others) await this.driver.disableSubscription(o);
+    await this.prisma.db.$transaction(async (tx) => {
+      await lockFirm(tx, firm.id);
+      await tx.subscription.update({
+        where: { id: sub.id },
+        data: {
+          paystackSubscriptionCode: keeper.code,
+          paystackEmailToken: keeper.emailToken,
+          paystackPlanCode: keeper.planCode,
+          renewalSwitchCode: null,
+          renewalSwitchToken: null,
+          renewalSwitchPlanCode: null,
+        },
+      });
+      await this.audit(tx, 'billing.double_renewal_stopped', {
+        stopped: others.length,
+        due: dueAt.toISOString(),
+      });
+    });
+    this.doubleStopped(firm.id, others, dueAt);
+    return { result: 'resolved', stopped: others.length };
+  }
+
+  /** You are told every time the guard had to step in: it means a switch got stuck. */
+  doubleStopped(firmId: string, stopped: ProviderSubscription[], dueAt: Date) {
+    const message = `renewal guard stopped ${stopped.length} extra Paystack subscription(s) for firm ${firmId} before ${dueAt.toISOString()}`;
+    this.logger.error(message);
+    this.payments.record(
+      'renewal guard: double subscription stopped',
+      'RESOLVED',
+      { firmId, stopped: stopped.map((x) => x.code), dueAt: dueAt.toISOString() },
+      firmId,
+    );
+    Sentry.captureMessage(message, {
+      level: 'warning',
+      tags: { area: 'billing', step: 'double-subscription' },
+      extra: { firmId, stopped: stopped.length, dueAt: dueAt.toISOString() },
+    });
   }
 
   /** Logged, sent to Sentry, and shown in the inspector's Payments tab. Never card or email data. */

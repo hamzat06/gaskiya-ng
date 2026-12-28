@@ -1,0 +1,255 @@
+import { createHmac } from 'node:crypto';
+import { getQueueToken } from '@nestjs/bullmq';
+import type { INestApplication } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
+import type { Queue } from 'bullmq';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { AppModule } from '../../src/app.module.js';
+import { BillingProcessor } from '../../src/billing/billing.processor.js';
+import { BillingService } from '../../src/billing/billing.service.js';
+import { FAKE_WEBHOOK_KEY, type FakePaymentsDriver } from '../../src/billing/fake.driver.js';
+import { markFounding } from '../../src/billing/founding.js';
+import { PaymentsService } from '../../src/billing/payments.service.js';
+import { runAsFirm } from '../../src/common/context/request-context.js';
+import { configureApp } from '../../src/configure-app.js';
+import { QUEUES } from '../../src/jobs/queues.js';
+import type { Client } from '../helpers/client.js';
+import { resetDatabase, unscoped } from '../helpers/db.js';
+import { firmHelpers } from '../helpers/firms.js';
+
+let app: INestApplication;
+let h: ReturnType<typeof firmHelpers>;
+let fake: FakePaymentsDriver;
+let jobs: BillingProcessor;
+let billing: BillingService;
+let payments: PaymentsService;
+let queue: Queue;
+
+const DAY = 24 * 3600 * 1000;
+const HOUR = 3600 * 1000;
+
+beforeAll(async () => {
+  const moduleRef = await Test.createTestingModule({ imports: [AppModule] }).compile();
+  app = moduleRef.createNestApplication({ rawBody: true });
+  configureApp(app);
+  await app.init();
+  h = firmHelpers(app);
+  payments = app.get(PaymentsService);
+  fake = payments.fake!;
+  jobs = app.get(BillingProcessor);
+  billing = app.get(BillingService);
+  queue = app.get<Queue>(getQueueToken(QUEUES.billing));
+  await resetDatabase();
+});
+
+afterEach(() => vi.restoreAllMocks());
+afterAll(async () => {
+  await app?.close();
+});
+
+async function pay(admin: Client, plan: 'CHAMBERS' | 'FIRM') {
+  const chosen = await admin.post('/billing/choose', { plan, interval: 'MONTHLY' });
+  expect(chosen.body.kind).toBe('CHECKOUT');
+  await admin.post('/billing/test-checkout', {
+    reference: chosen.body.reference,
+    outcome: 'success',
+  });
+  expect(
+    (await admin.post('/billing/verify', { reference: chosen.body.reference })).body.result,
+  ).toBe('paid');
+}
+
+function webhook(body: object) {
+  const raw = JSON.stringify(body);
+  return request(app.getHttpServer())
+    .post('/billing/webhook')
+    .set('content-type', 'application/json')
+    .set('x-paystack-signature', createHmac('sha512', FAKE_WEBHOOK_KEY).update(raw).digest('hex'))
+    .send(raw);
+}
+
+const firmRow = (id: string) =>
+  unscoped.firm.findUniqueOrThrow({ where: { id }, include: { subscription: true } });
+
+/** A paying Firm-plan firm. */
+async function paying() {
+  const f = await h.newFirm();
+  await unscoped.firm.update({
+    where: { id: f.firm.id },
+    data: { trialEndsAt: new Date(Date.now() - DAY) },
+  });
+  await pay(f.admin, 'FIRM');
+  const sub = (await firmRow(f.firm.id)).subscription!;
+  return { ...f, customer: sub.paystackCustomerCode!, oldCode: sub.paystackSubscriptionCode! };
+}
+
+/**
+ * A switch stuck halfway: the founding switch created its new subscription, then disabling the
+ * old one failed and the retries ran out. Both would charge on the same date.
+ */
+async function stuck() {
+  const f = await paying();
+  await markFounding(unscoped, f.slug);
+  fake.failNext.disable = true;
+  await expect(jobs.reprice(f.firm.id)).rejects.toThrow(/unavailable/);
+  const newCode = (await firmRow(f.firm.id)).subscription!.renewalSwitchCode!;
+  expect(
+    fake
+      .liveFor(f.customer)
+      .map((x) => x.code)
+      .sort(),
+  ).toEqual([f.oldCode, newCode].sort());
+  const payDate = fake.subscriptions.get(f.oldCode)!.nextPaymentDate;
+  return { ...f, newCode, payDate };
+}
+
+/** Moves both renewals' dates to `ms` from now, as if the payment date had come close. */
+function dueIn(f: { oldCode: string; newCode: string }, ms: number) {
+  const at = new Date(Date.now() + ms);
+  fake.subscriptions.get(f.oldCode)!.nextPaymentDate = at;
+  fake.subscriptions.get(f.newCode)!.nextPaymentDate = at;
+}
+
+const guard = (f: { firm: { id: string }; slug: string }, now = new Date()) =>
+  runAsFirm({ id: f.firm.id, slug: f.slug }, () => billing.guardRenewals(now));
+
+describe('Renewal guard: never two Paystack subscriptions on one payment date', () => {
+  it('a stuck switch is resolved by the daily job before the payment date', async () => {
+    const f = await stuck();
+    const alerted = vi.spyOn(billing, 'doubleStopped');
+    const inspector = vi.spyOn(payments, 'record');
+    const charges = fake.charges.length;
+
+    // 47 hours before the payment date, the daily job runs.
+    await jobs.daily(new Date(f.payDate.getTime() - 47 * HOUR));
+
+    // One renewal left: the new founding one, on the original date. The old one is stopped.
+    expect(fake.liveFor(f.customer)).toEqual([
+      expect.objectContaining({
+        code: f.newCode,
+        planCode: 'PLN_fake_FIRM_MONTHLY_FOUNDING',
+        nextPaymentDate: f.payDate,
+      }),
+    ]);
+    expect(fake.subscriptions.get(f.oldCode)!.disabled).toBe(true);
+    expect(fake.charges.length).toBe(charges);
+    // Our record follows: the keeper is the firm's renewal, the switch is cleared.
+    const row = await firmRow(f.firm.id);
+    expect(row.subscription).toMatchObject({
+      paystackSubscriptionCode: f.newCode,
+      paystackPlanCode: 'PLN_fake_FIRM_MONTHLY_FOUNDING',
+      renewalSwitchCode: null,
+    });
+    // Access untouched.
+    expect(row.subscriptionStatus).toBe('ACTIVE');
+    expect((await f.admin.post('/clients', { type: 'INDIVIDUAL', name: 'Ada' })).status).toBe(201);
+    // You are told: Sentry + inspector (doubleStopped), and an audit entry.
+    expect(alerted).toHaveBeenCalledWith(
+      f.firm.id,
+      [expect.objectContaining({ code: f.oldCode })],
+      f.payDate,
+    );
+    expect(inspector).toHaveBeenCalledWith(
+      'renewal guard: double subscription stopped',
+      'RESOLVED',
+      expect.objectContaining({ firmId: f.firm.id, stopped: [f.oldCode] }),
+      f.firm.id,
+    );
+    expect(
+      await unscoped.auditLog.count({
+        where: { firmId: f.firm.id, action: 'billing.double_renewal_stopped' },
+      }),
+    ).toBe(1);
+
+    // Running it again changes nothing.
+    expect(await guard(f, new Date(f.payDate.getTime() - 46 * HOUR))).toEqual({
+      result: 'one renewal',
+    });
+  });
+
+  it('more than 48 hours out: warns and queues the switch, stops nothing yet', async () => {
+    const f = await stuck();
+    const queued = vi.spyOn(queue, 'add');
+    const inspector = vi.spyOn(payments, 'record');
+    const g = await guard(f, new Date(f.payDate.getTime() - 72 * HOUR));
+    expect(g).toMatchObject({ result: 'warned', live: 2 });
+    expect(fake.liveFor(f.customer)).toHaveLength(2);
+    expect(queued).toHaveBeenCalledWith(
+      'billing-reprice',
+      { firmId: f.firm.id },
+      expect.anything(),
+    );
+    expect(inspector).toHaveBeenCalledWith(
+      'renewal guard: double subscription',
+      'WARNING',
+      expect.objectContaining({ firmId: f.firm.id, live: 2 }),
+      f.firm.id,
+    );
+  });
+
+  it('the billing-reprice retry resolves a double close to its date first', async () => {
+    const f = await stuck();
+    dueIn(f, 24 * HOUR);
+    expect(await jobs.reprice(f.firm.id)).toEqual({ result: 'resolved', stopped: 1 });
+    expect(fake.liveFor(f.customer)).toEqual([expect.objectContaining({ code: f.newCode })]);
+    // Then the normal switch sees nothing left to do.
+    expect(await jobs.reprice(f.firm.id)).toEqual({ result: 'up to date' });
+  });
+
+  it('finds a subscription we never recorded, and backfills the numeric customer id', async () => {
+    const f = await paying();
+    const sub = (await firmRow(f.firm.id)).subscription!;
+    // Created on Paystack, then our write failed: we have no record of it.
+    const orphan = await fake.createSubscription({
+      customerCode: f.customer,
+      planCode: 'PLN_fake_FIRM_MONTHLY',
+      authorizationCode: sub.authorizationCode!,
+      startDate: sub.currentPeriodEnd!,
+    });
+    // A record from before we kept the numeric id.
+    await unscoped.subscription.update({
+      where: { id: sub.id },
+      data: { paystackCustomerId: null },
+    });
+    const g = await guard(f, new Date(sub.currentPeriodEnd!.getTime() - 12 * HOUR));
+    expect(g).toEqual({ result: 'resolved', stopped: 1 });
+    expect(fake.liveFor(f.customer)).toEqual([expect.objectContaining({ code: orphan.code })]);
+    const after = (await firmRow(f.firm.id)).subscription!;
+    expect(after.paystackSubscriptionCode).toBe(orphan.code);
+    expect(after.paystackCustomerId).not.toBeNull();
+  });
+
+  it('a keeper with status "attention" counts as live and is never disabled', async () => {
+    const f = await stuck();
+    fake.subscriptions.get(f.newCode)!.status = 'attention';
+    dueIn(f, 10 * HOUR);
+    expect(await guard(f)).toEqual({ result: 'resolved', stopped: 1 });
+    expect(fake.subscriptions.get(f.newCode)!.disabled).toBe(false);
+    expect(fake.subscriptions.get(f.oldCode)!.disabled).toBe(true);
+  });
+
+  it('"non-renewing", "complete" and "cancelled" do not count as live', async () => {
+    const f = await stuck();
+    dueIn(f, 10 * HOUR);
+    for (const status of ['non-renewing', 'complete', 'cancelled']) {
+      fake.subscriptions.get(f.oldCode)!.status = status;
+      expect(await guard(f)).toEqual({ result: 'one renewal' });
+    }
+    expect(fake.subscriptions.get(f.oldCode)!.disabled).toBe(false); // nothing was stopped
+  });
+
+  it('the disable webhook for the stopped old subscription leaves the firm active', async () => {
+    const f = await stuck();
+    dueIn(f, 10 * HOUR);
+    await guard(f);
+    const r = await webhook({
+      event: 'subscription.disable',
+      data: { subscription_code: f.oldCode },
+    });
+    expect(r.status).toBe(200);
+    const row = await firmRow(f.firm.id);
+    expect(row.subscriptionStatus).toBe('ACTIVE');
+    expect(row.subscription!.paystackSubscriptionCode).toBe(f.newCode);
+  });
+});

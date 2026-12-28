@@ -1,7 +1,12 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { type BillingInterval, planPriceKobo } from '@gaskiya/shared';
 import { AppError } from '../common/http/app-error.js';
-import type { PaymentsDriver, SavedCard, VerifiedCharge } from './payments.types.js';
+import type {
+  PaymentsDriver,
+  ProviderSubscription,
+  SavedCard,
+  VerifiedCharge,
+} from './payments.types.js';
 import { planCodeOverride } from './plan-code-source.js';
 import { type PlanKey, planName } from './plan-codes.js';
 
@@ -79,7 +84,7 @@ export class PaystackDriver implements PaymentsDriver {
     const d = await this.call<{
       status: string;
       amount: number;
-      customer?: { customer_code?: string; email?: string };
+      customer?: { id?: number; customer_code?: string; email?: string };
       authorization?: PaystackAuthorization;
     }>('GET', `/transaction/verify/${encodeURIComponent(reference)}`);
     return {
@@ -88,6 +93,7 @@ export class PaystackDriver implements PaymentsDriver {
       status: d.status === 'success' ? 'success' : d.status === 'failed' ? 'failed' : 'pending',
       amountKobo: d.amount,
       customerCode: d.customer?.customer_code ?? null,
+      customerId: d.customer?.id ?? null,
       email: d.customer?.email ?? null,
       card: d.authorization?.authorization_code ? card(d.authorization) : null,
     };
@@ -136,6 +142,41 @@ export class PaystackDriver implements PaymentsDriver {
     }
   }
 
+  async customerId(customerCode: string): Promise<number> {
+    const d = await this.call<{ id: number }>(
+      'GET',
+      `/customer/${encodeURIComponent(customerCode)}`,
+    );
+    return d.id;
+  }
+
+  /** GET /subscription filters by the numeric customer id (a customer code matches nothing). */
+  async subscriptionsOf(customerId: number): Promise<ProviderSubscription[]> {
+    const out: ProviderSubscription[] = [];
+    for (let page = 1; ; page++) {
+      const { data, meta } = await this.request<
+        {
+          subscription_code: string;
+          email_token: string;
+          status: string;
+          next_payment_date: string | null;
+          createdAt: string;
+          plan?: { plan_code?: string };
+        }[]
+      >('GET', `/subscription?customer=${customerId}&perPage=100&page=${page}`);
+      for (const x of data)
+        out.push({
+          code: x.subscription_code,
+          emailToken: x.email_token,
+          planCode: x.plan?.plan_code ?? '',
+          status: x.status,
+          nextPaymentDate: x.next_payment_date ? new Date(x.next_payment_date) : null,
+          createdAt: new Date(x.createdAt),
+        });
+      if (!data.length || page >= (meta?.pageCount ?? 1)) return out;
+    }
+  }
+
   async nextPaymentDate(code: string): Promise<Date | null> {
     const d = await this.call<{ next_payment_date: string | null }>(
       'GET',
@@ -165,25 +206,36 @@ export class PaystackDriver implements PaymentsDriver {
    * wording can include card details); network or 5xx → 502.
    */
   private async call<T>(method: 'GET' | 'POST', path: string, body?: object): Promise<T> {
-    const started = Date.now();
-    let res: Response;
-    try {
-      res = await fetch(`${this.baseUrl}${path}`, {
-        method,
-        headers: {
-          Authorization: `Bearer ${this.secretKey}`,
-          ...(body ? { 'Content-Type': 'application/json' } : {}),
-        },
-        body: body ? JSON.stringify(body) : undefined,
-        signal: AbortSignal.timeout(20_000),
-      });
-    } catch {
-      this.onCall(method, path, 'error', Date.now() - started);
-      throw unavailable();
+    return (await this.request<T>(method, path, body)).data;
+  }
+
+  private async request<T>(method: 'GET' | 'POST', path: string, body?: object) {
+    let res!: Response;
+    for (let attempt = 0; ; attempt++) {
+      const started = Date.now();
+      try {
+        res = await fetch(`${this.baseUrl}${path}`, {
+          method,
+          headers: {
+            Authorization: `Bearer ${this.secretKey}`,
+            ...(body ? { 'Content-Type': 'application/json' } : {}),
+          },
+          body: body ? JSON.stringify(body) : undefined,
+          signal: AbortSignal.timeout(20_000),
+        });
+      } catch {
+        this.onCall(method, path, 'error', Date.now() - started);
+        throw unavailable();
+      }
+      this.onCall(method, path, res.status, Date.now() - started);
+      // Rate limited: nothing was done, so waiting and asking again is safe (Retry-After if given).
+      if (res.status !== 429 || attempt >= MAX_429_RETRIES) break;
+      const after = Number(res.headers.get('retry-after'));
+      await pause(after > 0 ? Math.min(after, 30) * 1000 : 1000 * 2 ** attempt);
     }
-    this.onCall(method, path, res.status, Date.now() - started);
-    const json = (await res.json().catch(() => null)) as Envelope<T> | null;
-    if (res.status >= 500 || !json) throw unavailable();
+    const json = (await res.json().catch(() => null)) as
+      (Envelope<T> & { meta?: { pageCount?: number } }) | null;
+    if (res.status >= 500 || res.status === 429 || !json) throw unavailable();
     if (!res.ok || !json.status) {
       throw new AppError(
         'PAYMENT_FAILED',
@@ -191,9 +243,12 @@ export class PaystackDriver implements PaymentsDriver {
         'Paystack could not complete that. Nothing was charged.',
       );
     }
-    return json.data;
+    return json;
   }
 }
+
+const MAX_429_RETRIES = 4;
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const card = (a: PaystackAuthorization): SavedCard => ({
   code: a.authorization_code,
