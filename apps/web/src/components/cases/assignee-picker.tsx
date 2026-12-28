@@ -195,7 +195,7 @@ export function AssigneePicker({
 
       {!others ? (
         <p className="text-sm text-muted-foreground">
-          Assigning colleagues comes with the Firm plan.
+          Assigning colleagues comes with the Chambers plan and higher.
         </p>
       ) : null}
       {error ? <p className="text-sm text-destructive">{error}</p> : null}

@@ -25,6 +25,8 @@ interface PlanBase {
   features: readonly PlanFeature[];
   /** Plan card lines after "N people" and "N GB of documents". */
   cardLines: readonly string[];
+  /** Card lines for things not built yet: shown with a "Coming soon" tag. */
+  soonLines?: readonly string[];
   badge?: string;
 }
 
@@ -66,6 +68,7 @@ const BASE: Record<Plan, PlanBase> = {
     storageBytes: 25 * GB,
     features: ['TEAM'],
     cardLines: ['Everything in Chambers'],
+    soonLines: ['Client update links (no login)'],
   },
   PRO: {
     label: 'Pro',
@@ -74,7 +77,8 @@ const BASE: Record<Plan, PlanBase> = {
     seats: 30,
     storageBytes: 100 * GB,
     features: ['TEAM', 'ANALYTICS'],
-    cardLines: ['Everything in Firm', 'Analytics dashboard (coming soon)'],
+    cardLines: ['Everything in Firm'],
+    soonLines: ['Analytics dashboard'],
   },
   ENTERPRISE: {
     label: 'Enterprise',

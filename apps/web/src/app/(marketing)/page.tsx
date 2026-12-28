@@ -335,7 +335,7 @@ export default function HomePage() {
               },
               {
                 q: 'I practise alone. Is Gaskiya for me?',
-                a: 'Yes. Choose “Just me” when you sign up. The Solo plan is for one lawyer, and you can move to the Firm plan when you take on colleagues.',
+                a: 'Yes. Choose “Just me” when you sign up. The Solo plan is for one lawyer, and you can move to the Chambers plan when you take on colleagues.',
               },
               {
                 q: 'Can my staff see every case?',

@@ -9,7 +9,7 @@ import {
   type MembersResponse,
   type RemovalPreview,
   Role,
-  planHasTeam,
+  planHas,
   ROLE_LABEL,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -168,14 +168,14 @@ export default function MembersPage() {
         </TabsContent>
 
         <TabsContent value="invite">
-          {planHasTeam(firm.plan) ? (
+          {planHas(firm.plan, 'TEAM') ? (
             <InviteForm full={full} onDone={refresh} onShowPending={() => setTab('pending')} />
           ) : (
             <Card className="px-5 py-5 text-sm sm:px-6">
-              <p className="font-semibold">Inviting your team needs the Firm plan</p>
+              <p className="font-semibold">Inviting your team needs the Chambers plan</p>
               <p className="mt-1 text-muted-foreground">
-                The Solo plan is for one person. Move to Firm or Pro to invite lawyers and staff and
-                assign them to cases.
+                The Solo plan is for one person. Move to Chambers or higher to invite lawyers and
+                staff and assign them to cases.
               </p>
               <Button asChild className="mt-4">
                 <Link href="/settings/billing">See plans</Link>
