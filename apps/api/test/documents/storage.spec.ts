@@ -284,3 +284,20 @@ describe('Storage warnings re-arm when space is freed; a weekly reminder at 95%'
     expect(sent(full.adminEmail, 'storage.reminder')).toHaveLength(2);
   });
 });
+
+describe('Usage above the upload area', () => {
+  it('everyone who can upload sees the firm’s total and limit (Trash included), nothing more', async () => {
+    const f = await h.newFirm();
+    const lawyer = await h.join(f.admin, f.slug, 'LAWYER', 'Bola Lawyer');
+    const kase = await addCase(f.admin, { assigneeIds: [lawyer.membershipId] });
+    const other = await addCase(f.admin); // not the lawyer's: still counts in the firm's total
+    await upload(f.admin, kase.id, pdf);
+    const t = await upload(f.admin, other.id, docx);
+    await f.admin.delete(`/documents/${t.id}`);
+    const res = await lawyer.person.get(`/cases/${kase.id}/documents`);
+    expect(res.body.storage).toEqual({
+      usedBytes: pdf.data.length + docx.data.length,
+      limitBytes: TRIAL.storageBytes,
+    });
+  });
+});

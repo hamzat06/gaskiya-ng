@@ -70,13 +70,24 @@ export default function StoragePage() {
                 <Link href="/trash" className="font-medium text-emerald-strong hover:underline">
                   Trash
                 </Link>
-                , freed when it is deleted for good
+                , freed when it is deleted for good (Delete forever or Empty Trash there)
               </>
             ) : null}
           </p>
           {share >= 0.9 ? (
             <Alert>
-              Your firm is close to its storage limit. Empty Trash, or move to a bigger plan.
+              {share >= 1
+                ? 'Your firm’s storage is full: nobody can upload documents.'
+                : 'Your firm is close to its storage limit.'}{' '}
+              Free space by deleting documents for good in{' '}
+              <Link href="/trash" className="font-medium underline">
+                Trash
+              </Link>{' '}
+              (documents in Trash still count), or{' '}
+              <Link href="/settings/billing" className="font-medium underline">
+                move to a bigger plan
+              </Link>
+              .
             </Alert>
           ) : null}
           {u.limitBytes ? (

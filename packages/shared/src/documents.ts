@@ -95,7 +95,18 @@ export const SCAN_STATUS_LABEL: Record<ScanStatus, string> = {
   NOT_SCANNED: 'Not scanned',
 };
 
-export const CaseDocumentsResponse = z.object({ documents: z.array(CaseDocument) });
+/** The firm's storage, shown above the upload area to everyone who can upload. */
+export const FirmStorage = z.object({
+  usedBytes: z.number().int(),
+  /** Null: no limit on the plan. */
+  limitBytes: z.number().int().nullable(),
+});
+export type FirmStorage = z.infer<typeof FirmStorage>;
+
+export const CaseDocumentsResponse = z.object({
+  documents: z.array(CaseDocument),
+  storage: FirmStorage,
+});
 export type CaseDocumentsResponse = z.infer<typeof CaseDocumentsResponse>;
 
 /** A link on the API (a path; the web app adds the API's address). Works for 5 minutes. */

@@ -5,6 +5,7 @@ import {
   type CaseDocumentsResponse,
   DOCUMENT_TYPE_LABEL,
   DocumentType,
+  type FirmStorage,
   formatBytes,
   formatDate,
   MAX_UPLOAD_BYTES,
@@ -28,9 +29,10 @@ import {
   Upload,
   X,
 } from 'lucide-react';
+import Link from 'next/link';
 import { useId, useRef, useState } from 'react';
 import { errorText } from '@/components/cases/data';
-import { useReadOnly } from '@/components/firm/firm-context';
+import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -128,6 +130,9 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
             ? (e.fields?.file?.[0] ?? e.message)
             : 'Upload failed. Please try again.';
         update(p.key, { status: 'error', error: msg });
+        // Full: the storage line above shows it, with where to free space.
+        if (e instanceof ApiError && e.code === 'STORAGE_LIMIT')
+          await qc.invalidateQueries({ queryKey: ['documents', caseId] });
       }
     };
     await Promise.all(
@@ -155,6 +160,7 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
 
         {readOnly ? null : (
           <div className="border-b border-border px-5 py-4 sm:px-6">
+            {q.data ? <StorageLine storage={q.data.storage} /> : null}
             <div
               onDragOver={(e) => {
                 e.preventDefault();
@@ -294,6 +300,72 @@ export function CaseDocuments({ caseId }: { caseId: string }) {
         ) : null}
       </Card>
     </section>
+  );
+}
+
+/**
+ * "Firm storage: 18 GB of 25 GB" above the upload area (SPEC "Documents", storage). Near or at
+ * the limit it says what to do: Admins get links to Trash and Settings → Storage.
+ */
+function StorageLine({ storage }: { storage: FirmStorage }) {
+  const { firm } = useFirm();
+  const isAdmin = firm.membership.role === 'ADMIN';
+  const { usedBytes: used, limitBytes: limit } = storage;
+  const share = limit ? used / limit : 0;
+  const full = limit !== null && used >= limit;
+  const tone = full || share >= 0.95 ? 'text-destructive' : 'text-muted-foreground';
+  return (
+    <div className="mb-3 text-[0.8125rem]">
+      <p className={cn('flex flex-wrap items-center gap-x-2 gap-y-1', tone)}>
+        <span>
+          <span className="font-medium text-foreground">Firm storage:</span>{' '}
+          {limit
+            ? `${formatBytes(used)} of ${formatBytes(limit)}`
+            : `${formatBytes(used)} (no limit on your plan)`}
+          {full ? ' · full: new uploads are blocked' : share >= 0.95 ? ' · almost full' : ''}
+        </span>
+        {limit && share >= 0.8 ? (
+          isAdmin ? (
+            <span className="flex gap-3">
+              <Link href="/trash" className="font-medium text-emerald-strong hover:underline">
+                Free space in Trash
+              </Link>
+              <Link
+                href="/settings/storage"
+                className="font-medium text-emerald-strong hover:underline"
+              >
+                Storage
+              </Link>
+            </span>
+          ) : (
+            <span>Ask an Admin to free space.</span>
+          )
+        ) : null}
+      </p>
+      {limit ? (
+        <div
+          role="progressbar"
+          aria-label="Firm storage used"
+          aria-valuenow={Math.min(100, Math.round(share * 100))}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuetext={`${Math.min(100, Math.round(share * 100))} percent used`}
+          className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
+        >
+          <div
+            className={cn(
+              'h-full rounded-full',
+              share >= 0.9
+                ? 'bg-destructive'
+                : share >= 0.75
+                  ? 'bg-champagne'
+                  : 'bg-emerald-strong',
+            )}
+            style={{ width: `${Math.min(100, Math.max(share * 100, used ? 1 : 0))}%` }}
+          />
+        </div>
+      ) : null}
+    </div>
   );
 }
 

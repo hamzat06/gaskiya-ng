@@ -94,16 +94,26 @@ export class DocumentsService {
   async list(caseId: string): Promise<CaseDocumentsResponse> {
     const me = currentMember();
     await this.findCase(this.prisma.db, me, caseId);
-    const rows = await this.prisma.db.document.findMany({
-      where: { caseId, deletedAt: null },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      select: documentSelect,
-    });
+    const [rows, used] = await Promise.all([
+      this.prisma.db.document.findMany({
+        where: { caseId, deletedAt: null },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        select: documentSelect,
+      }),
+      usedBytes(this.prisma.db),
+    ]);
     const label = await authorLabels(
       this.prisma.db,
       rows.map((d) => d.uploadedById),
     );
-    return { documents: rows.map((d) => toDocument(d, me, label)) };
+    return {
+      documents: rows.map((d) => toDocument(d, me, label)),
+      // The firm's total only (no file names or cases): shown above the upload area.
+      storage: {
+        usedBytes: used,
+        limitBytes: storageLimit(me.firm.plan, me.firm.subscriptionStatus),
+      },
+    };
   }
 
   async upload(
