@@ -24,6 +24,7 @@ import {
   formatDate,
   formatDateTime,
   OPS_FIRM_SORT_DIR,
+  OPS_SIGN_IN_ACTIONS,
   seatLimit,
   storageLimit,
 } from '@gaskiya/shared';
@@ -673,7 +674,8 @@ export class OpsReadService implements OnModuleDestroy {
           firmId: { in: ids },
           userId: { not: null },
           action: { in: [...WORK_ACTIONS, SIGN_IN_ACTION] },
-          createdAt: { gte: ago(7), lte: now },
+          // The last 7 Lagos days, today included: the same as the firm page's first week.
+          createdAt: { gte: lagosInstant(addDays(lagosDateKey(now), -6), '00:00'), lte: now },
         },
         _count: { _all: true },
       }),
@@ -709,25 +711,27 @@ export class OpsReadService implements OnModuleDestroy {
     return out;
   }
 
-  /** The firm page's last 8 weeks: 7-day windows ending now, newest first. */
+  /** The firm page's last 8 weeks: 7 Lagos days each, today in the first; no overlap, no gap. */
   private async weeks(id: string, now: Date): Promise<OpsFirmDetail['weeks']> {
-    const WEEK = 7 * DAY;
-    const since = new Date(now.getTime() - 8 * WEEK);
+    const today = lagosDateKey(now);
+    const end = lagosInstant(addDays(today, 1), '00:00');
+    const since = lagosInstant(addDays(today, -55), '00:00');
+    // Lagos has no daylight saving, so each week is exactly 604,800 seconds.
     const rows = await this.db.$queryRaw<{ w: number; action: string; n: bigint }[]>`
-      select floor(extract(epoch from (${now}::timestamptz - created_at)) / 604800)::int as w,
+      select floor(extract(epoch from (${end}::timestamptz - created_at)) / 604800)::int as w,
              action, count(*) as n
         from audit_logs
        where firm_id = ${id}::uuid and user_id is not null
          and action = any(${[...WORK_ACTIONS, SIGN_IN_ACTION]}::text[])
-         and created_at > ${since} and created_at <= ${now}
+         and created_at >= ${since} and created_at < ${end}
        group by 1, 2`;
     return Array.from({ length: 8 }, (_, w) => {
       const mine = rows.filter((r) => r.w === w);
       const n = (pred: (a: string) => boolean) =>
         mine.filter((r) => pred(r.action)).reduce((a, r) => a + Number(r.n), 0);
       return {
-        from: new Date(now.getTime() - (w + 1) * WEEK).toISOString(),
-        to: new Date(now.getTime() - w * WEEK).toISOString(),
+        from: addDays(today, -6 - 7 * w),
+        to: addDays(today, -7 * w),
         hearings: n((a) => a === HEARING_RECORDED),
         cases: n((a) => a === CASE_ADDED),
         work: n((a) => a !== SIGN_IN_ACTION),
@@ -1000,6 +1004,11 @@ export class OpsReadService implements OnModuleDestroy {
       where: {
         ...(query.firmId ? { firmId: query.firmId } : {}),
         ...(query.before ? { id: { lt: query.before } } : {}),
+        ...(query.kind === 'signins'
+          ? { action: { in: OPS_SIGN_IN_ACTIONS } }
+          : query.kind === 'actions'
+            ? { action: { notIn: OPS_SIGN_IN_ACTIONS } }
+            : {}),
       },
       orderBy: { id: 'desc' },
       take: take + 1,

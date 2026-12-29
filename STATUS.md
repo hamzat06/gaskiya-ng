@@ -228,6 +228,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 
 ### Verify on staging
 
+- [ ] Backups: the API's start log says `Backup tools: Postgres 17 (…)` (the major version must match the database; staging refuses to start otherwise). Then `backup:now` and `backup:restore-check` on staging: the restore check compares every table and drops its scratch database. Record the date in README "Restore test".
 - [ ] `ops:create-operator` refuses a known test password with `NODE_ENV=production` (local runs stop earlier on missing production settings; the same refusal in the password forms is tested).
 - [ ] A real production boot refuses to start while an account uses a known test password, and starts with `ALLOW_TEST_PASSWORD_ACCOUNTS=true` (tested as a function, not by booting).
 

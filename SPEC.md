@@ -296,6 +296,15 @@ Design and insight pass (decided 29 Dec 2026):
 - [x] **Tables:** sortable columns, sticky header, empty states, skeleton loading, numbers right-aligned in ₦, dates like "Tue 14 Jan 2027"; brand look; works at 390 px. One table for Firms (sorted by the API: name, created, trial ends, last work, storage), Operations, Activity, Enquiries and payment history; on a phone rows stack and sorting is a list.
 - [x] Tests: each attention rule; snapshot upsert and backfill; metrics and funnel; the marked-data test covers the new endpoints.
 
+Console fixes (decided 29 Dec 2026):
+
+- [x] Changes read "Up 522 since Sun 29 Nov" (colour by good or bad news); a sparkline needs 2 days of figures; the hover figure sits in its own line above the chart.
+- [x] Firm page weeks: 7 Lagos days each, today in the first ("Last 7 days"), no overlap, no gap; the Firms list's 7-day counts match the first week.
+- [x] Activity filter: Actions (default), Sign-ins, All.
+- [x] Test firms: every firm before launch is a test firm, every firm in production is real, so the console has no test-firm filter. Firms signed up on development or staging (and the demo) are marked `isTest`; production refuses to start while one exists.
+- [x] Renewal guard: customer codes made by the local fake payments driver are never sent to Paystack (dev data only; staging and production run only on Paystack).
+- [x] Backups use `pg_dump`/`pg_restore` of the database's major version, checked at start (staging and production refuse to start otherwise) and before every backup and restore check.
+
 ### Case update link for clients (after invoicing)
 
 A Bolt-style link a firm can send a client to follow one case, with no account. Added 28 Dec 2026; the full client portal stays in Phase 3.

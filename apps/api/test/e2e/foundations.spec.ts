@@ -42,7 +42,9 @@ describe('GET /health', () => {
 
   it('needs no login and reveals no firm data', async () => {
     const res = await request(app.getHttpServer()).get('/health').set('x-firm-slug', 'somefirm');
-    expect(Object.keys(res.body).sort()).toEqual(['checks', 'status', 'time']);
+    // databaseName only in development and test (browser checks confirm their own database).
+    expect(Object.keys(res.body).sort()).toEqual(['checks', 'databaseName', 'status', 'time']);
+    expect(res.body.databaseName).toMatch(/_test$/);
   });
 });
 

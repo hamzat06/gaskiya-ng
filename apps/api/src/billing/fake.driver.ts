@@ -3,6 +3,9 @@ import type { PaymentsDriver, ProviderSubscription, VerifiedCharge } from './pay
 import { planCodeOverride } from './plan-code-source.js';
 import type { PlanKey } from './plan-codes.js';
 
+/** Customer codes this driver makes. Paystack never issues one like it. */
+export const FAKE_CUSTOMER_PREFIX = 'CUS_fake_';
+
 /** Signs the fake driver's webhooks. Tests sign events with it; it never protects real money. */
 export const FAKE_WEBHOOK_KEY = 'fake-paystack-webhook-key';
 
@@ -68,8 +71,8 @@ export class FakePaymentsDriver implements PaymentsDriver {
     return Promise.resolve({
       status,
       amountKobo: c?.amountKobo ?? 0,
-      customerCode: c ? `CUS_fake_${c.email}` : null,
-      customerId: c ? fakeCustomerId(`CUS_fake_${c.email}`) : null,
+      customerCode: c ? `${FAKE_CUSTOMER_PREFIX}${c.email}` : null,
+      customerId: c ? fakeCustomerId(`${FAKE_CUSTOMER_PREFIX}${c.email}`) : null,
       email: c?.email ?? null,
       card:
         status === 'success'

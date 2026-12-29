@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { env } from '../config/env.js';
 
@@ -24,9 +25,67 @@ export function databaseName(databaseUrl: string): string {
   return decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
 }
 
+/** Set once checkPgTools has found the tools that match the database. */
+let found: string | null | undefined;
+
 function bin(name: string): string {
-  const dir = env().PG_BIN_DIR;
+  const dir = found !== undefined ? found : env().PG_BIN_DIR;
   return dir ? join(dir, name) : name;
+}
+
+/** Where Postgres N's tools usually live: Homebrew (Apple silicon, Intel) and Debian. */
+const COMMON_DIRS = (major: number) => [
+  `/opt/homebrew/opt/postgresql@${major}/bin`,
+  `/usr/local/opt/postgresql@${major}/bin`,
+  `/usr/lib/postgresql/${major}/bin`,
+];
+
+async function toolMajor(dir: string | null): Promise<number | null> {
+  const out = await new Promise<string>((resolve) => {
+    const child = spawn(dir ? join(dir, 'pg_dump') : 'pg_dump', ['--version'], {
+      env: { PATH: process.env.PATH },
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    let o = '';
+    child.stdout.on('data', (d: Buffer) => (o += d.toString()));
+    child.on('error', () => resolve(''));
+    child.on('close', () => resolve(o));
+  });
+  const m = /\(PostgreSQL\) (\d+)/.exec(out);
+  return m ? Number(m[1]) : null;
+}
+
+/**
+ * pg_dump refuses a database of a newer major version ("server version mismatch"), and a newer
+ * pg_dump makes dumps an older pg_restore can't read. So the backup tools must be the database's
+ * major version. Uses PG_BIN_DIR when set (it must match), else the tools on PATH, else a usual
+ * install place for that version. Throws a message that says what to set.
+ */
+export async function checkPgTools(
+  serverMajor: number,
+): Promise<{ dir: string | null; major: number }> {
+  const set = env().PG_BIN_DIR || null;
+  const tried: string[] = [];
+  for (const dir of set ? [set] : [null, ...COMMON_DIRS(serverMajor)]) {
+    if (dir && !existsSync(join(dir, 'pg_dump'))) continue;
+    const major = await toolMajor(dir);
+    tried.push(`${dir ?? 'PATH'}: ${major ?? 'not found'}`);
+    if (major === serverMajor) {
+      found = dir;
+      return { dir, major };
+    }
+  }
+  throw new Error(
+    `Backups need pg_dump ${serverMajor} to match the database (Postgres ${serverMajor}); found ${tried.join(', ') || 'none'}. ` +
+      (set
+        ? `PG_BIN_DIR points at other tools: set it to the Postgres ${serverMajor} bin folder.`
+        : `Install the Postgres ${serverMajor} client tools, or set PG_BIN_DIR to their bin folder (for example /opt/homebrew/opt/postgresql@${serverMajor}/bin).`),
+  );
+}
+
+/** The database's major version, asked with psql-free SQL by the caller's own connection. */
+export function majorOf(serverVersionNum: string | number): number {
+  return Math.floor(Number(serverVersionNum) / 10000);
 }
 
 /** Runs a Postgres tool. Rejects with its last lines of error output (never the environment). */

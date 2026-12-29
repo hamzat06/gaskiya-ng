@@ -86,11 +86,11 @@ export default function EnquiriesPage() {
             key: 'contact',
             header: 'Contact',
             cell: (e) => (
-              <div className="md:min-w-[12rem]">
+              <div className="md:min-w-[17rem]">
                 <p>{e.name}</p>
                 <a
                   href={`mailto:${e.email}`}
-                  className="font-medium break-all text-emerald-strong hover:underline"
+                  className="font-medium [overflow-wrap:anywhere] text-emerald-strong hover:underline md:[overflow-wrap:normal]"
                 >
                   {e.email}
                 </a>

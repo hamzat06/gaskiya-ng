@@ -68,7 +68,7 @@ export const OPS_HEALTH_LABEL: Record<OpsHealth, string> = {
 export const OpsFirmHealth = z.object({
   /** Null for a firm that isn't open (expired, cancelled or closed): its status says enough. */
   status: OpsHealth.nullable(),
-  /** Counts for the last 7 days. */
+  /** Counts for the last 7 Lagos days, today included (the firm page's first week). */
   work7: z.number(),
   hearings7: z.number(),
   cases7: z.number(),
@@ -172,11 +172,15 @@ export const OpsFirmDetail = OpsFirmRow.extend({
   guardAlerts: z.array(z.object({ action: z.string(), at: z.iso.datetime() })),
   /** Trial extension is offered (on trial, or expired without ever paying). */
   canExtendTrial: z.boolean(),
-  /** The last 8 weeks, newest first: 7-day windows ending now. Counts only. */
+  /**
+   * The last 8 weeks, newest first: 7 Lagos days each, today in the first, no overlap and no gap
+   * ("23–29 Dec", then "16–22 Dec"). Counts only.
+   */
   weeks: z.array(
     z.object({
-      from: z.iso.datetime(),
-      to: z.iso.datetime(),
+      /** Lagos dates, both included. */
+      from: z.string(),
+      to: z.string(),
       hearings: z.number(),
       cases: z.number(),
       work: z.number(),
@@ -433,7 +437,21 @@ export const OpsAuditEntry = z.object({
 });
 export type OpsAuditEntry = z.infer<typeof OpsAuditEntry>;
 
+/** Sign-in entries on Activity; everything else is an action (decided 29 Dec 2026). */
+export const OPS_SIGN_IN_ACTIONS = [
+  'ops.signed_in',
+  'ops.sign_in_failed',
+  'ops.signed_out',
+  'ops.two_step_set_up',
+  'ops.session_reuse',
+];
+
+export const OpsActivityKind = z.enum(['actions', 'signins', 'all']);
+export type OpsActivityKind = z.infer<typeof OpsActivityKind>;
+
 export const OpsAuditQuery = z.object({
+  /** Actions (the default), sign-ins, or all. */
+  kind: OpsActivityKind.default('actions'),
   /** Entries older than this id (the next page). */
   before: z.uuid().optional(),
   firmId: z.uuid().optional(),

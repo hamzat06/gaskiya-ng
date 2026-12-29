@@ -7,6 +7,7 @@ import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BillingService, RenewalBusyError } from './billing.service.js';
+import { FAKE_CUSTOMER_PREFIX } from './fake.driver.js';
 import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 /** Between firms in the renewal guard sweep (none in tests, which call the job directly). */
@@ -105,8 +106,19 @@ export class BillingProcessor extends WorkerHost {
    */
   async guardAll(now = new Date(), pauseMs = GUARD_PAUSE_MS): Promise<number> {
     // Unscoped on purpose: finds the firms, then acts as each.
+    // Codes the local fake driver made (dev data from before Paystack's test key was set) mean
+    // nothing to Paystack: asking about them only fails. Never seen on staging or production,
+    // which run only on Paystack (config/env.ts).
+    const onPaystack = env().PAYMENTS_DRIVER === 'paystack';
     const firms = await this.prisma.unscoped.firm.findMany({
-      where: { subscription: { paystackCustomerCode: { not: null } } },
+      where: {
+        subscription: {
+          paystackCustomerCode: { not: null },
+          ...(onPaystack
+            ? { NOT: { paystackCustomerCode: { startsWith: FAKE_CUSTOMER_PREFIX } } }
+            : {}),
+        },
+      },
       select: { id: true, slug: true, plan: true, subscriptionStatus: true },
       orderBy: { createdAt: 'asc' },
     });

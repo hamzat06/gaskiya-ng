@@ -42,7 +42,7 @@ export default function OperationsPage() {
             />
             <CardContent>
               <div
-                className="relative flex h-40 items-end gap-[3px]"
+                className="relative flex h-40 items-end gap-[3px] border-b border-border-strong"
                 role="img"
                 aria-label={`Emails per day for 30 days. Highest ${Math.max(...o.email.days.map((d) => d.sent))}, limit ${o.email.limit}.`}
               >
@@ -66,7 +66,8 @@ export default function OperationsPage() {
                           ? 'flex-1 rounded-t bg-champagne'
                           : 'flex-1 rounded-t bg-emerald'
                     }
-                    style={{ height: `${Math.max(2, (d.sent / top) * 100)}%` }}
+                    // No bar on a day with no emails; the baseline stays.
+                    style={{ height: d.sent ? `${Math.max(2, (d.sent / top) * 100)}%` : 0 }}
                     aria-hidden
                   />
                 ))}

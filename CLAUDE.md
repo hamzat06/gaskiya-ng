@@ -128,12 +128,16 @@ gaskiya-ng/
   documents, hearings).
 - Auth tests: verification enforced, invite flow, refresh-token reuse detection, generic login errors.
 - Use a separate test database. Never run tests against production.
+- Browser checks run against their own database (`pnpm dev:e2e`, `gaskiya_e2e_test`), never the developer's
+  database and never the API tests' one (it is emptied on every run). `GET /health` shows `databaseName` in
+  development and test; check it before a browser run.
 
 ## Environment variables (names only; values live in Railway/Vercel and local `.env`)
 
 ```
 # api
-NODE_ENV, PORT, DATABASE_URL, TEST_DATABASE_URL (tests; name must end in _test), REDIS_URL,
+NODE_ENV, PORT, DATABASE_URL, TEST_DATABASE_URL (tests; name must end in _test),
+E2E_DATABASE_URL (optional; browser checks, ends in _e2e_test; default: the test server's <name>_e2e_test), REDIS_URL,
 JWT_ACCESS_SECRET, JWT_REFRESH_SECRET, TOTP_ENCRYPTION_KEY (required on staging/production),
 TOTP_ENCRYPTION_KEY_PREVIOUS (only while changing that key: README "Changing the two-step key"),
 COOKIE_DOMAIN=.gaskiya.ng, COOKIE_SECURE, APP_BASE_DOMAIN=gaskiya.ng, WEB_ORIGIN_PATTERN, WEB_BASE_URL,

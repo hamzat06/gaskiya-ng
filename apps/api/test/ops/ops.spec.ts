@@ -465,11 +465,32 @@ describe('actions: reason required, audited, insert-only log', () => {
 
   it('Activity lists entries newest first, with pages', async () => {
     const c = await signIn();
-    const r = await c.get('/ops/activity');
+    const r = await c.get('/ops/activity?kind=all');
     expect(r.status).toBe(200);
     expect(r.body.entries.length).toBeGreaterThan(5);
     const ids = r.body.entries.map((e: { id: string }) => e.id);
     expect([...ids].sort().reverse()).toEqual(ids);
+  });
+
+  it('Activity filter: actions by default, sign-ins, or all', async () => {
+    const c = await signIn();
+    type E = { action: string };
+    const signIns = [
+      'ops.signed_in',
+      'ops.sign_in_failed',
+      'ops.signed_out',
+      'ops.two_step_set_up',
+      'ops.session_reuse',
+    ];
+    const actions: E[] = (await c.get('/ops/activity')).body.entries;
+    expect(actions.length).toBeGreaterThan(0);
+    expect(actions.some((e) => signIns.includes(e.action))).toBe(false);
+    const only: E[] = (await c.get('/ops/activity?kind=signins')).body.entries;
+    expect(only.length).toBeGreaterThan(0);
+    expect(only.every((e) => signIns.includes(e.action))).toBe(true);
+    const all: E[] = (await c.get('/ops/activity?kind=all')).body.entries;
+    expect(all.length).toBeGreaterThanOrEqual(Math.min(50, actions.length + only.length));
+    expect((await c.get('/ops/activity?kind=nonsense')).status).toBe(400);
   });
 });
 
@@ -766,9 +787,12 @@ describe('insights', () => {
     type Row = { id: string; name: string; health: Record<string, unknown> };
     const rows: Row[] = res.body.firms;
     const of = (id: string) => rows.find((r) => r.id === id)!.health;
+    // Counts cover the last 7 Lagos days; the note at "7 days less an hour" may fall before them.
+    const weekStart = lagosInstant(addDays(lagosDateKey(), -6), '00:00').getTime();
+    const edgeIn = now - (7 * DAY - HOUR) >= weekStart ? 1 : 0;
     expect(of(ids.fresh)).toMatchObject({
       status: 'HEALTHY',
-      work7: 4,
+      work7: 3 + edgeIn,
       cases7: 1,
       hearings7: 2,
       signIns7: 1,
@@ -787,9 +811,15 @@ describe('insights', () => {
     // Eight weekly rows, newest first.
     const weeks = (await c.get(`/ops/firms/${ids.fresh}`)).body.weeks;
     expect(weeks).toHaveLength(8);
-    expect(weeks[0]).toMatchObject({ cases: 1, hearings: 2, work: 4, signIns: 1 });
-    expect(weeks[1]).toMatchObject({ cases: 1, work: 1, signIns: 0 });
-    expect(Date.parse(weeks[0].to)).toBeGreaterThan(Date.parse(weeks[1].to));
+    expect(weeks[0]).toMatchObject({ cases: 1, hearings: 2, work: 3 + edgeIn, signIns: 1 });
+    expect(weeks[1]).toMatchObject({ cases: 1, work: 2 - edgeIn, signIns: 0 });
+    // Lagos dates: today in the first week; each week 7 days, no overlap, no gap.
+    const today = lagosDateKey();
+    expect(weeks[0]).toMatchObject({ from: addDays(today, -6), to: today });
+    for (let i = 1; i < 8; i++) {
+      expect(weeks[i].to).toBe(addDays(weeks[i - 1].from, -1));
+      expect(weeks[i].from).toBe(addDays(weeks[i].to, -6));
+    }
 
     // Filter by health; the Dashboard counts open firms by health.
     const risk = (await c.get('/ops/firms?q=Hlth&health=AT_RISK&sort=name')).body;
@@ -842,6 +872,21 @@ describe('insights', () => {
     });
     expect(await names('trialEnds=7d&sort=trialEnds')).toEqual(['Srt c']);
     expect(await names('trialEnds=7d&status=ACTIVE')).toEqual([]);
+  });
+
+  it('production never holds test firms: signup leaves the flag off; start-up refuses them', async () => {
+    const { signupIsTest, assertNoTestFirms } = await import('../../src/config/test-firm-check.js');
+    expect(signupIsTest('production')).toBe(false);
+    expect(signupIsTest('test')).toBe(false);
+    expect(signupIsTest('development')).toBe(true);
+    expect(signupIsTest('staging')).toBe(true);
+    const { firm } = await h.newFirm();
+    expect((await unscoped.firm.findUniqueOrThrow({ where: { id: firm.id } })).isTest).toBe(false);
+    await unscoped.firm.update({ where: { id: firm.id }, data: { isTest: true } });
+    await expect(assertNoTestFirms(unscoped, 'production')).rejects.toThrow(
+      /Refusing to start: \d+ firm\(s\) are marked as test firms/,
+    );
+    await expect(assertNoTestFirms(unscoped, 'staging')).resolves.toBeUndefined();
   });
 
   it('the email count starts at midnight Lagos, not 09:00', async () => {

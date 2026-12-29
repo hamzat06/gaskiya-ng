@@ -525,6 +525,7 @@ async function main() {
             city: 'Lagos',
             state: 'Lagos',
             signupType: 'FIRM',
+            isTest: true,
             subscriptionStatus: 'TRIAL',
             trialEndsAt: new Date(Date.now() + 11 * DAY),
             onboardingCompleted: true,

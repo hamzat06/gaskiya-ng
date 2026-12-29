@@ -111,3 +111,26 @@ describe.skipIf(!canDump)('nightly backup and restore check', () => {
     await expect(svc.restoreCheck()).rejects.toThrow(/live database/);
   });
 });
+
+describe('backup tools match the database (29 Dec 2026)', () => {
+  it('a pg_dump of another major version is refused with what to set', async () => {
+    const pg16 = '/opt/homebrew/opt/postgresql@16/bin';
+    if (!existsSync(join(pg16, 'pg_dump')) || !canDump) return; // needs both versions installed
+    const { checkPgTools } = await import('../../src/backups/pg-tools.js');
+    over.PG_BIN_DIR = pg16;
+    try {
+      await expect(checkPgTools(17)).rejects.toThrow(
+        /Backups need pg_dump 17 to match the database \(Postgres 17\); found .*: 16\. PG_BIN_DIR points at other tools/,
+      );
+    } finally {
+      over.PG_BIN_DIR = binDir;
+    }
+  });
+
+  it('finds tools of the database’s version, and the service checks before dumping', async () => {
+    if (!canDump) return;
+    const svc = new BackupsService(process.env.TEST_DATABASE_URL ?? process.env.DATABASE_URL);
+    const v = await svc.checkTools();
+    expect(v.server).toBeGreaterThanOrEqual(16);
+  });
+});

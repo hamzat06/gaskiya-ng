@@ -26,7 +26,8 @@
     "ops:create-operator": "tsx src/cli/ops-create-operator.ts",
     "ops:reset-two-step": "tsx src/cli/ops-reset-two-step.ts",
     "passwords:flag-test": "tsx src/cli/passwords-flag-test.ts",
-    "metrics:backfill": "tsx src/cli/metrics-backfill.ts"
+    "metrics:backfill": "tsx src/cli/metrics-backfill.ts",
+    "dev:clean-firms": "tsx src/cli/dev-clean-firms.ts"
   },
   "dependencies": {
     "@gaskiya/shared": "workspace:*",

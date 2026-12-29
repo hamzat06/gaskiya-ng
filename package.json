@@ -12,6 +12,7 @@
     "services:up": "docker compose up -d --wait",
     "services:down": "docker compose stop",
     "build:shared": "pnpm --filter @gaskiya/shared build",
+    "dev:e2e": "docker compose up -d --wait && pnpm build:shared && node scripts/dev-e2e.mjs",
     "dev:api": "pnpm build:shared && pnpm --filter @gaskiya/api dev",
     "dev:web": "pnpm build:shared && pnpm --filter @gaskiya/web dev",
     "build:api": "pnpm build:shared && pnpm --filter @gaskiya/api build",

@@ -48,7 +48,7 @@ type Props<T> = {
   loadingRows?: number;
   /** Plain table with no card around it (inside another card). */
   bare?: boolean;
-  /** Tall tables scroll inside with the header kept in view. */
+  /** A table inside a card that should scroll on its own (most don't: the page scrolls). */
   maxHeightClass?: string;
   /** Small number tables stay a table on a phone too. */
   alwaysTable?: boolean;
@@ -78,7 +78,7 @@ export function DataTable<T>({
   phoneFooter,
   loadingRows = 6,
   bare,
-  maxHeightClass = 'max-h-[70vh]',
+  maxHeightClass = '',
   alwaysTable,
 }: Props<T>) {
   const [local, setLocal] = useState<SortState | undefined>(defaultSort);
@@ -111,7 +111,11 @@ export function DataTable<T>({
   const tight = alwaysTable ? 'px-2 first:pl-0 last:pr-0 sm:px-4' : 'px-3 first:pl-4 last:pr-4';
 
   const table = (
-    <div className={cn('overflow-auto', maxHeightClass)}>
+    <div
+      className={cn(
+        maxHeightClass ? cn('overflow-auto', maxHeightClass) : 'overflow-x-auto lg:overflow-x-clip',
+      )}
+    >
       <table className="w-full text-left text-sm">
         <caption className="sr-only">
           {caption}
@@ -135,7 +139,9 @@ export function DataTable<T>({
                       : undefined
                   }
                   className={cn(
-                    'sticky top-0 z-10 border-b border-border bg-card py-2.5 font-semibold whitespace-nowrap',
+                    'sticky top-0 z-10 border-b border-border bg-card py-2.5 font-semibold',
+                    // Small tables that stay tables on a phone may wrap their headings.
+                    alwaysTable ? 'align-bottom' : 'whitespace-nowrap',
                     tight,
                     c.align === 'right' && 'text-right',
                   )}
@@ -208,7 +214,7 @@ export function DataTable<T>({
     <div aria-busy={!shown}>
       {/* Laptop: a table. */}
       <div className={alwaysTable ? undefined : 'hidden md:block'}>
-        {bare ? table : <Card className="overflow-hidden">{table}</Card>}
+        {bare ? table : <Card className="overflow-clip">{table}</Card>}
       </div>
       {/* Phone: stacked rows, sorting as a list. */}
       {alwaysTable ? null : (

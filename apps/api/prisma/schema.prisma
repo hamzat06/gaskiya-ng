@@ -273,6 +273,10 @@ model Firm {
   /// Founding firm: 50% off every self-serve plan while its subscription stays active. Marked by
   /// hand (`founding:mark`, at most 10); cleared when a paid period ends after cancelling.
   isFoundingMember    Boolean            @default(false) @map("is_founding_member")
+  /// A firm made before launch: the demo, or signed up on development or staging (decided 29 Dec
+  /// 2026). Every firm in production is real: signup never sets it there, and production refuses
+  /// to start while one exists, so dev data copied in by mistake is caught (config/test-firm-check.ts).
+  isTest              Boolean            @default(false) @map("is_test")
   foundingMarkedAt    DateTime?          @map("founding_marked_at") @db.Timestamptz(3)
   /// When the firm last became EXPIRED (null while not expired). A founding firm expired for 30
   /// days without paying loses the founding price.

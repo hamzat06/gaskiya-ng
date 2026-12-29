@@ -4,6 +4,7 @@ import type { HealthResponse } from '@gaskiya/shared';
 import type { Queue } from 'bullmq';
 import type { Response } from 'express';
 import { Public } from '../common/auth/decorators.js';
+import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -47,6 +48,9 @@ export class HealthController {
       status: ok ? 'ok' : 'degraded',
       checks: { database, redis },
       time: new Date().toISOString(),
+      ...(env().NODE_ENV === 'development' || env().NODE_ENV === 'test'
+        ? { databaseName: new URL(env().DATABASE_URL).pathname.slice(1) }
+        : {}),
     };
   }
 }

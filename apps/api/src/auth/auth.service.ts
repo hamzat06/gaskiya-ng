@@ -13,6 +13,7 @@ import { verifyAccessToken } from '../common/auth/access-token.js';
 import { auditAccount, auditUnscoped } from '../audit/audit.js';
 import { AppError } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
+import { signupIsTest } from '../config/test-firm-check.js';
 import { EmailService } from '../notifications/email.service.js';
 import {
   accountExistsTemplate,
@@ -183,6 +184,7 @@ export class AuthService {
         signupType: body.type,
         subscriptionStatus: 'TRIAL',
         trialEndsAt: new Date(Date.now() + TRIAL_DAYS * 24 * 3600 * 1000),
+        isTest: signupIsTest(),
         ...(body.type === 'FIRM'
           ? {
               phone: body.firmPhone,

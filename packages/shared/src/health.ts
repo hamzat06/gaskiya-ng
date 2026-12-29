@@ -7,5 +7,10 @@ export const HealthResponse = z.object({
     redis: z.enum(['up', 'down']),
   }),
   time: z.iso.datetime(),
+  /**
+   * Development and test only: the database's name, so browser checks can make sure they run
+   * against their own database (`pnpm dev:e2e`), never the developer's. Never sent when deployed.
+   */
+  databaseName: z.string().optional(),
 });
 export type HealthResponse = z.infer<typeof HealthResponse>;

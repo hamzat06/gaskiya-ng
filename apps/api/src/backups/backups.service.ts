@@ -6,7 +6,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { env } from '../config/env.js';
 import { decryptFile, encryptFile } from './backup-crypto.js';
 import { BackupStore } from './backup-store.js';
-import { databaseName, pgEnv, runPg } from './pg-tools.js';
+import { checkPgTools, databaseName, majorOf, pgEnv, runPg } from './pg-tools.js';
 
 /** Backups kept, counting today's (SPEC "Backups": 14 days). */
 export const KEEP_DAYS = 14;
@@ -55,7 +55,19 @@ export class BackupsService {
     return new BackupStore();
   }
 
+  /**
+   * Finds pg_dump and pg_restore of the database's major version, or throws a clear message.
+   * Checked at startup (BackupsModule) and before every backup and restore check.
+   */
+  async checkTools(): Promise<{ server: number; tools: string }> {
+    const v = await runPg('psql', ['-Atc', 'show server_version_num'], pgEnv(this.databaseUrl));
+    const server = majorOf(v.trim());
+    const t = await checkPgTools(server);
+    return { server, tools: t.dir ?? 'PATH' };
+  }
+
   async run(now = new Date()): Promise<BackupResult> {
+    await this.checkTools();
     const store = this.store();
     const today = lagosDateKey(now);
     const name = backupName(today);
@@ -99,6 +111,7 @@ export class BackupsService {
     if (!live || live.endsWith('_restore_check') || scratch.length > 63) {
       throw new Error('Refusing to restore over the live database');
     }
+    await this.checkTools();
     const store = this.store();
     const name = (await store.list()).filter((n) => NAME.test(n)).at(-1);
     if (!name) throw new Error('No backup to restore');

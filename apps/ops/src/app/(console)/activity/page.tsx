@@ -1,14 +1,27 @@
 'use client';
-import { OPS_ACTION_LABEL, type OpsAuditEntry, type OpsAuditPage } from '@gaskiya/shared';
+import {
+  OPS_ACTION_LABEL,
+  type OpsActivityKind,
+  type OpsAuditEntry,
+  type OpsAuditPage,
+} from '@gaskiya/shared';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 import Link from 'next/link';
+import { useState } from 'react';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { type Column, DataTable } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { api, errorText } from '@/lib/api';
+import { cn } from '@/lib/utils';
+
+const KINDS: { kind: OpsActivityKind; label: string }[] = [
+  { kind: 'actions', label: 'Actions' },
+  { kind: 'signins', label: 'Sign-ins' },
+  { kind: 'all', label: 'All' },
+];
 import { formatDate, formatDateTime } from '@/lib/format';
 
 function detailText(action: string, d: Record<string, unknown> | null): string | null {
@@ -92,10 +105,11 @@ const COLUMNS: Column<OpsAuditEntry>[] = [
 
 /** The operator audit log, read-only. Nothing here can be edited or deleted. */
 export default function ActivityPage() {
+  const [kind, setKind] = useState<OpsActivityKind>('actions');
   const q = useInfiniteQuery({
-    queryKey: ['activity'],
+    queryKey: ['activity', kind],
     queryFn: ({ pageParam }) =>
-      api<OpsAuditPage>(`/activity${pageParam ? `?before=${pageParam}` : ''}`),
+      api<OpsAuditPage>(`/activity?kind=${kind}${pageParam ? `&before=${pageParam}` : ''}`),
     initialPageParam: '',
     getNextPageParam: (last) => last.nextBefore ?? undefined,
   });
@@ -104,8 +118,27 @@ export default function ActivityPage() {
     <>
       <PageHeader
         title="Activity"
-        description="Every operator sign-in and action, newest first. It can’t be edited or deleted."
+        description="Every operator action and sign-in, newest first. It can’t be edited or deleted."
       />
+      {/* Filter chips (decided 29 Dec 2026): actions by default. */}
+      <div role="group" aria-label="Show" className="mb-4 flex gap-2">
+        {KINDS.map((k) => (
+          <button
+            key={k.kind}
+            type="button"
+            aria-pressed={kind === k.kind}
+            onClick={() => setKind(k.kind)}
+            className={cn(
+              'min-h-10 rounded-full border px-4 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+              kind === k.kind
+                ? 'border-evergreen bg-evergreen text-white'
+                : 'border-border-strong bg-card text-foreground hover:bg-muted',
+            )}
+          >
+            {k.label}
+          </button>
+        ))}
+      </div>
       {q.error ? <Alert>{errorText(q.error)}</Alert> : null}
       <DataTable
         caption="Operator activity"
@@ -113,7 +146,19 @@ export default function ActivityPage() {
         rows={q.data ? entries : undefined}
         rowKey={(e) => e.id}
         defaultSort={{ key: 'when', dir: 'desc' }}
-        empty={<EmptyState icon={Activity} title="Nothing yet" />}
+        empty={
+          <EmptyState
+            icon={Activity}
+            title={
+              kind === 'signins'
+                ? 'No sign-ins yet'
+                : kind === 'actions'
+                  ? 'No actions yet'
+                  : 'Nothing yet'
+            }
+            hint={kind === 'actions' ? 'Sign-ins are under Sign-ins.' : undefined}
+          />
+        }
       />
       {q.hasNextPage ? (
         <div className="mt-4 text-center">

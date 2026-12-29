@@ -87,6 +87,7 @@ export default function DashboardPage() {
                 <KpiTile
                   key={m.key}
                   m={m}
+                  asOf={metrics.data!.asOf}
                   extra={
                     m.key === 'paying' && d
                       ? `Founding firms: ${d.foundingUsed} of ${MAX_FOUNDING_FIRMS} used`

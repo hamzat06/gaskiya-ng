@@ -4,6 +4,7 @@ import {
   type OpsResendResult,
   OPS_MAX_TRIAL_EXTENSION_DAYS,
   ROLE_LABEL,
+  formatDateKey,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
@@ -23,10 +24,12 @@ import { ListSkeleton } from '@/components/ui/skeleton';
 import { api, errorText } from '@/lib/api';
 import { formatAmount, formatBytes, formatDate, formatDateTime, planText } from '@/lib/format';
 
-const shortDate = (iso: string) =>
-  formatDate(iso)
-    .replace(/^\w+ /, '')
-    .replace(/ \d{4}$/, '');
+/** "23–29 Dec", or "30 Nov – 6 Dec" across a month (Lagos dates). */
+function weekText(from: string, to: string): string {
+  const f = formatDateKey(from).split(' ');
+  const t = formatDateKey(to).split(' ');
+  return f[2] === t[2] ? `${f[1]}–${t[1]} ${t[2]}` : `${f[1]} ${f[2]} – ${t[1]} ${t[2]}`;
+}
 
 const KIND = { NEW_PLAN: 'New plan', UPGRADE: 'Upgrade', RENEWAL: 'Renewal' } as const;
 const ALERT_LABEL: Record<string, string> = {
@@ -163,9 +166,16 @@ export default function FirmPage() {
                     header: 'Week',
                     cell: (w) => (
                       <span className="whitespace-nowrap">
-                        {w === f.weeks[0]
-                          ? 'Last 7 days'
-                          : `${shortDate(w.from)} – ${shortDate(w.to)}`}
+                        {w === f.weeks[0] ? (
+                          <>
+                            Last 7 days
+                            <span className="block text-[0.75rem] text-muted-foreground">
+                              {weekText(w.from, w.to)}
+                            </span>
+                          </>
+                        ) : (
+                          weekText(w.from, w.to)
+                        )}
                       </span>
                     ),
                   },

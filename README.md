@@ -13,18 +13,28 @@ pnpm setup                                      # first time: services, install,
 pnpm dev                                        # Postgres + Redis, then shared, api and web together
 ```
 
-| What | Where |
-| --- | --- |
-| Web, main site | http://gaskiya.localhost:3000 |
-| Web, a firm | http://myfirm.gaskiya.localhost:3000 (any slug works; `*.localhost` needs no DNS setup) |
-| API | http://localhost:4000 (`/health`) |
-| Postgres (pgvector) | `localhost:5433`, databases `gaskiya` and `gaskiya_test`, user/password `gaskiya` |
-| Redis | `localhost:6380` |
+| What                | Where                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------- |
+| Web, main site      | http://gaskiya.localhost:3000                                                           |
+| Web, a firm         | http://myfirm.gaskiya.localhost:3000 (any slug works; `*.localhost` needs no DNS setup) |
+| API                 | http://localhost:4000 (`/health`)                                                       |
+| Postgres (pgvector) | `localhost:5433`, databases `gaskiya` and `gaskiya_test`, user/password `gaskiya`       |
+| Redis               | `localhost:6380`                                                                        |
 
 Other scripts: `pnpm test:api`, `pnpm typecheck`, `pnpm lint`, `pnpm db:migrate`, `pnpm db:studio`,
 `pnpm services:down`.
 
 Tests only run against a database whose name ends in `_test`.
+
+**Browser checks** (decided 29 Dec 2026) use their own database, never your dev one: stop `pnpm dev`
+and run `pnpm dev:e2e`. It makes `gaskiya_e2e_test` if needed (or uses `E2E_DATABASE_URL`), migrates
+it, adds the courts and the demo firm, and starts the same stack on it. `GET /health` shows
+`databaseName` in development, so a browser script can refuse to run on the wrong one.
+
+**Clearing old test firms from a dev database:** `pnpm --filter @gaskiya/api dev:clean-firms` counts
+what would go; add `--yes` to remove every firm except the demo (`--keep slug,slug` to keep others),
+their records, members left with no firm, and public Enterprise enquiries, then refill the KPI
+history with `metrics:backfill`. Development only.
 
 ## Deployment
 
@@ -80,9 +90,11 @@ Settings on the API:
   `BUNNY_BACKUP_KEY` and, ideally, `BUNNY_BACKUP_REGION` set to a different region from documents.
 - `BACKUP_ENCRYPTION_KEY`: make it with `openssl rand -base64 32`. **Keep a copy outside Railway**
   (a password manager the partners can reach). Without it no backup can be read.
-- `pg_dump` must be the same Postgres version as the database or newer. `nixpacks.toml` installs
-  the Postgres 17 tools. Locally, set `PG_BIN_DIR=/opt/homebrew/opt/postgresql@17/bin` if `pg_dump`
-  on your PATH is older.
+- `pg_dump` and `pg_restore` must be the database's major version (decided 29 Dec 2026). The API
+  checks at start and before every backup: it uses `PG_BIN_DIR` if set (it must match), else the
+  tools on PATH, else the usual install place for that version (Homebrew `postgresql@17`, Debian
+  `/usr/lib/postgresql/17`). Staging and production refuse to start without matching tools; locally
+  the API logs what to set. `nixpacks.toml` installs the Postgres 17 tools on Railway.
 
 Commands (on the server use `node dist/src/cli/backup-now.js` and `restore-check.js`):
 
@@ -93,8 +105,8 @@ Commands (on the server use `node dist/src/cli/backup-now.js` and `restore-check
 
 **Restore test: once a month**, and after any Postgres upgrade. Record it here.
 
-| Date | Where | Backup | Result |
-| --- | --- | --- | --- |
+| Date        | Where | Backup                               | Result                              |
+| ----------- | ----- | ------------------------------------ | ----------------------------------- |
 | 28 Dec 2026 | Local | gaskiya-2026-12-28.dump.enc (8.4 MB) | Passed: 30 tables, all counts equal |
 
 To restore for real (only after a decision to roll back): download the file, decrypt it with
