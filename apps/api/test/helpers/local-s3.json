@@ -1,0 +1,7 @@
+{
+  "note": "The local Garage (docker-compose.yml): development, browser checks and CI only. Not secrets: it listens on 127.0.0.1 and holds throwaway files. Read by scripts/garage/setup.mjs, scripts/e2e-db.mjs and the API tests.",
+  "endpoint": "http://127.0.0.1:3900",
+  "accessKeyId": "GK6761736b6979612d6c6f6361",
+  "secretAccessKey": "6c6f63616c2d6f6e6c792d6761736b6979612d6465762d73746f72652d6b6579",
+  "buckets": ["gaskiya-dev-docs", "gaskiya-dev-backups", "gaskiya-e2e-docs", "gaskiya-e2e-backups"]
+}

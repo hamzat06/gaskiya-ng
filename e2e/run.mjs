@@ -37,6 +37,7 @@ export const CHECKS = [
   'invoices',
   'founding',
   'ops-extend-trial',
+  'storage-files',
   'layout-boxes',
   'dashboard',
   'dashboard-install',

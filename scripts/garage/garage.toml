@@ -1,0 +1,21 @@
+# Local S3-compatible storage for development, browser checks and CI only (decided 30 Dec 2026:
+# documents and backups live in Cloudflare R2 on staging and production; MinIO's images are gone).
+# Bound to 127.0.0.1 by docker-compose.yml. These secrets are for this throwaway local store only.
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "sqlite"
+replication_factor = 1
+
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+rpc_secret = "6761736b6979612d6c6f63616c2d6f6e6c792d6e6f742d612d7365637265742e"
+
+[s3_api]
+# The same region name the API uses for R2.
+s3_region = "auto"
+api_bind_addr = "[::]:3900"
+root_domain = ".s3.garage.localhost"
+
+[admin]
+api_bind_addr = "[::]:3903"
+admin_token = "gaskiya-local-garage-admin"

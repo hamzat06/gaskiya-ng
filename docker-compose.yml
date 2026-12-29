@@ -1,6 +1,8 @@
 # Local dev services. Ports are offset so they don't clash with Homebrew Postgres/Redis.
 #   Postgres 17 + pgvector  -> localhost:5433 (databases: gaskiya, gaskiya_test)
 #   Redis 7                 -> localhost:6380
+#   Garage (S3 storage)     -> 127.0.0.1:3900 (admin API 3903). Stands in for Cloudflare R2 locally
+#                              and in CI only; set up by `pnpm storage:setup` (scripts/garage/).
 services:
   postgres:
     image: pgvector/pgvector:pg17
@@ -28,6 +30,16 @@ services:
       test: ['CMD', 'redis-cli', 'ping']
       interval: 2s
       retries: 30
+  garage:
+    # v2.6.0, pinned by digest (decided 30 Dec 2026). Local and CI only, never deployed.
+    image: dxflrs/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+    ports:
+      - '127.0.0.1:3900:3900'
+      - '127.0.0.1:3903:3903'
+    volumes:
+      - ./scripts/garage/garage.toml:/etc/garage.toml:ro
+      - garagedata:/var/lib/garage
 volumes:
   pgdata:
   redisdata:
+  garagedata:

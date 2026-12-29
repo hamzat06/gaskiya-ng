@@ -37,8 +37,10 @@ A check may only touch a database whose name ends in `_e2e_test`. Three things m
 
 1. `lib/stack.mjs` is the only way out of the browser. It gives the addresses (`WEB`, `API`, `OPS`,
    `firmUrl()`), the database (`db()`, `sql()`), the queues (`queueJob()`), API commands
-   (`apiExec()`, `apiScript()`, which run with the e2e stack's database, Redis prefix and file
-   folder) and the paths (`SHOTS`, `FILES`, `OUTPUT`, `screensDir()`). It finds the database with
+   (`apiExec()`, `apiScript()`, which run with the e2e stack's database, Redis prefix and
+   bucket), what is in the bucket (`stored()`) and the paths (`SHOTS`, `FILES`, `OUTPUT`,
+   `screensDir()`). Files go to `gaskiya-e2e-docs` on the local Garage (docker-compose.yml), the
+   same s3 driver as R2 on staging and production; `pnpm e2e:reset` empties it. It finds the database with
    `scripts/e2e-db.mjs`, which throws unless the name ends in `_e2e_test` and differs from
    `DATABASE_URL` and `TEST_DATABASE_URL`, and every connection checks `current_database()` again.
 2. It refuses to load unless `GET /health` on the e2e API reports that same `_e2e_test` database,

@@ -4,12 +4,17 @@
 // e2e-reset.mjs.
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { LOCAL_S3 } from './garage/local.mjs';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const api = join(root, 'apps/api');
 
-/** The e2e stack's file folder (STORAGE_LOCAL_DIR, relative to apps/api): never the dev one. */
-export const E2E_STORAGE_DIR = '.storage-e2e';
+/**
+ * The e2e stack's files (decided 30 Dec 2026): its own bucket on the local Garage
+ * (docker-compose.yml), never the dev one: the weekly storage check deletes files that have no
+ * row in its database. The s3 driver, as on staging and production (R2).
+ */
+export const E2E_BUCKET = 'gaskiya-e2e-docs';
 
 /**
  * The e2e stack runs beside `pnpm dev` (decided 30 Dec 2026), so nothing may be shared:
@@ -42,7 +47,11 @@ export function e2eApiEnv(url = e2eDatabaseUrl()) {
     DATABASE_URL: url,
     PORT: String(E2E_STACK.apiPort),
     REDIS_PREFIX: E2E_STACK.redisPrefix,
-    STORAGE_LOCAL_DIR: E2E_STORAGE_DIR,
+    STORAGE_DRIVER: 's3',
+    STORAGE_S3_ENDPOINT: LOCAL_S3.endpoint,
+    STORAGE_S3_BUCKET: E2E_BUCKET,
+    STORAGE_S3_ACCESS_KEY_ID: LOCAL_S3.accessKeyId,
+    STORAGE_S3_SECRET_ACCESS_KEY: LOCAL_S3.secretAccessKey,
     APP_BASE_DOMAIN: E2E_STACK.domain,
     COOKIE_DOMAIN: `.${E2E_STACK.domain}`,
     WEB_BASE_URL: E2E_WEB,

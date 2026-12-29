@@ -138,9 +138,20 @@ const Env = z.object({
     .optional()
     .or(z.literal('').transform(() => undefined)),
   PAYSTACK_BASE_URL: z.url().default('https://api.paystack.co'),
-  /** local: files in STORAGE_LOCAL_DIR on this machine (dev and tests). bunny: the private zone. */
-  STORAGE_DRIVER: z.enum(['local', 'bunny']).default('local'),
+  /**
+   * Where document files live (decided 30 Dec 2026: Cloudflare R2).
+   * local: files in STORAGE_LOCAL_DIR on this machine (API tests).
+   * s3: an S3-compatible bucket: Cloudflare R2 on staging and production, the local Garage
+   *   (docker-compose.yml, `pnpm storage:setup`) in development, browser checks and CI.
+   * bunny: the old private zone, until it is removed.
+   */
+  STORAGE_DRIVER: z.enum(['local', 's3', 'bunny']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
+  /** e.g. https://<account id>.eu.r2.cloudflarestorage.com, or http://127.0.0.1:3900 locally. */
+  STORAGE_S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+  STORAGE_S3_BUCKET: z.string().optional(),
+  STORAGE_S3_ACCESS_KEY_ID: z.string().optional(),
+  STORAGE_S3_SECRET_ACCESS_KEY: z.string().optional(),
   BUNNY_STORAGE_ZONE: z.string().optional(),
   BUNNY_STORAGE_KEY: z.string().optional(),
   /** Empty for the main region (Falkenstein); otherwise e.g. "uk", "ny", "jh". */
@@ -245,6 +256,17 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
   ) {
     throw new Error(
       'Invalid environment variables: BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY (needed when STORAGE_DRIVER=bunny)',
+    );
+  }
+  if (
+    parsed.data.STORAGE_DRIVER === 's3' &&
+    (!parsed.data.STORAGE_S3_ENDPOINT ||
+      !parsed.data.STORAGE_S3_BUCKET ||
+      !parsed.data.STORAGE_S3_ACCESS_KEY_ID ||
+      !parsed.data.STORAGE_S3_SECRET_ACCESS_KEY)
+  ) {
+    throw new Error(
+      'Invalid environment variables: STORAGE_S3_ENDPOINT, STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY_ID, STORAGE_S3_SECRET_ACCESS_KEY (needed when STORAGE_DRIVER=s3)',
     );
   }
   if (
@@ -362,7 +384,7 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
   if (deployed) {
     const wrong = [
       parsed.data.PAYMENTS_DRIVER === 'fake' && 'PAYMENTS_DRIVER (must be paystack or off)',
-      parsed.data.STORAGE_DRIVER !== 'bunny' && 'STORAGE_DRIVER (must be bunny)',
+      parsed.data.STORAGE_DRIVER === 'local' && 'STORAGE_DRIVER (must be s3)',
       parsed.data.EMAIL_DRIVER !== 'resend' && 'EMAIL_DRIVER (must be resend)',
       !parsed.data.COOKIE_SECURE && 'COOKIE_SECURE (must be true)',
       !parsed.data.COOKIE_DOMAIN.startsWith('.') && 'COOKIE_DOMAIN (must start with a dot)',

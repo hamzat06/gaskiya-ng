@@ -1,4 +1,6 @@
+import { once } from 'node:events';
 import { connect } from 'node:net';
+import type { Readable } from 'node:stream';
 import { Injectable } from '@nestjs/common';
 import { env } from '../config/env.js';
 
@@ -19,16 +21,30 @@ export class VirusScanService {
     return env().VIRUS_SCAN_DRIVER === 'clamav';
   }
 
-  scan(file: Buffer): Promise<ScanResult> {
+  /**
+   * Scans a file: a buffer (small imports) or a stream from storage (documents), sent to clamd
+   * in 64 KB chunks as it is read, waiting whenever the socket is full, so a large file is never
+   * held in memory (decided 30 Dec 2026).
+   */
+  scan(file: Buffer | Readable): Promise<ScanResult> {
     const { CLAMAV_HOST, CLAMAV_PORT } = env();
     return new Promise((resolve, reject) => {
       const socket = connect({ host: CLAMAV_HOST, port: CLAMAV_PORT });
       const replies: Buffer[] = [];
-      socket.setTimeout(120_000, () => socket.destroy(new Error('clamd timed out')));
-      socket.on('error', reject);
+      let settled = false;
+      const fail = (e: Error) => {
+        if (settled) return;
+        settled = true;
+        if (!Buffer.isBuffer(file)) file.destroy();
+        socket.destroy();
+        reject(e);
+      };
+      socket.setTimeout(120_000, () => fail(new Error('clamd timed out')));
+      socket.on('error', fail);
       socket.on('data', (d) => replies.push(d));
       socket.on('end', () => {
-        // "stream: OK", "stream: Eicar-Signature FOUND" or "... ERROR", null-terminated.
+        if (settled) return;
+        settled = true;
         const reply = Buffer.concat(replies).toString('utf8').replace(/\0/g, '').trim();
         const found = /^stream: (.+) FOUND$/.exec(reply);
         if (reply === 'stream: OK') resolve({ clean: true });
@@ -36,15 +52,28 @@ export class VirusScanService {
         else reject(new Error(`clamd: ${reply.slice(0, 120) || 'no answer'}`));
       });
       socket.on('connect', () => {
-        socket.write('zINSTREAM\0');
-        for (let i = 0; i < file.length; i += CHUNK) {
-          const part = file.subarray(i, i + CHUNK);
-          const size = Buffer.alloc(4);
-          size.writeUInt32BE(part.length);
-          socket.write(size);
-          socket.write(part);
-        }
-        socket.write(Buffer.alloc(4)); // a zero-length chunk ends the stream; clamd answers and closes
+        const send = async () => {
+          const write = (b: Buffer) =>
+            socket.write(b) ? Promise.resolve() : once(socket, 'drain').then(() => undefined);
+          await write(Buffer.from('zINSTREAM\0'));
+          const source: AsyncIterable<Buffer> = Buffer.isBuffer(file)
+            ? (async function* () {
+                yield file;
+              })()
+            : (file as AsyncIterable<Buffer>);
+          for await (const chunk of source) {
+            for (let i = 0; i < chunk.length; i += CHUNK) {
+              const part = chunk.subarray(i, i + CHUNK);
+              const size = Buffer.alloc(4);
+              size.writeUInt32BE(part.length);
+              await write(size);
+              await write(part);
+            }
+          }
+          // A zero-length chunk ends the stream; clamd answers and closes.
+          await write(Buffer.alloc(4));
+        };
+        send().catch((e: Error) => fail(e));
       });
     });
   }

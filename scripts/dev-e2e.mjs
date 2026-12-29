@@ -53,9 +53,9 @@ if (!firms) {
 }
 
 // The stack runs beside `pnpm dev` (30 Dec 2026): its own ports, domain, Redis prefix and output
-// folders (E2E_STACK in e2e-db.mjs). Its own file folder too: the weekly storage check lists the
-// whole folder and deletes files that have no row in its database, so sharing apps/api/.storage
-// would delete the dev database's files.
+// folders (E2E_STACK in e2e-db.mjs). Its own bucket too (E2E_BUCKET): the weekly storage check
+// lists the whole bucket and deletes files that have no row in its database, so sharing the dev
+// bucket would delete the dev database's files.
 mkdirSync(E2E_OUTPUT_DIR, { recursive: true });
 const log = createWriteStream(E2E_STACK_LOG, { flags: 'w' });
 const apiEnv = e2eApiEnv(url);

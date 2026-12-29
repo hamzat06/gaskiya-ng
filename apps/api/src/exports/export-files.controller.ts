@@ -3,6 +3,7 @@ import type { Response } from 'express';
 import { Public } from '../common/auth/decorators.js';
 import { readFileToken } from '../documents/file-links.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { sendStored } from '../storage/send-stored.js';
 import { StorageService } from '../storage/storage.service.js';
 
 const EXPIRED =
@@ -44,17 +45,16 @@ export class ExportFilesController {
       res.status(404).type('text/plain; charset=utf-8').send(EXPIRED);
       return;
     }
-    const body = await this.storage.get(row.fileKey);
+    const file = await this.storage.getStream(row.fileKey);
     const ascii = row.fileName.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
     res.setHeader(
       'Content-Type',
       'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     );
-    res.setHeader('Content-Length', String(body.length));
     res.setHeader(
       'Content-Disposition',
       `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(row.fileName)}`,
     );
-    res.status(200).end(body);
+    await sendStored(res, file);
   }
 }

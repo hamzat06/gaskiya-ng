@@ -10,13 +10,25 @@ Needs Node 22, pnpm 10 and Docker (Colima: `colima start`).
 cp apps/api/.env.example apps/api/.env        # then fill JWT_*_SECRET with `openssl rand -hex 32`
 cp apps/web/.env.example apps/web/.env.local
 pnpm setup                                      # first time: services, install, migrate, seed courts
-pnpm dev                                        # Postgres + Redis, then shared, api and web together
+pnpm dev                                        # Postgres, Redis, Garage, then shared, api and web
 ```
+
+### Files: a local S3 store (Garage)
+
+Documents live in Cloudflare R2 on staging and production (decided 30 Dec 2026). Locally the API
+uses the same s3 driver against [Garage](https://garagehq.deuxfleurs.fr) in docker-compose
+(pinned by digest, on 127.0.0.1 only; MinIO's images are no longer published). `pnpm dev`,
+`pnpm dev:e2e` and CI run `pnpm storage:setup` first, which makes the buckets. No R2 keys are ever
+needed locally. The API tests use a local folder, except the s3 tests, which use a bucket per
+worker on the same Garage.
+
+An older `.env` with `STORAGE_DRIVER=local` keeps working; to move to Garage, copy the
+`STORAGE_*` lines from `.env.example` (files already in `apps/api/.storage` stay there).
 
 ### Two stacks: one for you, one for the browser checks
 
 Run both at once (decided 30 Dec 2026). They share Postgres and Redis but nothing else: not the
-database, ports, domain (so not the sign-in cookies), Redis prefix, file folder or build folders.
+database, ports, domain (so not the sign-in cookies), Redis prefix, bucket or build folders.
 
 |                     | `pnpm dev`: test by hand                | `pnpm dev:e2e`: browser checks only                |
 | ------------------- | --------------------------------------- | -------------------------------------------------- |
@@ -25,7 +37,7 @@ database, ports, domain (so not the sign-in cookies), Redis prefix, file folder 
 | Web, a firm         | http://myfirm.gaskiya.localhost:3000    | http://myfirm.gaskiya-e2e.localhost:3200           |
 | API (`/health`)     | http://api.gaskiya.localhost:4000       | http://api.gaskiya-e2e.localhost:4200              |
 | Operator console    | http://ops.gaskiya.localhost:3100       | http://ops.gaskiya-e2e.localhost:3300              |
-| Redis prefix, files | `gaskiya`, `apps/api/.storage`          | `gaskiya-e2e`, `apps/api/.storage-e2e`             |
+| Redis prefix, files | `gaskiya`, bucket `gaskiya-dev-docs`    | `gaskiya-e2e`, bucket `gaskiya-e2e-docs`           |
 | Build folders       | `apps/api/dist`, `.next`                | `apps/api/dist-e2e`, `.next-e2e`                   |
 
 Any slug works in a firm address; `*.localhost` needs no DNS setup. The demo firm `demo-chambers` is

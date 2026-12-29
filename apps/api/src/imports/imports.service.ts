@@ -19,7 +19,7 @@ import { auditFirm } from '../audit/audit.js';
 import { currentMember } from '../common/context/current-member.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { VirusScanService } from '../documents/virus-scan.service.js';
-import type { UploadedFile as UploadedFileData } from '../documents/documents.service.js';
+
 import { type DataImport, Prisma } from '../../generated/prisma/client.js';
 import { QUEUES } from '../jobs/queues.js';
 import { lockFirm } from '../prisma/prisma.factory.js';
@@ -58,6 +58,16 @@ const gone = () =>
   );
 
 /**
+ * An Excel import as multer holds it: in memory, because the spreadsheet reader needs the whole
+ * file anyway, and imports are small (5 MB at most).
+ */
+export interface ImportFile {
+  originalname: string;
+  size: number;
+  buffer: Buffer;
+}
+
+/**
  * Excel import (SPEC "Excel import and export"). Admins only; see the controller. The file and
  * the rows it holds are client data: they live in private storage and the import's row until it
  * finishes, is cancelled or expires (7 days), then only the counts stay.
@@ -93,7 +103,7 @@ export class ImportsService {
 
   // ───────────── Upload ─────────────
 
-  async upload(file: UploadedFileData | undefined): Promise<ImportSummary> {
+  async upload(file: ImportFile | undefined): Promise<ImportSummary> {
     const me = currentMember();
     if (!file) throw notXlsx();
     if (file.size > IMPORT_MAX_BYTES) throw importTooBig();

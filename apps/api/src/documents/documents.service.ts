@@ -51,10 +51,11 @@ type DocumentRow = Prisma.DocumentGetPayload<{ select: typeof documentSelect }>;
 
 type UpdateInput = z.output<typeof UpdateDocumentBody>;
 
+/** An upload, written to a temporary file by multer (never held in memory). */
 export interface UploadedFile {
   originalname: string;
   size: number;
-  buffer: Buffer;
+  path: string;
 }
 
 export const fileTooBig = () =>
@@ -128,13 +129,13 @@ export class DocumentsService {
       });
     if (file.size > MAX_UPLOAD_BYTES) throw fileTooBig();
     await this.findCase(this.prisma.db, me, caseId);
-    const checked = await checkFile(file.buffer, file.originalname);
+    const checked = await checkFile(file.path, file.originalname);
     if (!checked) throw badFile();
 
     const fileName = cleanFileName(file.originalname, checked.ext);
     const storageKey = `${me.firmId}/${caseId}/${randomUUID()}`;
     await recordUpload(this.prisma.db, me.firmId, storageKey, 'DOCUMENT');
-    await this.storage.put(storageKey, file.buffer, checked.mime);
+    await this.storage.putFile(storageKey, file.path, checked.mime);
 
     let row: DocumentRow;
     let warn: StorageWarning | null = null;

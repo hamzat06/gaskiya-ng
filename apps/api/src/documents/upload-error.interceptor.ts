@@ -4,19 +4,38 @@ import {
   Injectable,
   type NestInterceptor,
 } from '@nestjs/common';
-import { catchError, type Observable, throwError } from 'rxjs';
+import { mkdirSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Request } from 'express';
+import { catchError, finalize, type Observable, throwError } from 'rxjs';
 import { AppError } from '../common/http/app-error.js';
 import { fileTooBig } from './documents.service.js';
 
-/** Turns multer's own errors (file too large, extra files) into the API's error shape. */
+/** Where uploads land while they are checked and streamed on to storage. */
+export function uploadTmpDir(): string {
+  const dir = join(tmpdir(), 'gaskiya-uploads');
+  mkdirSync(dir, { recursive: true });
+  return dir;
+}
+
+/**
+ * Turns multer's own errors (file too large, extra files) into the API's error shape, and removes
+ * an upload's temporary file when the request ends, whatever happened.
+ */
 @Injectable()
 export class UploadErrorInterceptor implements NestInterceptor {
   protected tooBig(): AppError {
     return fileTooBig();
   }
 
-  intercept(_ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
+  intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
+    const req = ctx.switchToHttp().getRequest<Request & { file?: { path?: string } }>();
     return next.handle().pipe(
+      finalize(() => {
+        if (req.file?.path) void rm(req.file.path, { force: true });
+      }),
       catchError((e: unknown) => {
         const status = (e as { status?: number }).status;
         const message = (e as Error).message ?? '';

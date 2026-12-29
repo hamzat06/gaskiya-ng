@@ -2,6 +2,7 @@ import { Controller, Get, Param, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { Public } from '../common/auth/decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { sendStored } from '../storage/send-stored.js';
 import { StorageService } from '../storage/storage.service.js';
 import { readFileToken } from './file-links.js';
 
@@ -48,19 +49,18 @@ export class FilesController {
       res.status(404).type('text/plain; charset=utf-8').send(EXPIRED);
       return;
     }
-    const body = await this.storage.get(doc.storageKey);
+    const file = await this.storage.getStream(doc.storageKey);
     // Opened files can't run scripts or reach anything, even if a file were crafted to try.
     res.setHeader(
       'Content-Security-Policy',
       "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
     );
     res.setHeader('Content-Type', doc.mimeType);
-    res.setHeader('Content-Length', String(body.length));
     res.setHeader(
       'Content-Disposition',
       disposition(link.x === 'inline' ? 'inline' : 'attachment', doc.fileName),
     );
-    res.status(200).end(body);
+    await sendStored(res, file);
   }
 }
 

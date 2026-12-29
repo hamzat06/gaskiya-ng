@@ -140,6 +140,11 @@ export function apiExec(cmd, args, opts = {}) {
     env: { ...process.env, ...e2eApiEnv(DB_URL), ...(opts.env ?? {}) },
   });
 }
+/** The size of a file in the e2e stack's bucket (local Garage), or null when it isn't there. */
+export function stored(key) {
+  const out = apiExec('npx', ['tsx', 'test/helpers/e2e-stored.ts', key]).trim().split('\n').pop();
+  return out === 'none' ? null : Number(out);
+}
 /** `pnpm --filter @gaskiya/api <script> ...args` against the e2e stack (founding:mark and so on). */
 export const apiScript = (name, ...args) =>
   execFileSync('pnpm', ['--filter', '@gaskiya/api', name, ...args], {

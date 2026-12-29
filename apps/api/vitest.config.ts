@@ -18,7 +18,8 @@ export default defineConfig({
     globalSetup: ['test/helpers/global-setup.ts'],
     // Each worker runs on its own database, Redis prefix and folder (test/helpers/workers.ts).
     setupFiles: ['test/helpers/worker-env.ts'],
-    // Tests never touch Bunny, whatever .env says: files go to a local folder of their own.
+    // Tests use a local folder of their own, whatever .env says; the s3 tests switch to the
+    // local Garage themselves (test/helpers/local-s3.ts). Never R2.
     env: {
       DATABASE_URL: testUrl,
       NODE_ENV: 'test',

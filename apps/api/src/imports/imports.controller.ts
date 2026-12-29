@@ -23,7 +23,7 @@ import type { z } from 'zod';
 import { Roles } from '../common/auth/decorators.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { UploadErrorInterceptor } from '../documents/upload-error.interceptor.js';
-import type { UploadedFile as UploadedFileData } from '../documents/documents.service.js';
+import type { ImportFile as UploadedFileData } from './imports.service.js';
 import { ImportSaveService } from './import-save.service.js';
 import { importTooBig, ImportsService } from './imports.service.js';
 

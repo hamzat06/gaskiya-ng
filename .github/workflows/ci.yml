@@ -86,6 +86,13 @@ jobs:
         with:
           node-version-file: .nvmrc
           cache: pnpm
+      - name: Start the local S3 storage (Garage, pinned as in docker-compose.yml)
+        # After checkout: it reads scripts/garage/garage.toml. The s3 driver's tests run on it.
+        run: |
+          docker run -d --name garage -p 127.0.0.1:3900:3900 -p 127.0.0.1:3903:3903 \
+            -v "$PWD/scripts/garage/garage.toml:/etc/garage.toml:ro" \
+            dxflrs/garage@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013
+          node scripts/garage/setup.mjs
       - name: Install the Postgres 17 client (pg_dump)
         run: |
           sudo apt-get install -y postgresql-common

@@ -73,7 +73,7 @@ export class DocumentsProcessor extends WorkerHost {
       },
     });
     if (!doc) return { status: 'not-pending' };
-    const result = await this.scanner.scan(await this.storage.get(doc.storageKey));
+    const result = await this.scanner.scan((await this.storage.getStream(doc.storageKey)).body);
 
     if (result.clean) {
       const { count } = await this.prisma.db.document.updateMany({

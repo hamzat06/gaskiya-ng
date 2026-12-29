@@ -13,6 +13,7 @@ import {
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
 import {
   type CaseDocument,
   type CaseDocumentsResponse,
@@ -27,7 +28,7 @@ import type { z } from 'zod';
 import { Roles } from '../common/auth/decorators.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { DocumentsService, type UploadedFile as File } from './documents.service.js';
-import { UploadErrorInterceptor } from './upload-error.interceptor.js';
+import { UploadErrorInterceptor, uploadTmpDir } from './upload-error.interceptor.js';
 
 const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
 
@@ -44,8 +45,13 @@ export class DocumentsController {
   @Post('cases/:id/documents')
   @UseInterceptors(
     UploadErrorInterceptor,
-    // One file, held in memory (multer's default; 50 MB at most). One byte over is enough to refuse.
-    FileInterceptor('file', { limits: { fileSize: MAX_UPLOAD_BYTES + 1, files: 1, fields: 5 } }),
+    // One file (50 MB at most; one byte over is enough to refuse), written to a temporary file
+    // as it arrives and streamed on to storage: never held in memory (decided 30 Dec 2026). The
+    // temporary file is removed when the request ends (UploadErrorInterceptor).
+    FileInterceptor('file', {
+      storage: diskStorage({ destination: uploadTmpDir() }),
+      limits: { fileSize: MAX_UPLOAD_BYTES + 1, files: 1, fields: 5 },
+    }),
   )
   upload(
     @Param('id', uuid) caseId: string,

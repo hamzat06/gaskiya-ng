@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { foundingStepDown, lagosDateKey } from '@gaskiya/shared';
+import { foundingStepDown, lagosDateKey, lagosInstant } from '@gaskiya/shared';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { addInterval } from '../../src/billing/billing-state.js';
@@ -235,7 +235,11 @@ describe('Founding firms: stepping down from 50% to 25%', () => {
     await pastTrial(firm.id);
     await markFounding(unscoped, slug);
     await pay(admin, 'SOLO');
-    const stepDown = (await firmRow(firm.id)).foundingStepDownAt!;
+    // The step-down at 15:00 Lagos that day, so "3 hours early" is still the same Lagos day
+    // whatever time the suite runs (it failed between 00:00 and 03:00 Lagos).
+    const due = (await firmRow(firm.id)).foundingStepDownAt!;
+    const stepDown = lagosInstant(lagosDateKey(due), '15:00');
+    await unscoped.firm.update({ where: { id: firm.id }, data: { foundingStepDownAt: stepDown } });
     // Jump to the period that ends on the step-down date.
     await unscoped.subscription.update({
       where: { firmId: firm.id },

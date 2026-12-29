@@ -1,11 +1,21 @@
 import { createHmac, randomUUID } from 'node:crypto';
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
+import { Readable } from 'node:stream';
+import {
+  DeleteObjectCommand,
+  GetObjectCommand,
+  ListObjectsV2Command,
+  PutObjectCommand,
+  type S3Client,
+} from '@aws-sdk/client-s3';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
 import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
+import { isNotFound, s3Client } from './s3.js';
 
 /** One stored file, as a listing gives it. */
 export interface StoredObject {
@@ -14,22 +24,109 @@ export interface StoredObject {
   lastModified: Date;
 }
 
+/** A stored file opened for reading: streamed, never held whole in memory. */
+export interface StoredStream {
+  body: Readable;
+  bytes: number;
+}
+
 /**
  * The only way the API touches document files (CLAUDE.md "Outside services"). Driver from
  * STORAGE_DRIVER:
- * - local: files under STORAGE_LOCAL_DIR on this machine (development and tests).
- * - bunny: the private Bunny Storage zone. Files are never on a public CDN path; downloads go
- *   through the API's own signed links.
+ * - local: files under STORAGE_LOCAL_DIR on this machine (API tests).
+ * - s3: a private bucket: Cloudflare R2 on staging and production, the local Garage elsewhere.
+ * - bunny: the old private Bunny Storage zone, until it is removed.
+ * Files are never on a public address: downloads go through the API's own signed links.
  * Keys are random paths chosen by the API (never a file name a person typed).
+ * Large files move as streams (putFile, getStream); put and get are for small ones (logos,
+ * spreadsheets the API reads whole anyway).
  */
 @Injectable()
 export class StorageService {
   private readonly driver = env().STORAGE_DRIVER;
   private readonly logger = new Logger(StorageService.name);
+  private client?: S3Client;
 
   constructor(@InjectQueue(QUEUES.storage) private readonly queue: Queue) {}
 
+  private s3(): { client: S3Client; bucket: string } {
+    const e = env();
+    this.client ??= s3Client({
+      endpoint: e.STORAGE_S3_ENDPOINT!,
+      bucket: e.STORAGE_S3_BUCKET!,
+      accessKeyId: e.STORAGE_S3_ACCESS_KEY_ID!,
+      secretAccessKey: e.STORAGE_S3_SECRET_ACCESS_KEY!,
+    });
+    return { client: this.client, bucket: e.STORAGE_S3_BUCKET! };
+  }
+
+  /** Stores a file from disk as a stream (uploads): never read into memory. */
+  async putFile(key: string, path: string, contentType: string): Promise<void> {
+    const { size } = await stat(path);
+    if (this.driver === 'local') {
+      const dst = this.localPath(key);
+      await mkdir(dirname(dst), { recursive: true });
+      await copyFile(path, dst);
+      return;
+    }
+    if (this.driver === 's3') {
+      const { client, bucket } = this.s3();
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucket,
+          Key: key,
+          Body: createReadStream(path),
+          ContentLength: size,
+          ContentType: contentType,
+        }),
+      );
+      return;
+    }
+    const res = await fetch(this.bunnyUrl(key), {
+      method: 'PUT',
+      headers: {
+        AccessKey: env().BUNNY_STORAGE_KEY!,
+        'Content-Type': contentType,
+        'Content-Length': String(size),
+      },
+      body: Readable.toWeb(createReadStream(path)) as ReadableStream,
+      duplex: 'half',
+      signal: AbortSignal.timeout(300_000),
+    } as RequestInit);
+    if (!res.ok) throw new Error(`Storage upload failed (${res.status})`);
+  }
+
+  /** Opens a stored file as a stream (downloads, the virus scan): never read into memory. */
+  async getStream(key: string): Promise<StoredStream> {
+    if (this.driver === 'local') {
+      const path = this.localPath(key);
+      const { size } = await stat(path);
+      return { body: createReadStream(path), bytes: size };
+    }
+    if (this.driver === 's3') {
+      const { client, bucket } = this.s3();
+      const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      return { body: r.Body as Readable, bytes: Number(r.ContentLength ?? 0) };
+    }
+    const res = await fetch(this.bunnyUrl(key), {
+      headers: { AccessKey: env().BUNNY_STORAGE_KEY! },
+      signal: AbortSignal.timeout(300_000),
+    });
+    if (!res.ok || !res.body) throw new Error(`Storage read failed (${res.status})`);
+    return {
+      body: Readable.fromWeb(res.body as never),
+      bytes: Number(res.headers.get('content-length') ?? 0),
+    };
+  }
+
   async put(key: string, body: Buffer, contentType: string): Promise<void> {
+    if (this.driver === 's3') {
+      const { client, bucket } = this.s3();
+      await client.send(
+        new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+      );
+      return;
+    }
     if (this.driver === 'local') {
       const path = this.localPath(key);
       await mkdir(dirname(path), { recursive: true });
@@ -47,6 +144,11 @@ export class StorageService {
 
   async get(key: string): Promise<Buffer> {
     if (this.driver === 'local') return readFile(this.localPath(key));
+    if (this.driver === 's3') {
+      const { client, bucket } = this.s3();
+      const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+      return Buffer.from(await r.Body!.transformToByteArray());
+    }
     const res = await fetch(this.bunnyUrl(key), {
       headers: { AccessKey: env().BUNNY_STORAGE_KEY! },
       signal: AbortSignal.timeout(120_000),
@@ -59,6 +161,15 @@ export class StorageService {
   async delete(key: string): Promise<void> {
     if (this.driver === 'local') {
       await rm(this.localPath(key), { force: true });
+      return;
+    }
+    if (this.driver === 's3') {
+      const { client, bucket } = this.s3();
+      try {
+        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+      } catch (e) {
+        if (!isNotFound(e)) throw e;
+      }
       return;
     }
     const res = await fetch(this.bunnyUrl(key), {
@@ -94,6 +205,8 @@ export class StorageService {
     const out: StoredObject[] = [];
     for (const prefix of prefixes) {
       if (this.driver === 'local') await this.listLocal(prefix, out);
+      else if (this.driver === 's3')
+        await this.listS3(prefix ? prefix.replace(/\/?$/, '/') : '', out);
       else await this.listBunny(prefix.replace(/\/?$/, prefix ? '/' : ''), out);
     }
     return out;
@@ -121,6 +234,20 @@ export class StorageService {
       }
     };
     await walk(prefix ? this.localPath(prefix.replace(/\/$/, '')) : root);
+  }
+
+  /** Every object under a prefix, a page (up to 1,000) at a time. */
+  private async listS3(prefix: string, out: StoredObject[]) {
+    const { client, bucket } = this.s3();
+    let token: string | undefined;
+    do {
+      const page = await client.send(
+        new ListObjectsV2Command({ Bucket: bucket, Prefix: prefix, ContinuationToken: token }),
+      );
+      for (const o of page.Contents ?? [])
+        out.push({ key: o.Key!, bytes: Number(o.Size ?? 0), lastModified: o.LastModified! });
+      token = page.IsTruncated ? page.NextContinuationToken : undefined;
+    } while (token);
   }
 
   /** Bunny's listing: one folder per request ("/zone/path/"), with sub-folders marked. */
