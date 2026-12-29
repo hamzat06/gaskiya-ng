@@ -144,6 +144,7 @@ export default function FirmPage() {
                           {p.paidUntil && p.status !== 'ENDED'
                             ? ` · paid until ${formatDate(p.paidUntil)}`
                             : ''}
+                          {p.graceUntil ? ` · in grace until ${formatDate(p.graceUntil)}` : ''}
                           {p.counts ? '' : ' · not counted'}
                         </li>
                       ))}

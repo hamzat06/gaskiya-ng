@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   return (
-    <LegalPage title="Terms of service" updated="27 December 2026">
+    <LegalPage title="Terms of service" updated="29 December 2026">
       <p>
         These terms apply when a law firm (“the firm”, “you”) and the people it invites use Gaskiya
         (“we”, “us”). By creating an account or accepting an invitation you agree to them.
@@ -61,6 +61,16 @@ export default function TermsPage() {
         <li>
           You can cancel at any time. You keep access until the end of the period you have paid for.
           We don’t refund part-periods.
+        </li>
+        <li>
+          Firms on a paid plan can add storage packs. Each pack is billed separately from the plan,
+          to the plan’s card, on its own monthly or yearly cycle starting the day it is bought, and
+          renews until an admin stops it. Founding firm discounts don’t apply to packs.
+        </li>
+        <li>
+          A stopped pack keeps counting until the end of the period paid for, then ends. We don’t
+          refund part-periods of a pack. An admin can’t stop a pack while the firm would then store
+          more than its limit allows: free space first.
         </li>
         <li>We will give admins at least 30 days’ notice by email before changing a price.</li>
       </ul>

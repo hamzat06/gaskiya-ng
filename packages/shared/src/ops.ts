@@ -176,6 +176,8 @@ export const OpsFirmDetail = OpsFirmRow.extend({
       interval: BillingInterval,
       status: StoragePackStatus,
       paidUntil: z.iso.datetime().nullable(),
+      /** A pack in grace (renewal failed): it counts until here. */
+      graceUntil: z.iso.datetime().nullable(),
       counts: z.boolean(),
     }),
   ),

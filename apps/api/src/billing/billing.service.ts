@@ -1114,7 +1114,7 @@ export class BillingService {
 
   /** Sentry (error), the log and the inspector: once, when the alert is raised. */
   unclearOwnerFound(firmId: string, unclear: ProviderSubscription[]) {
-    const message = `renewal guard: ${unclear.length} Paystack subscription(s) on a customer shared by more than one firm, on no firm's record (firm ${firmId}); not stopped, needs an operator`;
+    const message = `renewal guard: ${unclear.length} Paystack subscription(s) with no clear owner for firm ${firmId} (a billing email shared by more than one firm, or a storage pack renewal matching no single pending pack); not stopped, needs an operator`;
     this.logger.error(message);
     this.payments.record(
       'renewal guard: unclear subscription owner',

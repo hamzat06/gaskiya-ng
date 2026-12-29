@@ -448,29 +448,93 @@ describe('Storage packs: Paystack events', () => {
 describe('Storage packs: renewal guard and half-done purchases', () => {
   const guard = (f: Firm) => asFirm(f, () => billing.guardRenewals());
 
-  it('an unrecorded pack subscription is stopped; one a paid pack is missing is adopted', async () => {
-    const f = await paying();
+  /** A pack renewal on Paystack that no pack has on record (created, then never saved). */
+  const lostRenewal = async (f: Firm, planCode: string) => {
     const sub = await unscoped.subscription.findUniqueOrThrow({ where: { firmId: f.firm.id } });
-    const extra = await fake.createSubscription({
+    return fake.createSubscription({
       customerCode: f.customer,
-      planCode: 'PLN_fake_PACK_100GB_MONTHLY',
+      planCode,
       authorizationCode: sub.authorizationCode!,
       startDate: new Date(Date.now() + 10 * DAY),
     });
+  };
+  const unclearSince = async (f: Firm) =>
+    (await unscoped.subscription.findUniqueOrThrow({ where: { firmId: f.firm.id } }))
+      .unclearOwnerSince;
+
+  it('an unrecorded pack subscription is stopped when no pack is waiting for its renewal', async () => {
+    const f = await paying();
+    // A paid pack with no renewal saved is not a candidate: only PENDING ones are.
+    const active = await seedPack(f, {});
+    const extra = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
     expect(await guard(f)).toMatchObject({ result: 'one renewal', packsStopped: 1 });
     expect(fake.subscriptions.get(extra.code)!.disabled).toBe(true);
+    expect((await packRow(active.id)).paystackSubscriptionCode).toBeNull();
+    expect(await unclearSince(f)).toBeNull();
+  });
 
-    // A paid +25 GB pack whose renewal was created but never saved (a crash in between).
-    const orphan = await seedPack(f, {});
-    const lost = await fake.createSubscription({
-      customerCode: f.customer,
-      planCode: 'PLN_fake_PACK_25GB_MONTHLY',
+  it('linked only to the one PENDING pack of the same size and interval; the purchase then finishes on it', async () => {
+    const f = await paying();
+    const sub = await unscoped.subscription.findUniqueOrThrow({ where: { firmId: f.firm.id } });
+    // A purchase charged, its renewal created at Paystack, then a crash before saving it.
+    const old = new Date(Date.now() - 2 * 3600_000);
+    const pending = await seedPack(f, { status: 'PENDING', paidUntil: null, createdAt: old });
+    await fake.chargeCard({
+      email: sub.billingEmail!,
       authorizationCode: sub.authorizationCode!,
-      startDate: orphan.paidUntil!,
+      amountKobo: 500_000,
+      reference: pending.reference,
+      metadata: {},
     });
+    const lost = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
     expect(await guard(f)).toMatchObject({ result: 'one renewal', packsAdopted: 1 });
     expect(fake.subscriptions.get(lost.code)!.disabled).toBe(false);
-    expect((await packRow(orphan.id)).paystackSubscriptionCode).toBe(lost.code);
+    expect(await packRow(pending.id)).toMatchObject({
+      status: 'PENDING',
+      paystackSubscriptionCode: lost.code,
+    });
+    // The daily check finishes the purchase on that renewal: no second one is made.
+    await jobs.daily();
+    expect(await packRow(pending.id)).toMatchObject({
+      status: 'ACTIVE',
+      paystackSubscriptionCode: lost.code,
+    });
+    expect(fake.liveFor(f.customer).filter((x) => x.planCode.includes('PACK'))).toHaveLength(1);
+  });
+
+  it('two PENDING packs that could match: alerted in the console, nothing linked or stopped', async () => {
+    const f = await paying();
+    const a = await seedPack(f, { status: 'PENDING', paidUntil: null });
+    const b = await seedPack(f, { status: 'PENDING', paidUntil: null });
+    const lost = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
+    expect(await guard(f)).toMatchObject({ result: 'one renewal', unclear: 1 });
+    expect(fake.subscriptions.get(lost.code)!.disabled).toBe(false);
+    expect((await packRow(a.id)).paystackSubscriptionCode).toBeNull();
+    expect((await packRow(b.id)).paystackSubscriptionCode).toBeNull();
+    expect(await unclearSince(f)).not.toBeNull();
+  });
+
+  it('a PENDING pack of another size or interval: alerted, not linked', async () => {
+    const f = await paying();
+    const size = await seedPack(f, { status: 'PENDING', paidUntil: null, size: 'PACK_100GB' });
+    const period = await seedPack(f, { status: 'PENDING', paidUntil: null, interval: 'ANNUAL' });
+    const lost = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
+    expect(await guard(f)).toMatchObject({ unclear: 1 });
+    expect(fake.subscriptions.get(lost.code)!.disabled).toBe(false);
+    expect((await packRow(size.id)).paystackSubscriptionCode).toBeNull();
+    expect((await packRow(period.id)).paystackSubscriptionCode).toBeNull();
+    expect(await unclearSince(f)).not.toBeNull();
+  });
+
+  it('two renewals for one PENDING pack: alerted, neither linked', async () => {
+    const f = await paying();
+    const p = await seedPack(f, { status: 'PENDING', paidUntil: null });
+    const x = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
+    const y = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
+    expect(await guard(f)).toMatchObject({ unclear: 2 });
+    expect((await packRow(p.id)).paystackSubscriptionCode).toBeNull();
+    expect(fake.subscriptions.get(x.code)!.disabled).toBe(false);
+    expect(fake.subscriptions.get(y.code)!.disabled).toBe(false);
   });
 
   it('on a customer paying for two firms, an unrecorded pack subscription is alerted, not stopped', async () => {
@@ -513,11 +577,34 @@ describe('Storage packs: renewal guard and half-done purchases', () => {
     const done = await packRow(charged.id);
     expect(done.status).toBe('ACTIVE');
     expect(done.paystackSubscriptionCode).not.toBeNull();
+    // Paid at the purchase, so a month from then, not from the day it was finished.
+    const month = new Date(old);
+    month.setUTCMonth(month.getUTCMonth() + 1);
+    expect(done.paidUntil!.getTime()).toBeCloseTo(month.getTime(), -4);
     expect((await packRow(never.id)).status).toBe('ENDED');
     expect((await packRow(fresh.id)).status).toBe('PENDING'); // may still be paying
     expect(
       await unscoped.subscriptionPayment.count({ where: { firmId: f.firm.id, kind: 'PACK_NEW' } }),
     ).toBe(1);
+  });
+
+  it('a purchase Paystack can’t confirm waits; after 2 days it is dropped and a linked renewal stopped', async () => {
+    const f = await paying();
+    const lost = await lostRenewal(f, 'PLN_fake_PACK_25GB_MONTHLY');
+    const p = await seedPack(f, {
+      status: 'PENDING',
+      paidUntil: null,
+      createdAt: new Date(Date.now() - 3600_000),
+      paystackSubscriptionCode: lost.code,
+      paystackEmailToken: lost.emailToken,
+    });
+    vi.spyOn(fake, 'verify').mockRejectedValue(new Error('Transaction reference not found'));
+    await jobs.daily();
+    expect((await packRow(p.id)).status).toBe('PENDING');
+    expect(fake.subscriptions.get(lost.code)!.disabled).toBe(false);
+    await jobs.daily(new Date(Date.now() + 2 * DAY));
+    expect((await packRow(p.id)).status).toBe('ENDED');
+    expect(fake.subscriptions.get(lost.code)!.disabled).toBe(true);
   });
 });
 

@@ -45,6 +45,8 @@ import { isLive, type ProviderSubscription } from './payments.types.js';
 const DAY = 86_400_000;
 /** A purchase left half done (a crash between the charge and saving it) is finished after this. */
 const STALE_PENDING_MS = 30 * 60_000;
+/** A purchase Paystack still can't confirm after this was never charged: dropped. */
+const PENDING_GIVE_UP_MS = 2 * DAY;
 /** Packs a firm still holds (they count, or will until their date): towards the 1 TB cap. */
 const HELD = ['PENDING', 'ACTIVE', 'NON_RENEWING', 'PAST_DUE'] as const;
 
@@ -217,23 +219,57 @@ export class StoragePacksService {
           'Your card was declined, so nothing was added. Update your card in Billing, or try again.',
         );
       }
-      const done = await this.activate(pack, amountKobo, new Date());
+      const done = await this.activate(pack, amountKobo);
       return this.item(done, new Date());
     });
   }
 
   /**
-   * After the first charge: the pack counts from now to its paid-until date, then renews on its
-   * own Paystack subscription. Safe to run twice (a stale purchase finished by the daily check).
+   * After the first charge. The renewal (its own Paystack subscription on the plan's card, first
+   * charge on the paid-until date) is created while the row is still PENDING, so a crash after
+   * Paystack creates it leaves a PENDING row the renewal guard can link it to. Then the pack
+   * counts from its purchase to its paid-until date. Safe to run twice (a stale purchase finished
+   * by the daily check; a renewal the guard already linked is kept, never made again).
    */
-  private async activate(pack: PackRow, amountKobo: number, now: Date): Promise<PackRow> {
+  private async activate(pack: PackRow, amountKobo: number): Promise<PackRow> {
     const { firm, sub } = await this.billing.load();
-    const paidUntil = addInterval(now, pack.interval);
+    // Paid at the purchase: a half-done one finished later keeps its own dates.
+    const paidUntil = addInterval(pack.createdAt, pack.interval);
+    let renews = !!pack.paystackSubscriptionCode;
+    if (!renews) {
+      try {
+        const planCode = await this.driver.packPlanCode({
+          size: pack.size,
+          interval: pack.interval,
+        });
+        const created = await this.driver.createSubscription({
+          customerCode: sub!.paystackCustomerCode!,
+          planCode,
+          authorizationCode: sub!.authorizationCode!,
+          startDate: paidUntil,
+        });
+        await this.prisma.db.storagePack.updateMany({
+          where: { id: pack.id, status: 'PENDING' },
+          data: {
+            paystackSubscriptionCode: created.code,
+            paystackEmailToken: created.emailToken,
+            paystackPlanCode: planCode,
+          },
+        });
+        renews = true;
+      } catch (e) {
+        // Paid, but it won't renew: it counts until its date, and the firm can buy another.
+        this.logger.error(
+          `pack renewal setup failed for ${pack.reference}: ${(e as Error).message}`,
+        );
+        Sentry.captureException(e, { tags: { area: 'billing', step: 'pack-renewal-setup' } });
+      }
+    }
     const claimed = await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, firm.id);
       const n = await tx.storagePack.updateMany({
         where: { id: pack.id, status: 'PENDING' },
-        data: { status: 'ACTIVE', paidUntil },
+        data: { status: renews ? 'ACTIVE' : 'NON_RENEWING', paidUntil },
       });
       if (!n.count) return false;
       await tx.subscriptionPayment.createMany({
@@ -250,7 +286,7 @@ export class StoragePacksService {
           cardLast4: sub?.cardLast4 ?? null,
           paidById: pack.createdById,
           paidByName: pack.createdByName,
-          paidAt: now,
+          paidAt: pack.createdAt,
         },
         skipDuplicates: true,
       });
@@ -260,6 +296,7 @@ export class StoragePacksService {
         amount: formatNaira(amountKobo),
         reference: pack.reference,
         until: paidUntil.toISOString(),
+        renews,
       });
       // More room: a lower warning level applies again.
       await rearmStorageWarning(tx);
@@ -267,34 +304,6 @@ export class StoragePacksService {
     });
     if (!claimed) return this.prisma.db.storagePack.findUniqueOrThrow({ where: { id: pack.id } });
 
-    // Renewals: its own subscription on the plan's card, first charge on the paid-until date.
-    let renews = true;
-    try {
-      const planCode = await this.driver.packPlanCode({ size: pack.size, interval: pack.interval });
-      const created = await this.driver.createSubscription({
-        customerCode: sub!.paystackCustomerCode!,
-        planCode,
-        authorizationCode: sub!.authorizationCode!,
-        startDate: paidUntil,
-      });
-      await this.prisma.db.storagePack.update({
-        where: { id: pack.id },
-        data: {
-          paystackSubscriptionCode: created.code,
-          paystackEmailToken: created.emailToken,
-          paystackPlanCode: planCode,
-        },
-      });
-    } catch (e) {
-      // Paid, but it won't renew: it counts until its date, and the firm can buy another.
-      renews = false;
-      await this.prisma.db.storagePack.update({
-        where: { id: pack.id },
-        data: { status: 'NON_RENEWING' },
-      });
-      this.logger.error(`pack renewal setup failed for ${pack.reference}: ${(e as Error).message}`);
-      Sentry.captureException(e, { tags: { area: 'billing', step: 'pack-renewal-setup' } });
-    }
     this.payments.record(`storage pack ${pack.reference}`, 'PAID', {
       reference: pack.reference,
       size: pack.size,
@@ -504,14 +513,29 @@ export class StoragePacksService {
     for (const p of packs) {
       if (p.status === 'PENDING') {
         if (now.getTime() - p.createdAt.getTime() < STALE_PENDING_MS) continue;
-        // Charged before a crash? Finish it; otherwise it never started.
+        // Charged before a crash? Finish it. Not charged (or Paystack still can't say after two
+        // days: an unknown reference): it never started, and a renewal linked to it is stopped.
         const charge = await this.driver.verify(p.reference).catch(() => null);
-        if (charge?.status === 'success') await this.activate(p, charge.amountKobo, now);
-        else
+        if (charge?.status === 'success') await this.activate(p, charge.amountKobo);
+        else if (
+          charge?.status === 'failed' ||
+          now.getTime() - p.createdAt.getTime() >= PENDING_GIVE_UP_MS
+        ) {
+          if (p.paystackSubscriptionCode && p.paystackEmailToken)
+            await this.driver.disableSubscription({
+              code: p.paystackSubscriptionCode,
+              emailToken: p.paystackEmailToken,
+            });
           await this.prisma.db.storagePack.update({
             where: { id: p.id },
-            data: { status: 'ENDED', endedAt: now },
+            data: {
+              status: 'ENDED',
+              endedAt: now,
+              paystackSubscriptionCode: null,
+              paystackEmailToken: null,
+            },
           });
+        }
         continue;
       }
       // Enterprise has unlimited storage; an expired firm is read-only and pays for nothing. Either
@@ -606,11 +630,14 @@ export class StoragePacksService {
   // ───────────── renewal guard (called by BillingService's guard, inside its lease) ─────────────
 
   /**
-   * The guard's rule for packs (SPEC "Storage packs"): at most one live Paystack subscription per
-   * pack row. A live pack-plan subscription that no firm has on record is either this firm's pack
-   * whose code was never saved (a crash after creating it: adopted), or a double (stopped). When
-   * the customer pays for more than one firm it has no clear owner: returned as unclear, never
-   * stopped. Another firm's recorded pack is never touched.
+   * The guard's rule for packs (SPEC "Renewal guard, packs"): at most one live Paystack
+   * subscription per pack. A live pack-plan subscription that no firm has on record:
+   * - linked only to this firm's one PENDING pack (no renewal saved) of the same size and
+   *   interval: the purchase created it, then stopped before saving it;
+   * - stopped (a double) when the firm has no PENDING pack waiting for a renewal;
+   * - otherwise (more than one candidate, or PENDING packs that don't match) returned as unclear:
+   *   the console's "Unclear subscription owner" alert, never linked or stopped. Likewise on a
+   *   billing email shared by more than one firm. Another firm's recorded pack is never touched.
    */
   async guard(
     firmId: string,
@@ -646,29 +673,51 @@ export class StoragePacksService {
     if (!unrecorded.length) return { stopped: [], adopted: 0, unclear: [] };
     if (shared) return { stopped: [], adopted: 0, unclear: unrecorded };
 
+    // Packs waiting for their renewal to be saved, with the plan code each would renew on.
+    const waiting = await Promise.all(
+      mine
+        .filter((p) => p.status === 'PENDING' && !p.paystackSubscriptionCode)
+        .map(async (p) => ({
+          p,
+          planCode: await this.driver.packPlanCode({ size: p.size, interval: p.interval }),
+        })),
+    );
+    // Each subscription counts its candidates among all of them before anything is linked, so
+    // two subscriptions can't share out two packs by the order they were looked at.
+    const plan = unrecorded.map((x) => ({
+      x,
+      matches: waiting.filter((w) => w.planCode === x.planCode).map((w) => w.p),
+    }));
+    const claims = new Map<string, number>();
+    for (const { matches } of plan)
+      for (const m of matches) claims.set(m.id, (claims.get(m.id) ?? 0) + 1);
+
     const stopped: ProviderSubscription[] = [];
+    const unclear: ProviderSubscription[] = [];
     let adopted = 0;
-    for (const x of unrecorded) {
-      // A paid pack of this size and interval with no subscription saved: this is its renewal.
-      const match = await this.firstWithoutCode(mine, x.planCode);
-      if (match) {
-        await this.prisma.db.$transaction(async (tx) => {
-          await tx.storagePack.update({
-            where: { id: match.id },
-            data: {
-              paystackSubscriptionCode: x.code,
-              paystackEmailToken: x.emailToken,
-              paystackPlanCode: x.planCode,
-            },
-          });
-          await this.audit(tx, 'billing.pack_renewal_adopted', match, {});
-        });
-        mine.splice(mine.indexOf(match), 1);
-        adopted++;
+    for (const { x, matches } of plan) {
+      if (!waiting.length) {
+        await this.driver.disableSubscription(x);
+        stopped.push(x);
         continue;
       }
-      await this.driver.disableSubscription(x);
-      stopped.push(x);
+      const match = matches.length === 1 && claims.get(matches[0]!.id) === 1 ? matches[0]! : null;
+      if (!match) {
+        unclear.push(x);
+        continue;
+      }
+      await this.prisma.db.$transaction(async (tx) => {
+        await tx.storagePack.update({
+          where: { id: match.id },
+          data: {
+            paystackSubscriptionCode: x.code,
+            paystackEmailToken: x.emailToken,
+            paystackPlanCode: x.planCode,
+          },
+        });
+        await this.audit(tx, 'billing.pack_renewal_adopted', match, {});
+      });
+      adopted++;
     }
     if (stopped.length)
       await this.prisma.db.$transaction(async (tx) => {
@@ -676,17 +725,7 @@ export class StoragePacksService {
           stopped: stopped.length,
         });
       });
-    return { stopped, adopted, unclear: [] };
-  }
-
-  /** An ACTIVE pack without a saved subscription whose size and interval use `planCode`. */
-  private async firstWithoutCode(mine: PackRow[], planCode: string): Promise<PackRow | null> {
-    for (const p of mine) {
-      if (p.paystackSubscriptionCode || p.status !== 'ACTIVE') continue;
-      if ((await this.driver.packPlanCode({ size: p.size, interval: p.interval })) === planCode)
-        return p;
-    }
-    return null;
+    return { stopped, adopted, unclear };
   }
 
   // ───────────── helpers ─────────────

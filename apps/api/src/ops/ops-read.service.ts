@@ -990,6 +990,7 @@ export class OpsReadService implements OnModuleDestroy {
         interval: p.interval,
         status: p.status,
         paidUntil: p.paidUntil?.toISOString() ?? null,
+        graceUntil: p.status === 'PAST_DUE' ? (p.graceUntil?.toISOString() ?? null) : null,
         counts: packCounts(p, now),
       })),
       payments: payments.map((p) => ({
