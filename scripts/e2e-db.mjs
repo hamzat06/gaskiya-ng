@@ -8,6 +8,8 @@ import { fileURLToPath } from 'node:url';
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const api = join(root, 'apps/api');
 
+/** The e2e stack's file folder (STORAGE_LOCAL_DIR, relative to apps/api): never the dev one. */
+export const E2E_STORAGE_DIR = '.storage-e2e';
 export const dbName = (url) => decodeURIComponent(new URL(url).pathname.slice(1));
 
 /** The browser-check database URL; throws unless its name ends in "_e2e_test". */

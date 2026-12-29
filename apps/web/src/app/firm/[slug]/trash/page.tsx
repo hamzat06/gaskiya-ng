@@ -207,7 +207,8 @@ function Row({ item, kind }: { item: TrashItem; kind: Kind }) {
         ) : null}
       </div>
       {readOnly ? null : (
-        <div className="flex flex-wrap gap-2">
+        // Own line on a phone, under the text, so the details keep the row's width.
+        <div className="flex w-full flex-wrap gap-2 pl-12 sm:w-auto sm:shrink-0 sm:flex-nowrap sm:pl-0">
           <Button
             variant="outline"
             size="sm"

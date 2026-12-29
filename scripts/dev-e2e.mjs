@@ -5,7 +5,7 @@
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { api, dbName, e2eDatabaseUrl, root } from './e2e-db.mjs';
+import { E2E_STORAGE_DIR, api, dbName, e2eDatabaseUrl, root } from './e2e-db.mjs';
 
 const url = e2eDatabaseUrl();
 const name = dbName(url);
@@ -43,6 +43,8 @@ console.log(`\nStarting the stack on ${name}. GET /health shows "databaseName".\
 const child = spawn('pnpm', ['dev'], {
   cwd: root,
   stdio: 'inherit',
-  env: { ...process.env, DATABASE_URL: url },
+  // Its own file folder: the weekly storage check lists the whole folder and deletes files that
+  // have no row in its database, so sharing apps/api/.storage would delete the dev database's files.
+  env: { ...process.env, DATABASE_URL: url, STORAGE_LOCAL_DIR: E2E_STORAGE_DIR },
 });
 child.on('exit', (code) => process.exit(code ?? 0));

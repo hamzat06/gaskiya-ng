@@ -1,11 +1,12 @@
 // `pnpm e2e:reset`: run at the start of every browser check (decided 29 Dec 2026). Empties the
 // browser-check database and sets it up again: schema reset → migrations → courts → demo firm →
-// the test-only console operator (e2e-ops@example.test). Refuses any database whose name doesn't
+// the test-only console operator (e2e-ops@example.test). Empties the stack's file folder too. Refuses any database whose name doesn't
 // end in "_e2e_test". The local stack (`pnpm dev:e2e`) can keep running.
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { api, dbName, e2eDatabaseUrl } from './e2e-db.mjs';
+import { E2E_STORAGE_DIR, api, dbName, e2eDatabaseUrl } from './e2e-db.mjs';
 
 const url = e2eDatabaseUrl(); // throws unless the name ends in "_e2e_test"
 const run = (cmd, args) =>
@@ -37,6 +38,8 @@ await onE2e(async (db) => {
   await db.query('DROP SCHEMA public CASCADE');
   await db.query('CREATE SCHEMA public');
 });
+// Its files go too: every one belonged to a row that is now gone (only the e2e stack writes here).
+rmSync(join(api, E2E_STORAGE_DIR), { recursive: true, force: true });
 run('npx', ['prisma', 'migrate', 'deploy']);
 run('npx', ['prisma', 'db', 'seed']); // courts
 run('npx', ['tsx', 'prisma/seed-demo.ts']); // the demo firm and its people
