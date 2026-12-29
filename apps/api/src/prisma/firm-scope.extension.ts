@@ -69,6 +69,8 @@ export const SYSTEM_MODELS = new Set<string>([
   'OperatorUser',
   'OperatorRefreshToken',
   'OperatorAuditLog',
+  // Whole-platform KPI history for the console (no firm data).
+  'MetricSnapshot',
   'BackupRun',
 ]);
 

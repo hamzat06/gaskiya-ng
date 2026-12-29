@@ -34,6 +34,11 @@ export function lagosDateKey(at: string | Date = new Date()): string {
 }
 
 /** `dateKey` plus `days`, as a calendar date. */
+/** Whole days from date key `a` to date key `b` (negative when `b` is earlier). */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
 export function addDays(dateKey: string, days: number): string {
   return new Date(Date.parse(`${dateKey}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 }

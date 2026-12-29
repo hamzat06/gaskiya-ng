@@ -137,6 +137,106 @@ export const OpsEmailToday = z.object({
 });
 export type OpsEmailToday = z.infer<typeof OpsEmailToday>;
 
+// ───────────── Needs attention, KPI history, activation (decided 29 Dec 2026) ─────────────
+
+/** The Dashboard shows this many attention items, then "+N more". */
+export const OPS_ATTENTION_MAX = 10;
+
+export const OpsAttentionKind = z.enum([
+  'GRACE',
+  'PAYMENT_FAILED',
+  'RENEWAL_GUARD',
+  'QUIET_TRIAL',
+  'NO_WORK',
+  'FAILED_JOBS',
+  'EMAIL',
+  'BACKUP',
+]);
+export type OpsAttentionKind = z.infer<typeof OpsAttentionKind>;
+
+/** One thing for an operator to look at. Firms appear by name and address only. */
+export const OpsAttentionItem = z.object({
+  kind: OpsAttentionKind,
+  level: z.enum(['URGENT', 'CHECK']),
+  title: z.string(),
+  detail: z.string(),
+  firm: z.object({ id: z.string(), name: z.string(), slug: z.string() }).nullable(),
+  /** A console path: the firm's page or Operations. */
+  href: z.string(),
+  at: z.iso.datetime().nullable(),
+});
+export type OpsAttentionItem = z.infer<typeof OpsAttentionItem>;
+
+export const OpsMetricKey = z.enum([
+  'firms',
+  'trials',
+  'paying',
+  'mrr',
+  'atRisk',
+  'signups',
+  'conversions',
+  'cancellations',
+]);
+export type OpsMetricKey = z.infer<typeof OpsMetricKey>;
+
+export const OPS_METRIC_LABEL: Record<OpsMetricKey, string> = {
+  firms: 'Firms',
+  trials: 'On trial',
+  paying: 'Paying',
+  mrr: 'MRR',
+  atRisk: 'At-risk MRR',
+  signups: 'Sign-ups, 30 days',
+  conversions: 'Trial → paid, 30 days',
+  cancellations: 'Cancellations, 30 days',
+};
+
+/** A KPI tile: today's value, the value 30 days ago, and 90 days of history (oldest first). */
+export const OpsMetric = z.object({
+  key: OpsMetricKey,
+  /** Kobo for mrr and atRisk; a count otherwise. */
+  value: z.number(),
+  previous: z.number().nullable(),
+  series: z.array(
+    z.object({ date: z.string(), value: z.number().nullable(), estimated: z.boolean() }),
+  ),
+});
+export type OpsMetric = z.infer<typeof OpsMetric>;
+
+export const OpsMetrics = z.object({
+  asOf: z.iso.datetime(),
+  metrics: z.array(OpsMetric),
+});
+export type OpsMetrics = z.infer<typeof OpsMetrics>;
+
+export const OpsFunnelStep = z.enum([
+  'SIGNED_UP',
+  'VERIFIED',
+  'FIRST_CLIENT',
+  'FIRST_CASE',
+  'FIRST_HEARING',
+  'INVITED',
+  'PAID',
+]);
+export type OpsFunnelStep = z.infer<typeof OpsFunnelStep>;
+
+export const OPS_FUNNEL_LABEL: Record<OpsFunnelStep, string> = {
+  SIGNED_UP: 'Signed up',
+  VERIFIED: 'Email verified',
+  FIRST_CLIENT: 'First client',
+  FIRST_CASE: 'First case',
+  FIRST_HEARING: 'First hearing',
+  INVITED: 'Invited a colleague',
+  PAID: 'Paid',
+};
+
+/** Firms that signed up in the period and reached each step (any order). Counts only. */
+export const OpsFunnel = z.object({
+  days: z.number(),
+  from: z.string(),
+  steps: z.array(z.object({ step: OpsFunnelStep, count: z.number() })),
+});
+export type OpsFunnel = z.infer<typeof OpsFunnel>;
+
 export const OpsDashboard = z.object({
   firms: z.object({
     total: z.number(),
@@ -158,6 +258,8 @@ export const OpsDashboard = z.object({
   failedPayments: z.object({ inGrace: z.number(), failedCheckouts30d: z.number() }),
   signups30d: z.number(),
   email: OpsEmailToday,
+  /** Most urgent first, at most OPS_ATTENTION_MAX; `total` counts them all. */
+  attention: z.object({ items: z.array(OpsAttentionItem), total: z.number() }),
 });
 export type OpsDashboard = z.infer<typeof OpsDashboard>;
 
@@ -261,6 +363,7 @@ export const OPS_ACTION_LABEL: Record<string, string> = {
   'ops.resend_nothing': 'Tried to resend: nothing pending for that address',
   'ops.enquiry_handled': 'Marked an enquiry handled',
   'ops.enquiry_reopened': 'Marked an enquiry open again',
+  'ops.metrics_backfilled': 'Filled in past KPI days (command line)',
 };
 
 // ───────────── Actions (each needs a reason) ─────────────

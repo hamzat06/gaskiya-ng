@@ -1250,3 +1250,27 @@ model BackupRun {
   @@index([startedAt])
   @@map("backup_runs")
 }
+
+/// One row per Lagos date for the operator console's KPI history (decided 29 Dec 2026). Written
+/// nightly for the day just ended; earlier days are filled by `metrics:backfill` and marked
+/// estimated. Whole-platform counts and money only: no firm, client or person is named here.
+model MetricSnapshot {
+  /// The Lagos calendar date, "YYYY-MM-DD".
+  date          String   @id
+  /// Not purged (closed firms included, as on the Dashboard).
+  totalFirms    Int      @map("total_firms")
+  trials        Int
+  paying        Int
+  mrrKobo       BigInt   @map("mrr_kobo")
+  /// Null on estimated days: grace can't be rebuilt from history.
+  atRiskKobo    BigInt?  @map("at_risk_kobo")
+  /// That day only; the console sums 30 days.
+  signups       Int
+  conversions   Int
+  cancellations Int
+  estimated     Boolean  @default(false)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("metric_snapshots")
+}

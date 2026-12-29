@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { daysBetween } from './dates.js';
 import { PersonRef } from './cases.js';
 import { CaseStatus, HearingPurpose } from './enums.js';
 import { CLIENT_UPDATE_MAX } from './case-links.js';
@@ -116,8 +117,6 @@ const Flag = z
   .default(false);
 
 const MAX_RANGE_DAYS = 366;
-const daysBetween = (a: string, b: string) =>
-  (Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000;
 
 /** Filters shared by the list and the month view. */
 const hearingFilters = {

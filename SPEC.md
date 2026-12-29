@@ -285,6 +285,17 @@ For Gaskiya staff, not firms. A separate Next.js app (`apps/ops`) on `ops.gaskiy
 - [x] **Activity:** every operator sign-in, failure and action, newest first. `OperatorAuditLog` is insert-only (database triggers block update, delete and truncate).
 - [x] Tests: operator and firm auth separate both ways; no client data in any `/ops` response; every action audited; `OPS_ENABLED=false` removes the routes.
 
+Design and insight pass (decided 29 Dec 2026):
+
+- **Work** means a firm member creating or changing cases, clients, hearings (outcomes included), notes, documents or invoices (`WORK_ACTIONS`). Signing in, viewing and downloading aren't work; nor is anything Gaskiya or a client does.
+- [x] **Needs attention** at the top of the Dashboard, urgent first, each item opening the firm or Operations: firms in grace (urgent); a failed payment in 48 hours not yet in grace; renewal-guard alerts in 7 days; trials ending within 3 days with no work for 5 days; paying firms signing in with no work for 14 days ("Signing in, no work"); failed jobs in 24 hours; emails at 70% (90%: urgent) of the daily limit; no successful backup in 26 hours, or the latest failed (urgent). Empty: "Nothing needs you right now."
+- [x] **Daily snapshots** (`MetricSnapshot`): total firms, trials, paying, MRR, at-risk MRR, and that day's sign-ups, trial→paid conversions and cancellations. Written at 00:15 Lagos by the public API's worker for the day just ended (upsert by date). `pnpm --filter api metrics:backfill [--days 120]` fills missing days from records, marked estimated (at-risk MRR left empty); audited.
+- [x] **KPI tiles:** today's value, the change on 30 days ago in words, a 90-day sparkline (hover for the day; estimated days marked), and the same figures as a table.
+- [x] **Activation:** firms that signed up in the last 90 days and reached each step in any order (signed up, email verified, first client, first case, first hearing, invited a colleague, paid); counts and % of all sign-ups in the period.
+- [ ] **Firm health** on the Firms list and firm page: weekly work and sign-in counts; Healthy / Quiet (no work in 7 days) / At risk (paying with no work in 14 days, or in grace); "Signing in, no work" note; filter by health; saved filters (trials ending this week, at risk, founding).
+- [ ] **Tables:** sortable columns, sticky header, empty states, skeleton loading, numbers right-aligned in ₦, dates like "Tue 14 Jan 2027"; brand look; works at 390 px.
+- [x] Tests: each attention rule; snapshot upsert and backfill; metrics and funnel; the marked-data test covers the new endpoints.
+
 ### Case update link for clients (after invoicing)
 
 A Bolt-style link a firm can send a client to follow one case, with no account. Added 28 Dec 2026; the full client portal stays in Phase 3.

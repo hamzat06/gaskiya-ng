@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { lagosDateKey, MAX_FOUNDING_FIRMS } from '@gaskiya/shared';
+import { addDays, lagosDateKey, lagosInstant, MAX_FOUNDING_FIRMS } from '@gaskiya/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const SECRETS = vi.hoisted(() => {
@@ -14,6 +14,7 @@ import { AppModule } from '../../src/app.module.js';
 import { PasswordsService } from '../../src/auth/passwords.service.js';
 import { codeForStep, readSecret, stepAt } from '../../src/auth/totp.js';
 import { configureApp } from '../../src/configure-app.js';
+import { MetricsService } from '../../src/metrics/metrics.service.js';
 import { EmailUsageService } from '../../src/notifications/email-usage.service.js';
 import { redactError } from '../../src/ops/redact.js';
 import { RedisService } from '../../src/redis/redis.service.js';
@@ -92,6 +93,8 @@ async function everyRead(c: Client, firmIds: string[]): Promise<string> {
     '/ops/operations',
     '/ops/enquiries?status=all',
     '/ops/activity',
+    '/ops/metrics',
+    '/ops/funnel',
     '/ops/auth/me',
     ...firmIds.map((id) => `/ops/firms/${id}`),
   ];
@@ -274,8 +277,17 @@ describe('no client data in any /ops answer', () => {
       data: { description: `${MARK} line` },
     });
     await unscoped.user.update({ where: { id: fx.user.id }, data: { fullName: `${MARK} member` } });
+    // In grace, so it also appears in Needs attention (by name only).
+    await unscoped.firm.update({
+      where: { id: fx.firm.id },
+      data: { subscriptionStatus: 'GRACE' },
+    });
     const c = await signIn();
     const all = await everyRead(c, [fx.firm.id]);
+    const attention = (await c.get('/ops/dashboard')).body.attention.items;
+    expect(attention.some((i: { firm: { id: string } | null }) => i.firm?.id === fx.firm.id)).toBe(
+      true,
+    );
     expect(all).toContain(fx.firm.name); // the firm itself is shown
     expect(all).not.toContain(MARK);
     expect(all).not.toContain(fx.user.email!);
@@ -490,6 +502,10 @@ describe('email limit and redaction', () => {
     const c = await signIn();
     const dash = (await c.get('/ops/dashboard')).body;
     expect(dash.email).toEqual({ sent: 90, limit: 100, level: 'high' });
+    expect(dash.attention.items.find((i: { kind: string }) => i.kind === 'EMAIL')).toMatchObject({
+      level: 'URGENT',
+      title: 'Emails today: 90 of 100 (90%)',
+    });
     const ops = (await c.get('/ops/operations')).body;
     expect(ops.email.days).toHaveLength(30);
     expect(ops.email.days.at(-1).sent).toBe(90);
@@ -503,5 +519,225 @@ describe('email limit and redaction', () => {
     expect(msg).toContain('Resend 422');
     expect(msg).toContain('01a2be1e-b66d-712b-b228-18ee71688559');
     expect(msg).toContain('https://x.com/a?[hidden]');
+  });
+});
+
+// ───────────── Needs attention, KPI history, activation (29 Dec 2026) ─────────────
+
+describe('insights', () => {
+  const DAY = 86400_000;
+  const SIGN_IN = 'firm.signed_in';
+  const entry = (firmId: string, action: string, at: Date, userId: string | null) =>
+    unscoped.auditLog.create({
+      data: { firmId, userId, userName: 'Someone', action, entity: 'firm', createdAt: at },
+    });
+  const adminId = async (firmId: string) =>
+    (await unscoped.membership.findFirstOrThrow({ where: { firmId, role: 'ADMIN' } })).userId;
+  type Item = { kind: string; level: string; title: string; firm: { id: string } | null };
+
+  it('Needs attention: each rule, urgent first; quiet means no work, not no sign-ins', async () => {
+    const now = Date.now();
+    const graceF = (await h.newFirm()).firm;
+    await unscoped.firm.update({
+      where: { id: graceF.id },
+      data: { subscriptionStatus: 'GRACE', plan: 'CHAMBERS' },
+    });
+    await unscoped.subscription.create({
+      data: {
+        firmId: graceF.id,
+        plan: 'CHAMBERS',
+        interval: 'MONTHLY',
+        status: 'GRACE',
+        graceUntil: new Date(now + 3 * DAY),
+      },
+    });
+    const failedF = (await h.newFirm()).firm;
+    await unscoped.firm.update({
+      where: { id: failedF.id },
+      data: { subscriptionStatus: 'ACTIVE' },
+    });
+    await entry(failedF.id, 'billing.payment_failed', new Date(now - DAY), null);
+    await entry(failedF.id, SIGN_IN, new Date(now - DAY), await adminId(failedF.id));
+    await entry(failedF.id, 'case.created', new Date(now - DAY), await adminId(failedF.id));
+    const guardF = (await h.newFirm()).firm;
+    await entry(guardF.id, 'billing.double_renewal_stopped', new Date(now - 2 * DAY), null);
+    // Trials ending in 2 days: quiet (sign-ins only) is listed; one with work isn't.
+    const quietT = (await h.newFirm()).firm;
+    const busyT = (await h.newFirm()).firm;
+    for (const f of [quietT, busyT])
+      await unscoped.firm.update({
+        where: { id: f.id },
+        data: { trialEndsAt: new Date(now + 2 * DAY) },
+      });
+    await entry(quietT.id, SIGN_IN, new Date(now - DAY), await adminId(quietT.id));
+    await entry(busyT.id, 'note.created', new Date(now - DAY), await adminId(busyT.id));
+    // Paying: signing in with no work for 14 days is listed; work, or no sign-ins, isn't.
+    const noWork = (await h.newFirm()).firm;
+    const working = (await h.newFirm()).firm;
+    const silent = (await h.newFirm()).firm;
+    for (const f of [noWork, working, silent])
+      await unscoped.firm.update({ where: { id: f.id }, data: { subscriptionStatus: 'ACTIVE' } });
+    await entry(noWork.id, SIGN_IN, new Date(now - 2 * DAY), await adminId(noWork.id));
+    await entry(noWork.id, 'case.created', new Date(now - 20 * DAY), await adminId(noWork.id));
+    await entry(working.id, SIGN_IN, new Date(now - 2 * DAY), await adminId(working.id));
+    await entry(
+      working.id,
+      'hearing.outcome_recorded',
+      new Date(now - 3 * DAY),
+      await adminId(working.id),
+    );
+    await entry(silent.id, 'case.link_viewed', new Date(now - DAY), null);
+
+    await unscoped.backupRun.deleteMany();
+    const c = await signIn();
+    let items: Item[] = (await c.get('/ops/dashboard')).body.attention.items;
+    const all: Item[] = (await c.get('/ops/dashboard')).body.attention.items;
+    const of = (id: string) => all.filter((i) => i.firm?.id === id).map((i) => i.kind);
+    expect(of(graceF.id)).toEqual(['GRACE']);
+    expect(all.find((i) => i.firm?.id === graceF.id)!.level).toBe('URGENT');
+    expect(of(failedF.id)).toEqual(['PAYMENT_FAILED']);
+    expect(of(guardF.id)).toEqual(['RENEWAL_GUARD']);
+    expect(of(quietT.id)).toEqual(['QUIET_TRIAL']);
+    expect(of(busyT.id)).toEqual([]);
+    expect(of(noWork.id)).toEqual(['NO_WORK']);
+    expect(all.find((i) => i.firm?.id === noWork.id)!.title).toMatch(/^Signing in, no work · /);
+    expect(of(working.id)).toEqual([]);
+    // Signed in (at sign-up); a client viewing its case link isn't the firm working.
+    expect(of(silent.id)).toEqual(['NO_WORK']);
+    // No backup at all: urgent.
+    expect(items.find((i) => i.kind === 'BACKUP')).toMatchObject({
+      level: 'URGENT',
+      title: 'Backup missing',
+    });
+    // Urgent before check.
+    const levels = items.map((i) => i.level);
+    expect(levels).toEqual([...levels].sort((a, b) => (a === b ? 0 : a === 'URGENT' ? -1 : 1)));
+
+    // A good backup clears it; a later failed one is urgent again.
+    await unscoped.backupRun.create({
+      data: {
+        name: 'ok.dump',
+        status: 'ok',
+        startedAt: new Date(now - 3600_000),
+        finishedAt: new Date(now - 3500_000),
+      },
+    });
+    items = (await c.get('/ops/dashboard')).body.attention.items;
+    expect(items.find((i) => i.kind === 'BACKUP')).toBeUndefined();
+    await unscoped.backupRun.create({
+      data: { name: 'bad.dump', status: 'failed', startedAt: new Date(now - 60_000), error: 'x' },
+    });
+    items = (await c.get('/ops/dashboard')).body.attention.items;
+    expect(items.find((i) => i.kind === 'BACKUP')).toMatchObject({ title: 'Latest backup failed' });
+  });
+
+  it('snapshots: nightly upsert by date; backfill fills only missing days, marked estimated', async () => {
+    const metrics = app.get(MetricsService);
+    await unscoped.metricSnapshot.deleteMany();
+    const now = new Date();
+    const yesterday = addDays(lagosDateKey(now), -1);
+    // A firm that paid 10 days ago (monthly CHAMBERS).
+    const { firm } = await h.newFirm();
+    await unscoped.firm.update({
+      where: { id: firm.id },
+      data: { createdAt: new Date(now.getTime() - 20 * DAY) },
+    });
+    await unscoped.subscriptionPayment.create({
+      data: {
+        firmId: firm.id,
+        key: `k-${firm.id}`,
+        kind: 'NEW_PLAN',
+        plan: 'CHAMBERS',
+        interval: 'MONTHLY',
+        amountKobo: 1n,
+        paidAt: new Date(now.getTime() - 10 * DAY),
+      },
+    });
+
+    expect(await metrics.snapshot(now)).toBe(yesterday);
+    expect(await metrics.snapshot(now)).toBe(yesterday); // a retry writes the same row
+    expect(await unscoped.metricSnapshot.count()).toBe(1);
+    const nightly = await unscoped.metricSnapshot.findUniqueOrThrow({ where: { date: yesterday } });
+    expect(nightly.estimated).toBe(false);
+
+    const filled = await metrics.backfill(30, now);
+    expect(filled).toHaveLength(29); // yesterday already had its row
+    expect(filled).not.toContain(yesterday);
+    expect(await metrics.backfill(30, now)).toEqual([]);
+    const rows = await unscoped.metricSnapshot.findMany({ orderBy: { date: 'asc' } });
+    expect(rows).toHaveLength(30);
+    expect(rows.filter((r) => r.estimated)).toHaveLength(29);
+    expect(
+      (await unscoped.metricSnapshot.findUniqueOrThrow({ where: { date: yesterday } })).estimated,
+    ).toBe(false);
+    // 5 days ago the firm was paying (estimated from the payment); 15 days ago it wasn't yet.
+    const day = (n: number) => rows.find((r) => r.date === addDays(lagosDateKey(now), -n))!;
+    expect(day(5).paying).toBeGreaterThanOrEqual(1);
+    expect(day(5).mrrKobo).toBeGreaterThan(0n);
+    expect(day(5).atRiskKobo).toBeNull();
+    const conversionsDay = day(10).conversions + day(11).conversions + day(9).conversions;
+    expect(conversionsDay).toBeGreaterThanOrEqual(1);
+  });
+
+  it('/ops/metrics: 8 tiles, 90 days each, today last and live', async () => {
+    const c = await signIn();
+    const r = await c.get('/ops/metrics');
+    expect(r.status).toBe(200);
+    expect(r.body.metrics.map((m: { key: string }) => m.key)).toEqual([
+      'firms',
+      'trials',
+      'paying',
+      'mrr',
+      'atRisk',
+      'signups',
+      'conversions',
+      'cancellations',
+    ]);
+    for (const m of r.body.metrics) {
+      expect(m.series).toHaveLength(90);
+      expect(m.series.at(-1)).toEqual({ date: lagosDateKey(), value: m.value, estimated: false });
+    }
+    const firms = r.body.metrics[0];
+    expect(firms.value).toBe(await unscoped.firm.count({ where: { purgedAt: null } }));
+  });
+
+  it('/ops/funnel: firms that signed up in 90 days and reached each step (any order)', async () => {
+    const c = await signIn();
+    const before = (await c.get('/ops/funnel')).body;
+    const count = (f: { steps: { step: string; count: number }[] }, step: string) =>
+      f.steps.find((s) => s.step === step)!.count;
+    const { admin, firm } = await h.newFirm();
+    const client = await admin.post('/clients', { type: 'INDIVIDUAL', name: 'Funnel Client' });
+    expect(client.status).toBe(201);
+    // An old firm with a case doesn't count: it signed up before the period.
+    const old = (await h.newFirm()).firm;
+    await unscoped.firm.update({
+      where: { id: old.id },
+      data: { createdAt: new Date(Date.now() - 120 * DAY) },
+    });
+    const after = (await c.get('/ops/funnel')).body;
+    expect(after.days).toBe(90);
+    expect(count(after, 'SIGNED_UP')).toBe(count(before, 'SIGNED_UP') + 1);
+    expect(count(after, 'VERIFIED')).toBe(count(before, 'VERIFIED') + 1);
+    expect(count(after, 'FIRST_CLIENT')).toBe(count(before, 'FIRST_CLIENT') + 1);
+    expect(count(after, 'FIRST_CASE')).toBe(count(before, 'FIRST_CASE'));
+    expect(firm.id).toBeTruthy();
+  });
+
+  it('the email count starts at midnight Lagos, not 09:00', async () => {
+    await unscoped.notificationLog.deleteMany({ where: { channel: 'EMAIL' } });
+    const early = lagosInstant(lagosDateKey(), '00:01');
+    if (Date.now() < early.getTime()) return; // the first minute of the day
+    await unscoped.notificationLog.create({
+      data: {
+        channel: 'EMAIL',
+        recipient: 'x@y.ng',
+        template: 't',
+        status: 'SENT',
+        driver: 'resend',
+        createdAt: early,
+      },
+    });
+    expect((await app.get(EmailUsageService).today()).sent).toBe(1);
   });
 });

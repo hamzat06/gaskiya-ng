@@ -1,9 +1,12 @@
 import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import {
   addDays,
+  daysBetween,
   lagosDateKey,
   lagosInstant,
   OPS_PAGE_SIZE,
+  OPS_ATTENTION_MAX,
+  type OpsAttentionItem,
   type OpsAuditPage,
   type OpsDashboard,
   type OpsEnquiry,
@@ -11,9 +14,14 @@ import {
   type OpsFirmRow,
   type OpsFirmsPage,
   type OpsFirmStatus,
+  type OpsFunnel,
+  type OpsFunnelStep,
+  type OpsMetric,
+  type OpsMetricKey,
+  type OpsMetrics,
   type OpsOperations,
-  PaidPlan,
-  planPriceKobo,
+  formatDate,
+  formatDateTime,
   seatLimit,
   storageLimit,
 } from '@gaskiya/shared';
@@ -23,6 +31,8 @@ import type { OpsAuditQuery, OpsEnquiriesQuery, OpsFirmsQuery } from '@gaskiya/s
 import { Errors } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
+import { MetricsService } from '../metrics/metrics.service.js';
+import { SIGN_IN_ACTION, workWhere } from '../metrics/work-actions.js';
 import { QUEUES } from '../jobs/queues.js';
 import {
   COUNTED_EMAIL,
@@ -31,7 +41,24 @@ import {
 } from '../notifications/email-usage.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { monthlyKobo } from '../metrics/metrics.service.js';
 import { redactError } from './redact.js';
+
+const DAY = 86400_000;
+const naira = (kobo: number) =>
+  `₦${(kobo / 100).toLocaleString('en-NG', { maximumFractionDigits: 0 })}`;
+
+/** Within a level, Needs attention groups by kind in this order. */
+const KIND_ORDER: OpsAttentionItem['kind'][] = [
+  'BACKUP',
+  'GRACE',
+  'EMAIL',
+  'PAYMENT_FAILED',
+  'RENEWAL_GUARD',
+  'NO_WORK',
+  'QUIET_TRIAL',
+  'FAILED_JOBS',
+];
 
 /** Renewal-guard alerts in the firm's audit log (action names only are shown). */
 const GUARD_ACTIONS = ['billing.double_renewal_stopped'];
@@ -61,14 +88,6 @@ type FirmLite = Prisma.FirmGetPayload<{ select: typeof firmSelect }>;
 const statusOf = (f: { closedAt: Date | null; subscriptionStatus: string }): OpsFirmStatus =>
   f.closedAt ? 'CLOSED' : (f.subscriptionStatus as OpsFirmStatus);
 
-/** A month's worth of a plan: annual counts as a twelfth; founding firms pay half. */
-function monthlyKobo(plan: string | null, interval: 'MONTHLY' | 'ANNUAL', founding: boolean) {
-  const paid = PaidPlan.safeParse(plan);
-  if (!paid.success) return 0;
-  const price = planPriceKobo(paid.data, interval, founding);
-  return interval === 'ANNUAL' ? Math.round(price / 12) : price;
-}
-
 @Injectable()
 export class OpsReadService implements OnModuleDestroy {
   /**
@@ -81,6 +100,7 @@ export class OpsReadService implements OnModuleDestroy {
   constructor(
     private readonly prisma: PrismaService,
     private readonly emailUsage: EmailUsageService,
+    private readonly metricsService: MetricsService,
   ) {
     const prefix = env().NODE_ENV === 'test' ? 'gaskiya-test' : 'gaskiya';
     this.queues = Object.values(QUEUES).map(
@@ -100,50 +120,43 @@ export class OpsReadService implements OnModuleDestroy {
 
   async dashboard(now = new Date()): Promise<OpsDashboard> {
     const open = { purgedAt: null, closedAt: null };
-    const [byStatus, total, closed, subs, trials, inGrace, failedCheckouts, signups, email] =
-      await Promise.all([
-        this.db.firm.groupBy({ by: ['subscriptionStatus'], where: open, _count: { _all: true } }),
-        this.db.firm.count({ where: { purgedAt: null } }),
-        this.db.firm.count({ where: { purgedAt: null, closedAt: { not: null } } }),
-        this.db.subscription.findMany({
-          where: { firm: { ...open, subscriptionStatus: { in: ['ACTIVE', 'GRACE'] } } },
-          select: {
-            interval: true,
-            firm: { select: { plan: true, isFoundingMember: true, subscriptionStatus: true } },
-          },
-        }),
-        this.db.firm.findMany({
-          where: {
-            ...open,
-            subscriptionStatus: 'TRIAL',
-            trialEndsAt: { gte: now, lte: new Date(now.getTime() + 7 * 86400_000) },
-          },
-          select: { id: true, name: true, slug: true, trialEndsAt: true },
-          orderBy: { trialEndsAt: 'asc' },
-          take: 50,
-        }),
-        this.db.firm.count({ where: { ...open, subscriptionStatus: 'GRACE' } }),
-        this.db.billingCheckout.count({
-          where: { status: 'FAILED', createdAt: { gte: new Date(now.getTime() - 30 * 86400_000) } },
-        }),
-        this.db.firm.count({
-          where: { purgedAt: null, createdAt: { gte: new Date(now.getTime() - 30 * 86400_000) } },
-        }),
-        this.emailUsage.today(now),
-      ]);
+    const [
+      byStatus,
+      total,
+      closed,
+      state,
+      trials,
+      inGrace,
+      failedCheckouts,
+      signups,
+      email,
+      attention,
+    ] = await Promise.all([
+      this.db.firm.groupBy({ by: ['subscriptionStatus'], where: open, _count: { _all: true } }),
+      this.db.firm.count({ where: { purgedAt: null } }),
+      this.db.firm.count({ where: { purgedAt: null, closedAt: { not: null } } }),
+      this.metricsService.current(),
+      this.db.firm.findMany({
+        where: {
+          ...open,
+          subscriptionStatus: 'TRIAL',
+          trialEndsAt: { gte: now, lte: new Date(now.getTime() + 7 * DAY) },
+        },
+        select: { id: true, name: true, slug: true, trialEndsAt: true },
+        orderBy: { trialEndsAt: 'asc' },
+        take: 50,
+      }),
+      this.db.firm.count({ where: { ...open, subscriptionStatus: 'GRACE' } }),
+      this.db.billingCheckout.count({
+        where: { status: 'FAILED', createdAt: { gte: new Date(now.getTime() - 30 * DAY) } },
+      }),
+      this.db.firm.count({
+        where: { purgedAt: null, createdAt: { gte: new Date(now.getTime() - 30 * DAY) } },
+      }),
+      this.emailUsage.today(now),
+      this.attention(now),
+    ]);
     const count = (s: string) => byStatus.find((b) => b.subscriptionStatus === s)?._count._all ?? 0;
-    let mrrKobo = 0;
-    let atRiskKobo = 0;
-    let enterprise = 0;
-    for (const s of subs) {
-      if (s.firm.plan === 'ENTERPRISE') {
-        if (s.firm.subscriptionStatus === 'ACTIVE') enterprise++;
-        continue;
-      }
-      const m = monthlyKobo(s.firm.plan, s.interval, s.firm.isFoundingMember);
-      if (s.firm.subscriptionStatus === 'ACTIVE') mrrKobo += m;
-      else atRiskKobo += m;
-    }
     return {
       firms: {
         total,
@@ -154,14 +167,397 @@ export class OpsReadService implements OnModuleDestroy {
         cancelled: count('CANCELLED'),
         closed,
       },
-      mrrKobo,
-      atRiskKobo,
-      enterprise,
+      mrrKobo: state.mrrKobo,
+      atRiskKobo: state.atRiskKobo,
+      enterprise: state.enterprise,
       trialsEnding: trials.map((t) => ({ ...t, trialEndsAt: t.trialEndsAt.toISOString() })),
       failedPayments: { inGrace, failedCheckouts30d: failedCheckouts },
       signups30d: signups,
       email,
+      attention: { items: attention.slice(0, OPS_ATTENTION_MAX), total: attention.length },
     };
+  }
+
+  /**
+   * Needs attention (decided 29 Dec 2026), most urgent first, then newest. Firms by name and
+   * address only; job and backup errors aren't repeated here (Operations shows them redacted).
+   */
+  async attention(now = new Date()): Promise<OpsAttentionItem[]> {
+    const open = { purgedAt: null, closedAt: null };
+    const ago = (days: number) => new Date(now.getTime() - days * DAY);
+    const firmRef = { select: { id: true, name: true, slug: true } } as const;
+    const [grace, failed, guard, endingTrials, paying, email, lastOk, latestBackup, jobs] =
+      await Promise.all([
+        this.db.firm.findMany({
+          where: { ...open, subscriptionStatus: 'GRACE' },
+          select: {
+            id: true,
+            name: true,
+            slug: true,
+            plan: true,
+            isFoundingMember: true,
+            subscription: { select: { interval: true, graceUntil: true, updatedAt: true } },
+          },
+        }),
+        this.db.auditLog.findMany({
+          where: { action: 'billing.payment_failed', createdAt: { gte: ago(2) }, firm: open },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true, firm: firmRef },
+        }),
+        this.db.auditLog.findMany({
+          where: { action: { in: GUARD_ACTIONS }, createdAt: { gte: ago(7) }, firm: open },
+          orderBy: { createdAt: 'desc' },
+          select: { createdAt: true, firm: firmRef },
+        }),
+        this.db.firm.findMany({
+          where: {
+            ...open,
+            subscriptionStatus: 'TRIAL',
+            trialEndsAt: { gte: now, lte: new Date(now.getTime() + 3 * DAY) },
+          },
+          select: { id: true, name: true, slug: true, trialEndsAt: true },
+        }),
+        this.db.firm.findMany({
+          where: { ...open, subscriptionStatus: 'ACTIVE' },
+          select: { id: true, name: true, slug: true },
+        }),
+        this.emailUsage.today(now),
+        this.db.backupRun.findFirst({ where: { status: 'ok' }, orderBy: { startedAt: 'desc' } }),
+        this.db.backupRun.findFirst({ orderBy: { startedAt: 'desc' } }),
+        Promise.all(
+          this.queues.map(async (q) => ({
+            queue: q.name,
+            jobs: (await q.getFailed(0, 499)) as Job[],
+          })),
+        ),
+      ]);
+    const items: OpsAttentionItem[] = [];
+    const ref = (f: { id: string; name: string; slug: string }) => ({
+      id: f.id,
+      name: f.name,
+      slug: f.slug,
+    });
+
+    // Backups: none good in 26 hours, or the latest one failed.
+    const okAt = lastOk ? (lastOk.finishedAt ?? lastOk.startedAt) : null;
+    if (!okAt || okAt < new Date(now.getTime() - 26 * 3600_000)) {
+      items.push({
+        kind: 'BACKUP',
+        level: 'URGENT',
+        title: 'Backup missing',
+        detail: okAt
+          ? `No successful backup in the last 26 hours · last good one ${formatDateTime(okAt)}`
+          : 'No successful backup yet',
+        firm: null,
+        href: '/operations',
+        at: okAt?.toISOString() ?? null,
+      });
+    } else if (latestBackup?.status === 'failed') {
+      items.push({
+        kind: 'BACKUP',
+        level: 'URGENT',
+        title: 'Latest backup failed',
+        detail: `Failed ${formatDateTime(latestBackup.startedAt)} · last good one ${formatDateTime(okAt)}`,
+        firm: null,
+        href: '/operations',
+        at: latestBackup.startedAt.toISOString(),
+      });
+    }
+
+    // Firms in grace: a renewal failed.
+    const inGrace = new Set<string>();
+    for (const f of grace) {
+      inGrace.add(f.id);
+      const risk = f.subscription
+        ? monthlyKobo(f.plan, f.subscription.interval, f.isFoundingMember)
+        : 0;
+      const until = f.subscription?.graceUntil;
+      items.push({
+        kind: 'GRACE',
+        level: 'URGENT',
+        title: `Payment failed · ${f.name}`,
+        detail: [
+          until ? `In grace until ${formatDate(until)}` : 'In grace',
+          risk ? `${naira(risk)} a month at risk` : null,
+        ]
+          .filter(Boolean)
+          .join(' · '),
+        firm: ref(f),
+        href: `/firms/${f.id}`,
+        at: f.subscription?.updatedAt.toISOString() ?? null,
+      });
+    }
+
+    // A failed payment in 48 hours for a firm not (yet) in grace.
+    const seenFailed = new Set<string>();
+    for (const e of failed) {
+      if (!e.firm || inGrace.has(e.firm.id) || seenFailed.has(e.firm.id)) continue;
+      seenFailed.add(e.firm.id);
+      items.push({
+        kind: 'PAYMENT_FAILED',
+        level: 'CHECK',
+        title: `Payment failed · ${e.firm.name}`,
+        detail: `${formatDateTime(e.createdAt)} · not in grace yet`,
+        firm: ref(e.firm),
+        href: `/firms/${e.firm.id}`,
+        at: e.createdAt.toISOString(),
+      });
+    }
+
+    // The renewal guard stopped a double charge (7 days), once per firm.
+    const seenGuard = new Set<string>();
+    for (const e of guard) {
+      if (!e.firm || seenGuard.has(e.firm.id)) continue;
+      seenGuard.add(e.firm.id);
+      items.push({
+        kind: 'RENEWAL_GUARD',
+        level: 'CHECK',
+        title: `Renewal guard stopped a double charge · ${e.firm.name}`,
+        detail: `${formatDateTime(e.createdAt)} · no money taken twice`,
+        firm: ref(e.firm),
+        href: `/firms/${e.firm.id}`,
+        at: e.createdAt.toISOString(),
+      });
+    }
+
+    // Trials ending in 3 days with no work in 5 days.
+    if (endingTrials.length) {
+      const busy = await this.firmsWith(
+        endingTrials.map((f) => f.id),
+        workWhere,
+        ago(5),
+      );
+      for (const f of endingTrials) {
+        if (busy.has(f.id)) continue;
+        const days = daysBetween(lagosDateKey(now), lagosDateKey(f.trialEndsAt));
+        const when = days <= 0 ? 'today' : days === 1 ? 'tomorrow' : `in ${days} days`;
+        items.push({
+          kind: 'QUIET_TRIAL',
+          level: 'CHECK',
+          title: `Trial ends ${when}, no work for 5 days · ${f.name}`,
+          detail: `Trial ends ${formatDate(f.trialEndsAt)}`,
+          firm: ref(f),
+          href: `/firms/${f.id}`,
+          at: f.trialEndsAt.toISOString(),
+        });
+      }
+    }
+
+    // Paying firms signing in with no work for 14 days.
+    if (paying.length) {
+      const ids = paying.map((f) => f.id);
+      const [worked, signedIn] = await Promise.all([
+        this.firmsWith(ids, workWhere, ago(14)),
+        this.firmsWith(ids, { action: SIGN_IN_ACTION, userId: { not: null } }, ago(14)),
+      ]);
+      for (const f of paying) {
+        if (worked.has(f.id) || !signedIn.has(f.id)) continue;
+        items.push({
+          kind: 'NO_WORK',
+          level: 'CHECK',
+          title: `Signing in, no work · ${f.name}`,
+          detail: 'Paying; members signed in during the last 14 days but recorded no work',
+          firm: ref(f),
+          href: `/firms/${f.id}`,
+          at: signedIn.get(f.id)!.toISOString(),
+        });
+      }
+    }
+
+    // Failed jobs in 24 hours, one line for all queues.
+    const since = now.getTime() - DAY;
+    const perQueue = jobs
+      .map((q) => ({
+        queue: q.queue,
+        n: q.jobs.filter((j) => (j.finishedOn ?? 0) >= since).length,
+      }))
+      .filter((q) => q.n);
+    const failedJobs = perQueue.reduce((a, q) => a + q.n, 0);
+    if (failedJobs) {
+      items.push({
+        kind: 'FAILED_JOBS',
+        level: 'CHECK',
+        title: `${failedJobs} failed ${failedJobs === 1 ? 'job' : 'jobs'} in the last 24 hours`,
+        detail: perQueue.map((q) => `${q.queue} ${q.n}`).join(' · '),
+        firm: null,
+        href: '/operations',
+        at: null,
+      });
+    }
+
+    // Emails today at 70% of the daily limit or more.
+    if (email.level !== 'ok') {
+      const pct = Math.round((email.sent / Math.max(1, email.limit)) * 100);
+      items.push({
+        kind: 'EMAIL',
+        level: email.level === 'high' ? 'URGENT' : 'CHECK',
+        title: `Emails today: ${email.sent} of ${email.limit} (${pct}%)`,
+        detail:
+          email.sent >= email.limit
+            ? 'At the limit: Resend refuses emails until tomorrow (Lagos time), including sign-in codes'
+            : `Past ${email.limit}, Resend refuses emails until tomorrow (Lagos time), including sign-in codes`,
+        firm: null,
+        href: '/operations',
+        at: null,
+      });
+    }
+
+    // Urgent first; then by kind; trials ending soonest first, everything else newest first.
+    const rank = (i: OpsAttentionItem) => (i.level === 'URGENT' ? 0 : 1);
+    const t = (i: OpsAttentionItem) => (i.at ? Date.parse(i.at) : 0);
+    return items.sort(
+      (a, b) =>
+        rank(a) - rank(b) ||
+        KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) ||
+        (a.kind === 'QUIET_TRIAL' ? t(a) - t(b) : t(b) - t(a)),
+    );
+  }
+
+  /** Firms (of `ids`) with a matching audit entry since `since`, and the newest one's time. */
+  private async firmsWith(
+    ids: string[],
+    where: Prisma.AuditLogWhereInput,
+    since: Date,
+  ): Promise<Map<string, Date>> {
+    const rows = await this.db.auditLog.groupBy({
+      by: ['firmId'],
+      where: { ...where, firmId: { in: ids }, createdAt: { gte: since } },
+      _max: { createdAt: true },
+    });
+    return new Map(rows.map((r) => [r.firmId!, r._max.createdAt!]));
+  }
+
+  // ───────────── KPI history ─────────────
+
+  /**
+   * KPI tiles: today's value (live), the value 30 days ago, and 90 days of history from the
+   * nightly snapshots (window metrics are 30-day sums of the daily counts).
+   */
+  async metrics(now = new Date()): Promise<OpsMetrics> {
+    const today = lagosDateKey(now);
+    const first = addDays(today, -89);
+    const [state, rows, win, prevWin] = await Promise.all([
+      this.metricsService.current(),
+      this.db.metricSnapshot.findMany({
+        where: { date: { gte: addDays(first, -29), lt: today } },
+        orderBy: { date: 'asc' },
+      }),
+      this.metricsService.counts(addDays(today, -29), addDays(today, 1)),
+      this.metricsService.counts(addDays(today, -59), addDays(today, -29)),
+    ]);
+    const byDate = new Map(rows.map((r) => [r.date, r]));
+    const dates = Array.from({ length: 90 }, (_, i) => addDays(first, i));
+    const stateOf = (r: (typeof rows)[number], k: OpsMetricKey): number | null => {
+      switch (k) {
+        case 'firms':
+          return r.totalFirms;
+        case 'trials':
+          return r.trials;
+        case 'paying':
+          return r.paying;
+        case 'mrr':
+          return Number(r.mrrKobo);
+        case 'atRisk':
+          return r.atRiskKobo === null ? null : Number(r.atRiskKobo);
+        default:
+          return null;
+      }
+    };
+    const windowOf = (end: string, k: 'signups' | 'conversions' | 'cancellations') => {
+      let sum = 0;
+      let estimated = false;
+      for (let i = 0; i < 30; i++) {
+        const r = byDate.get(addDays(end, -i));
+        if (!r) return { value: null, estimated: false };
+        sum += r[k];
+        estimated ||= r.estimated;
+      }
+      return { value: sum, estimated };
+    };
+    const live: Record<OpsMetricKey, number> = {
+      firms: state.totalFirms,
+      trials: state.trials,
+      paying: state.paying,
+      mrr: state.mrrKobo,
+      atRisk: state.atRiskKobo,
+      signups: win.signups,
+      conversions: win.conversions,
+      cancellations: win.cancellations,
+    };
+    const prevWindow: Record<'signups' | 'conversions' | 'cancellations', number> = prevWin;
+    const keys: OpsMetricKey[] = [
+      'firms',
+      'trials',
+      'paying',
+      'mrr',
+      'atRisk',
+      'signups',
+      'conversions',
+      'cancellations',
+    ];
+    const metrics: OpsMetric[] = keys.map((key) => {
+      const isWindow = key === 'signups' || key === 'conversions' || key === 'cancellations';
+      const series = dates.map((date) => {
+        if (date === today) return { date, value: live[key], estimated: false };
+        if (isWindow) return { date, ...windowOf(date, key) };
+        const r = byDate.get(date);
+        return { date, value: r ? stateOf(r, key) : null, estimated: r?.estimated ?? false };
+      });
+      const then = byDate.get(addDays(today, -30));
+      const previous = isWindow ? prevWindow[key] : then ? stateOf(then, key) : null;
+      return { key, value: live[key], previous, series };
+    });
+    return { asOf: now.toISOString(), metrics };
+  }
+
+  // ───────────── Activation ─────────────
+
+  /**
+   * Firms that signed up in the last `days` days and reached each step, in any order (decided
+   * 29 Dec 2026). From the audit log (insert-only, so trashed records still count), the founding
+   * Admin's verified email, and subscription payments. Counts only.
+   */
+  async funnel(now = new Date(), days = 90): Promise<OpsFunnel> {
+    const from = lagosInstant(addDays(lagosDateKey(now), -(days - 1)), '00:00');
+    const firms = await this.db.firm.findMany({
+      where: { purgedAt: null, createdAt: { gte: from } },
+      select: { id: true },
+    });
+    const ids = firms.map((f) => f.id);
+    const STEP_ACTION: Partial<Record<OpsFunnelStep, string>> = {
+      FIRST_CLIENT: 'client.created',
+      FIRST_CASE: 'case.created',
+      FIRST_HEARING: 'hearing.created',
+      INVITED: 'invite.created',
+    };
+    const [verified, actions, paid] = ids.length
+      ? await Promise.all([
+          this.db.membership.groupBy({
+            by: ['firmId'],
+            where: { firmId: { in: ids }, role: 'ADMIN', user: { emailVerifiedAt: { not: null } } },
+          }),
+          this.db.auditLog.groupBy({
+            by: ['firmId', 'action'],
+            where: {
+              firmId: { in: ids },
+              action: { in: Object.values(STEP_ACTION) },
+              userId: { not: null },
+            },
+          }),
+          this.db.subscriptionPayment.groupBy({ by: ['firmId'], where: { firmId: { in: ids } } }),
+        ])
+      : [[], [], []];
+    const reached = (action: string) => actions.filter((a) => a.action === action).length;
+    const steps: OpsFunnel['steps'] = [
+      { step: 'SIGNED_UP', count: ids.length },
+      { step: 'VERIFIED', count: verified.length },
+      { step: 'FIRST_CLIENT', count: reached(STEP_ACTION.FIRST_CLIENT!) },
+      { step: 'FIRST_CASE', count: reached(STEP_ACTION.FIRST_CASE!) },
+      { step: 'FIRST_HEARING', count: reached(STEP_ACTION.FIRST_HEARING!) },
+      { step: 'INVITED', count: reached(STEP_ACTION.INVITED!) },
+      { step: 'PAID', count: paid.length },
+    ];
+    return { days, from: lagosDateKey(from), steps };
   }
 
   // ───────────── Firms ─────────────
@@ -345,7 +741,7 @@ export class OpsReadService implements OnModuleDestroy {
 
   async operations(now = new Date()): Promise<OpsOperations> {
     const today = lagosDateKey(now);
-    const from = lagosInstant(addDays(today, -29));
+    const from = lagosInstant(addDays(today, -29), '00:00');
     const [email, perDay, backups] = await Promise.all([
       this.emailUsage.today(now),
       this.db.$queryRaw<{ day: string; sent: bigint; failed: bigint }[]>`

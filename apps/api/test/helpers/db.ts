@@ -17,6 +17,6 @@ export async function resetDatabase() {
         invoices, subscriptions, document_texts, documents, case_notes, case_link_visits, case_link_codes, case_links, hearings, case_assignments,
         case_parties, cases, clients, invites, memberships, refresh_tokens, email_codes, judges,
         courts, firms, users, operator_audit_logs, operator_refresh_tokens, operator_users,
-        backup_runs CASCADE`),
+        backup_runs, metric_snapshots CASCADE`),
   ]);
 }

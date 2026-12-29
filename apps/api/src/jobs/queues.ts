@@ -9,6 +9,7 @@ export const QUEUES = {
   backups: 'backups',
   firms: 'firms',
   invoices: 'invoices',
+  metrics: 'metrics',
 } as const;
 
 /** Every job retries with backoff and must be idempotent (CLAUDE.md "Jobs"). */

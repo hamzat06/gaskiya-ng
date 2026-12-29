@@ -9,6 +9,8 @@ import {
   OpsExtendTrialBody,
   type OpsFirmDetail,
   type OpsFirmsPage,
+  type OpsFunnel,
+  type OpsMetrics,
   OpsFirmsQuery,
   OpsFoundingBody,
   type OpsOperations,
@@ -35,6 +37,16 @@ export class OpsMainController {
   @Get('dashboard')
   dashboard(): Promise<OpsDashboard> {
     return this.read.dashboard();
+  }
+
+  @Get('metrics')
+  metrics(): Promise<OpsMetrics> {
+    return this.read.metrics();
+  }
+
+  @Get('funnel')
+  funnel(): Promise<OpsFunnel> {
+    return this.read.funnel();
   }
 
   @Get('firms')

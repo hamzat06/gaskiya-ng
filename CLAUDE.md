@@ -43,7 +43,7 @@ gaskiya-ng/
 ## Backend conventions (`apps/api`)
 
 - Modules by domain: `auth`, `users`, `firms`, `memberships`, `invites`, `clients`, `cases`, `hearings`,
-  `notes`, `documents`, `search`, `billing` (subscriptions), `invoices` (the firm's invoices to its clients), `notifications`, `jobs`, `audit`, `health`, `case-links` (client case update links), `ops` (operator console API).
+  `notes`, `documents`, `search`, `billing` (subscriptions), `invoices` (the firm's invoices to its clients), `notifications`, `jobs`, `audit`, `health`, `case-links` (client case update links), `metrics` (platform KPI snapshots for the console), `ops` (operator console API).
 - The `ops` module loads only when `OPS_ENABLED=true` and serves `/ops/*` to the console's proxy only
   (`OPS_PROXY_SECRET`). It never returns client data (case titles, client names, notes, documents,
   invoice lines, member names or emails): firms appear as counts and statuses. Operator auth is separate

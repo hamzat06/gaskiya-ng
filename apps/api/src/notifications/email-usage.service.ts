@@ -44,7 +44,7 @@ export class EmailUsageService {
         channel: 'EMAIL',
         driver: COUNTED_EMAIL_DRIVER,
         status: { in: [...COUNTED_EMAIL] },
-        createdAt: { gte: lagosInstant(lagosDateKey(now)) },
+        createdAt: { gte: lagosInstant(lagosDateKey(now), '00:00') },
       },
     });
     return { sent, limit, level: emailLevel(sent, limit) };

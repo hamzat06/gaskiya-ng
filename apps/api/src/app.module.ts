@@ -29,6 +29,7 @@ import { InvitesModule } from './invites/invites.module.js';
 import { InvoicesModule } from './invoices/invoices.module.js';
 import { JobsModule } from './jobs/jobs.module.js';
 import { MembershipsModule } from './memberships/memberships.module.js';
+import { MetricsModule } from './metrics/metrics.module.js';
 import { NotesModule } from './notes/notes.module.js';
 import { opsEnabled } from './config/env.js';
 import { OpsModule } from './ops/ops.module.js';
@@ -69,6 +70,7 @@ import { throttleLimit, throttleTracker } from './common/http/throttle.js';
     SearchModule,
     BillingModule,
     InvoicesModule,
+    MetricsModule,
     CaseLinksModule,
     BackupsModule,
     // The operator console API exists only where OPS_ENABLED=true (the ops-api deployment).
