@@ -58,8 +58,8 @@ history with `metrics:backfill`. Development only.
 
 ## Deployment
 
-On hold: everything runs locally for now. Railway config is ready in `apps/api/railway.toml` and
-`apps/web/railway.toml` for when it's time.
+The first deploy, step by step: [docs/RUNBOOK.md](docs/RUNBOOK.md). Railway configs:
+`apps/api/railway.toml` (api), `apps/api/railway.ops.toml` (ops-api), `apps/web/railway.toml`, `apps/ops/railway.toml`.
 
 ### Changing the two-step key
 

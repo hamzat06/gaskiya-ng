@@ -1,0 +1,17 @@
+# Railway service "ops-api": the same API with the operator console's routes (OPS_ENABLED=true).
+# Private networking only: no public domain. Only apps/ops (ops.gaskiya.ng) talks to it.
+#   Root Directory: /
+#   Config file path: /apps/api/railway.ops.toml
+# It never runs migrations: the public "api" service does that on every deploy.
+[build]
+builder = "NIXPACKS"
+buildCommand = "pnpm install --frozen-lockfile && pnpm build:api"
+watchPatterns = ["apps/api/**", "packages/shared/**", "pnpm-lock.yaml", "package.json"]
+
+[deploy]
+startCommand = "pnpm --filter @gaskiya/api start"
+healthcheckPath = "/health"
+healthcheckTimeout = 120
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
+numReplicas = 1

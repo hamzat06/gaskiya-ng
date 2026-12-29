@@ -1,0 +1,15 @@
+# Railway service "ops": the operator console on ops.gaskiya.ng. Its proxy forwards /ops/* to the
+# private "ops-api" service (OPS_API_URL, e.g. http://ops-api.railway.internal:PORT).
+#   Root Directory: /
+#   Config file path: /apps/ops/railway.toml
+#   Custom domain: ops.gaskiya.ng
+[build]
+builder = "NIXPACKS"
+buildCommand = "pnpm install --frozen-lockfile && pnpm build:ops"
+watchPatterns = ["apps/ops/**", "packages/shared/**", "pnpm-lock.yaml", "package.json"]
+
+[deploy]
+startCommand = "pnpm --filter @gaskiya/ops start"
+healthcheckPath = "/login"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5
