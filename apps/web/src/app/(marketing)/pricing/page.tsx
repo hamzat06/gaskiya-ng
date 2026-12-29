@@ -1,17 +1,34 @@
-import { GRACE_DAYS, SUPPORT_EMAIL } from '@gaskiya/shared';
+import {
+  GRACE_DAYS,
+  PAID_PLANS,
+  PLANS,
+  SUPPORT_EMAIL,
+  formatNaira,
+  planPriceKobo,
+} from '@gaskiya/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Faq } from '@/components/marketing/faq';
+import { FoundingBand } from '@/components/marketing/founding-band';
 import { PricingTable } from '@/components/marketing/pricing-table';
+import { foundingPlacesLeft } from '@/lib/site';
+
+export const revalidate = 300;
+
+/** "Solo ₦15,000, Chambers ₦25,000, Firm ₦45,000 and Pro ₦120,000", from PLANS. */
+const prices = PAID_PLANS.map(
+  (p) => `${PLANS[p].label} ${formatNaira(planPriceKobo(p, 'MONTHLY', 'FULL'))}`,
+);
+const priceList = `${prices.slice(0, -1).join(', ')} and ${prices.at(-1)}`;
 
 export const metadata: Metadata = {
   title: 'Pricing',
-  description:
-    'Gaskiya plans for Nigerian law firms: Solo ₦15,000, Firm ₦45,000 and Pro ₦120,000 a month, or two months free when you pay yearly. 14-day free trial.',
+  description: `Gaskiya plans for Nigerian law firms: ${priceList} a month, or two months free when you pay yearly. 14-day free trial.`,
   alternates: { canonical: '/pricing' },
 };
 
-export default function PricingPage() {
+export default async function PricingPage() {
+  const placesLeft = await foundingPlacesLeft();
   return (
     <>
       <section className="mx-auto max-w-6xl px-4 pt-14 pb-16 sm:px-6 sm:pt-20 sm:pb-24">
@@ -24,7 +41,9 @@ export default function PricingPage() {
             choose a plan.
           </p>
         </div>
-        <PricingTable />
+        <PricingTable
+          founding={placesLeft ? <FoundingBand placesLeft={placesLeft} /> : undefined}
+        />
         <p className="mt-6 text-center text-sm text-muted-foreground">
           Prices are in naira. Payment is by card through Paystack.
         </p>

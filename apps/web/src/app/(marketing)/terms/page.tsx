@@ -1,7 +1,7 @@
 import { GRACE_DAYS, SUPPORT_EMAIL } from '@gaskiya/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { LegalPage } from '@/components/marketing/legal-page';
+import { CompanyDetails, LegalPage } from '@/components/marketing/legal-page';
 
 export const metadata: Metadata = {
   title: 'Terms of service',
@@ -133,6 +133,7 @@ export default function TermsPage() {
       <p>
         Questions about these terms: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
       </p>
+      <CompanyDetails />
     </LegalPage>
   );
 }

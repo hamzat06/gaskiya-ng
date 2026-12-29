@@ -2,7 +2,7 @@
 import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useState } from 'react';
 import { Toaster } from '@/components/ui/toaster';
-import { ApiError } from '@/lib/api';
+import { ApiError } from '@/lib/api-error';
 import { useTrackNavigation } from '@/lib/navigation';
 
 export function Providers({ children }: { children: React.ReactNode }) {

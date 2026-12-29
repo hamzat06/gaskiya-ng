@@ -1,19 +1,28 @@
-import { SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CASE_LINK_DAYS, PAID_PLANS, PLANS, SUPPORT_EMAIL } from '@gaskiya/shared';
 import {
   ArrowRight,
   CalendarClock,
   Check,
+  EyeOff,
   FileLock2,
+  FileSpreadsheet,
+  KeyRound,
+  MessageCircle,
+  Play,
+  ScrollText,
   ShieldCheck,
-  Trash2,
-  Users,
 } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Faq } from '@/components/marketing/faq';
+import { FoundingBand } from '@/components/marketing/founding-band';
 import { PricingTable } from '@/components/marketing/pricing-table';
 import { PhoneShot, Shot } from '@/components/marketing/shot';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { foundingPlacesLeft, siteSettings, TESTIMONIALS } from '@/lib/site';
+
+export const revalidate = 300;
 
 export const metadata: Metadata = {
   title: { absolute: 'Gaskiya · Practice management for Nigerian law firms' },
@@ -22,6 +31,7 @@ export const metadata: Metadata = {
   alternates: { canonical: '/' },
 };
 
+/** "Is our data safe?": only what is true today (decided 29 Dec 2026). */
 const SAFEGUARDS = [
   {
     icon: ShieldCheck,
@@ -32,12 +42,41 @@ const SAFEGUARDS = [
     text: 'Documents are stored privately. Each download is checked and uses a link that expires after 5 minutes.',
   },
   {
-    icon: Users,
-    text: 'Every person has their own login with a verified email address. Add two-step login with a phone app, and require it for the whole firm.',
+    icon: KeyRound,
+    text: 'Two-step login with a phone app on every plan. Admins can require it for the whole firm.',
   },
   {
-    icon: Trash2,
-    text: 'Deleted clients, cases and documents stay in Trash for 30 days, so mistakes can be undone.',
+    icon: ScrollText,
+    text: 'An audit log shows Admins who changed what, and when. Nobody can edit or delete it.',
+  },
+  {
+    icon: FileSpreadsheet,
+    text: 'Export your firm’s records to Excel at any time: clients, cases, parties, hearings, notes, invoices, invoice items, payments, members and the list of documents. The files themselves aren’t in the export; download them from each case.',
+  },
+  {
+    icon: EyeOff,
+    text: 'Our support tools show only counts and statuses, never your clients, cases or documents. We open your records only if you ask us to help.',
+  },
+];
+
+/** Self-serve plans with client update links ("Firm and Pro"), from PLANS. */
+const LINK_PLANS = PAID_PLANS.filter((p) => PLANS[p].features.includes('CLIENT_LINKS'))
+  .map((p) => PLANS[p].label)
+  .join(' and ');
+
+/** "How it works": three steps from sign-up to a working firm. */
+const STEPS = [
+  {
+    title: 'Create your firm',
+    text: 'Sign up and get your firm’s own web address. 14 days free, no card needed.',
+  },
+  {
+    title: 'Add cases and hearings',
+    text: 'Add a case with its court and client, then its hearing dates, or import your cases from Excel. Reminders start straight away.',
+  },
+  {
+    title: 'Invite your team',
+    text: 'Add lawyers and staff, and choose who sees which cases. Everyone gets their own login.',
   },
 ];
 
@@ -91,13 +130,14 @@ const COURT_TYPES = [
   'Magistrates’ Courts',
 ];
 
-/** The courts already in Gaskiya's lists, so nobody types them in. */
+/** The courts already in Gaskiya's lists, so nobody types them in (no cause lists). */
 function CourtStrip() {
   return (
     <div className="border-y border-border bg-card">
-      <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-6 text-center sm:flex-row sm:justify-center sm:gap-6 sm:px-6">
+      <div className="mx-auto flex max-w-6xl flex-col items-center gap-3 px-4 py-6 text-center lg:flex-row lg:justify-center lg:gap-6 lg:px-6">
         <p className="text-sm font-semibold text-evergreen">
-          Court lists ready for Lagos, Abuja and Port Harcourt
+          Courts already listed for Lagos, Abuja and Port Harcourt: pick the court when you add a
+          case.
         </p>
         <ul className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           {COURT_TYPES.map((c) => (
@@ -112,7 +152,9 @@ function CourtStrip() {
   );
 }
 
-export default function HomePage() {
+export default async function HomePage() {
+  const { demoVideoUrl, whatsappUrl } = siteSettings();
+  const placesLeft = await foundingPlacesLeft();
   return (
     <>
       {/* Hero: evergreen, with the product overlapping the band's lower edge. */}
@@ -148,38 +190,86 @@ export default function HomePage() {
                   variant="outline"
                   className="border-white/30 bg-transparent text-ivory shadow-none hover:bg-white/10 hover:text-ivory"
                 >
-                  <Link href="/pricing">See pricing</Link>
+                  {demoVideoUrl ? (
+                    <a href={demoVideoUrl} target="_blank" rel="noopener noreferrer">
+                      <Play aria-hidden /> Watch demo
+                    </a>
+                  ) : (
+                    <Link href="/pricing">See pricing</Link>
+                  )}
                 </Button>
               </div>
               <p className="mt-4 text-sm text-ivory/70">
                 No card needed. Every feature is open during the trial.
               </p>
+              {whatsappUrl ? (
+                <p className="mt-2 text-sm">
+                  <a
+                    href={whatsappUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex min-h-11 items-center gap-1.5 font-medium text-champagne underline-offset-4 hover:underline"
+                  >
+                    <MessageCircle aria-hidden className="size-4" /> Questions? Ask us on WhatsApp
+                  </a>
+                </p>
+              ) : null}
             </div>
           </div>
           {/* Fills the space down to the screenshot, which starts inside the band. */}
           <div className="h-10 sm:h-14" />
         </div>
-        <div className="relative pb-14 sm:pb-20">
+        {/* Desktop and tablet: the product overlaps the band. Phones see it after the court strip,
+            so the headline is the first thing that loads there (mobile LCP, decided 29 Dec 2026). */}
+        <div className="relative hidden pb-14 sm:block sm:pb-20">
           <div aria-hidden className="absolute inset-x-0 top-0 h-[42%] bg-evergreen" />
           <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
             <div className="relative">
               <Shot
                 src="/marketing/dashboard.png"
                 alt="The Gaskiya dashboard: today’s hearings with times and suit numbers, quick actions and the week ahead."
-                priority
                 className="hidden sm:block"
-              />
-              <PhoneShot
-                src="/marketing/phone-dashboard.png"
-                alt="The Gaskiya dashboard on a phone, showing today’s hearings."
-                priority
-                className="mx-auto w-full max-w-[300px] sm:hidden"
               />
               <ReminderCard />
             </div>
           </div>
         </div>
         <CourtStrip />
+        <div className="relative px-4 pt-12 sm:hidden">
+          <PhoneShot
+            src="/marketing/phone-dashboard.png"
+            alt="The Gaskiya dashboard on a phone, showing today’s hearings."
+            className="mx-auto w-full max-w-[300px]"
+          />
+          <ReminderCard />
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section aria-labelledby="how" className="pt-20 sm:pt-28">
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <Kicker>How it works</Kicker>
+          <h2
+            id="how"
+            className="max-w-2xl font-display text-3xl leading-tight font-semibold text-evergreen sm:text-5xl"
+          >
+            Set up in an afternoon.
+          </h2>
+          <ol className="mt-10 grid gap-6 md:grid-cols-3">
+            {STEPS.map((step, i) => (
+              <li key={step.title} className="rounded-xl border border-border bg-card p-6">
+                <span
+                  aria-hidden
+                  className="inline-flex size-9 items-center justify-center rounded-full bg-evergreen font-display text-lg font-semibold text-champagne"
+                >
+                  {i + 1}
+                </span>
+                <h3 className="mt-4 text-lg font-semibold text-evergreen">{step.title}</h3>
+                <p className="mt-2 text-muted-foreground">{step.text}</p>
+              </li>
+            ))}
+          </ol>
+        </div>
       </section>
 
       {/* Hearings, on the phone */}
@@ -269,6 +359,80 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Invoicing */}
+      <section
+        aria-labelledby="invoicing"
+        className="border-y border-border bg-card py-20 sm:py-28"
+      >
+        <div className="mx-auto max-w-6xl px-4 sm:px-6">
+          <div className="max-w-2xl">
+            <Kicker>Invoicing</Kicker>
+            <h2
+              id="invoicing"
+              className="font-display text-3xl leading-tight font-semibold text-evergreen sm:text-5xl"
+            >
+              Bill your clients from the same place.
+            </h2>
+            <p className="mt-5 text-lg text-muted-foreground">
+              Raise an invoice for a client or a case, with VAT if you charge it. Send it as a PDF
+              with your logo and colour, and record payments as they come in.
+            </p>
+            <ul className="mt-6 space-y-3 text-[1.0625rem]">
+              {[
+                'Record cash, bank transfer and USSD payments, and withholding tax with its receipt number',
+                'Unpaid invoices are marked overdue, and the client gets up to three reminder emails',
+              ].map((t) => (
+                <li key={t} className="flex gap-3">
+                  <Check aria-hidden className="mt-1 size-5 shrink-0 text-emerald-strong" />
+                  <span>{t}</span>
+                </li>
+              ))}
+              <li className="flex flex-wrap items-center gap-x-3 gap-y-1 pl-8 text-muted-foreground">
+                Online payment links for your clients <Badge tone="neutral">Coming soon</Badge>
+              </li>
+            </ul>
+          </div>
+          <Shot
+            src="/marketing/invoice.png"
+            crop={0.6}
+            alt="An invoice in Gaskiya: line items, VAT, amount paid and the balance, with the payments recorded against it."
+            className="mt-12"
+          />
+        </div>
+      </section>
+
+      {/* Client update links */}
+      <section aria-labelledby="client-links" className="py-20 sm:py-28">
+        <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 sm:px-6 md:grid-cols-[1fr_340px] lg:gap-24">
+          <div>
+            <Kicker>Client update links</Kicker>
+            <h2
+              id="client-links"
+              className="font-display text-3xl leading-tight font-semibold text-evergreen sm:text-5xl"
+            >
+              Clients check on their case without calling you.
+            </h2>
+            <p className="mt-5 text-lg text-muted-foreground">
+              Send a client a private link to one case. They see the court, its status, the next
+              hearing date and any update you write for them. Never your notes, the outcome,
+              documents or the suit number.
+            </p>
+            <Bullets
+              items={[
+                'Every visit needs a 6-digit code sent to the client’s email',
+                `Off until a lawyer turns it on for a case; links last ${CASE_LINK_DAYS} days unless renewed`,
+                `On the ${LINK_PLANS} plans, and during the free trial`,
+              ]}
+            />
+          </div>
+          <PhoneShot
+            src="/marketing/phone-client-update.png"
+            alt="A client’s case update page on a phone: the court, the status, the next hearing date and the lawyer’s update."
+            className="mx-auto w-full max-w-[320px]"
+          />
+        </div>
+      </section>
+
       {/* Safeguards */}
       <section
         aria-labelledby="safeguards"
@@ -284,7 +448,7 @@ export default function HomePage() {
               id="safeguards"
               className="font-display text-3xl leading-tight font-semibold sm:text-5xl"
             >
-              Your clients’ files stay private.
+              Is our data safe?
             </h2>
           </div>
           <ul className="mt-12 grid gap-x-12 gap-y-8 sm:grid-cols-2">
@@ -297,6 +461,34 @@ export default function HomePage() {
           </ul>
         </div>
       </section>
+
+      {/* Testimonials: hidden until there are real ones (lib/site.ts). */}
+      {TESTIMONIALS.length ? (
+        <section aria-labelledby="testimonials" className="pt-20 sm:pt-28">
+          <div className="mx-auto max-w-6xl px-4 sm:px-6">
+            <h2
+              id="testimonials"
+              className="text-center font-display text-3xl font-semibold text-evergreen sm:text-5xl"
+            >
+              What firms say
+            </h2>
+            <ul className="mt-10 grid gap-6 md:grid-cols-2">
+              {TESTIMONIALS.map((t) => (
+                <li key={t.name} className="rounded-xl border border-border bg-card p-6">
+                  <blockquote className="text-lg">“{t.quote}”</blockquote>
+                  <p className="mt-4 text-sm">
+                    <span className="font-semibold">{t.name}</span>
+                    <span className="text-muted-foreground">
+                      {' '}
+                      · {t.role}, {t.firm}
+                    </span>
+                  </p>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
+      ) : null}
 
       {/* Pricing */}
       <section aria-labelledby="plans" className="py-20 sm:py-28">
@@ -313,7 +505,10 @@ export default function HomePage() {
             </p>
           </div>
           <div className="mt-12">
-            <PricingTable headingLevel={3} />
+            <PricingTable
+              headingLevel={3}
+              founding={placesLeft ? <FoundingBand placesLeft={placesLeft} /> : undefined}
+            />
           </div>
         </div>
       </section>

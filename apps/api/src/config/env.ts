@@ -203,6 +203,8 @@ const Env = z.object({
     .or(z.literal('').transform(() => undefined)),
   /** The email provider's daily send limit (Resend free: 100). Shown and alerted on at 70/90 %. */
   EMAIL_DAILY_LIMIT: z.coerce.number().int().positive().default(100),
+  /** The pricing page's founding band shows the places left only when this is "true". */
+  FOUNDING_OFFER_PUBLIC: z.enum(['true', 'false']).default('false'),
   /**
    * Emergency only: lets production start although an account uses a known test password
    * (src/config/test-password-check.ts). Leave unset; fix the accounts, then remove it.

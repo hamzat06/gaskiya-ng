@@ -1,10 +1,21 @@
 import { CONTACT_EMAIL, SUPPORT_EMAIL } from '@gaskiya/shared';
 import Link from 'next/link';
+import Script from 'next/script';
 import { Logo } from '@/components/brand/logo';
 import { Button } from '@/components/ui/button';
+import { siteSettings } from '@/lib/site';
 
-/** Main-site pages (landing, pricing, privacy, terms): shared header and footer. */
+/** Settings and the founding places count are picked up within 5 minutes. */
+export const revalidate = 300;
+
+/**
+ * Main-site pages (landing, pricing, help, privacy, terms): shared header and footer. Served only
+ * on the main domain: firm subdomains are rewritten to /firm/... (proxy.ts), and sign-in pages and
+ * client case update pages have their own layouts. So the visit counter (Umami, no cookies) loads
+ * only here, and only when UMAMI_WEBSITE_ID is set.
+ */
 export default function MarketingLayout({ children }: { children: React.ReactNode }) {
+  const { company, umamiWebsiteId } = siteSettings();
   return (
     <div className="flex min-h-dvh flex-col bg-ivory">
       <a
@@ -109,10 +120,19 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
         </div>
         <div className="border-t border-border">
           <p className="mx-auto max-w-6xl px-4 py-4 text-xs text-muted-foreground sm:px-6">
-            © {new Date().getFullYear()} Gaskiya.
+            © {new Date().getFullYear()} {company?.name ?? 'Gaskiya'}.
+            {company?.rcNumber ? ` RC ${company.rcNumber}.` : ''}
+            {company?.address ? ` ${company.address}.` : ''}
           </p>
         </div>
       </footer>
+      {umamiWebsiteId ? (
+        <Script
+          src="https://cloud.umami.is/script.js"
+          data-website-id={umamiWebsiteId}
+          strategy="afterInteractive"
+        />
+      ) : null}
     </div>
   );
 }

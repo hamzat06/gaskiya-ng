@@ -435,6 +435,15 @@ Phase 3 is new ground, so each item gets its own short spec once testers have us
 | Dark mode | Full dark theme | Needs the dark colour tokens defined and contrast-tested |
 | Mobile apps | React Native apps for iOS and Android with push reminders | The web app already works on phones |
 
+## Public website (gaskiya.ng, decided 29 Dec 2026)
+
+- [x] **Home:** headline, How it works (3 steps), hearings, cases, conflict check, invoicing (online payment links shown as "Coming soon"), client update links, "Is our data safe?", plans and questions. Courts line: "Courts already listed for Lagos, Abuja and Port Harcourt: pick the court when you add a case." On phones the dashboard screenshot sits below the courts strip, so the headline loads first.
+- [x] **Pricing:** plan cards, prices and limits come from `PLANS`; the line about Firm for more than 3 people and the storage pack offer are built from the plan and pack config. The page description and its link preview image (`/pricing/opengraph-image`) are built from the same prices.
+- [x] **Founding band:** "X of 10 places left", only while `FOUNDING_OFFER_PUBLIC=true` (api; default off). `GET /public/founding-places` returns only `placesLeft` (null while off).
+- [x] **Settings hidden while empty** (web): `COMPANY_NAME`, `COMPANY_RC_NUMBER`, `COMPANY_ADDRESS` (footer, privacy policy, terms), `SUPPORT_WHATSAPP_NUMBER` ("Ask us on WhatsApp"), `DEMO_VIDEO_URL` (https only; "Watch demo"); testimonials are a list in the code, empty for now. Marketing pages rebuild every 5 minutes; these settings must also be set when the web app is built.
+- [x] **Visit counting:** Umami Cloud, loaded only on the public marketing pages (home, pricing, help, privacy, terms) and only when `UMAMI_WEBSITE_ID` is set; never on firm addresses, sign-in pages, the console or client update link pages. The privacy policy names Umami and says visits are counted without cookies, only while it is on.
+- [x] **Speed:** the public pages download no shared schemas (the pricing switch is plain HTML and CSS; the Enterprise form loads when opened).
+
 ## Platform foundations and security
 
 These are Phase 1 requirements: cheap to build now, expensive to add once firms have real data in the system.

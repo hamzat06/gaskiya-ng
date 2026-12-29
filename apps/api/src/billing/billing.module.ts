@@ -9,6 +9,7 @@ import { BillingProcessor } from './billing.processor.js';
 import { BillingService } from './billing.service.js';
 import { BILLING_SCHEDULES, GUARD_JOB_OPTIONS } from './guard-schedule.js';
 import { FirmEnquiriesController, PublicEnquiriesController } from './enquiries.controller.js';
+import { FoundingPlacesController } from './founding-places.controller.js';
 import { EnquiriesService } from './enquiries.service.js';
 import { PaymentsService } from './payments.service.js';
 import { StoragePacksController } from './storage-packs.controller.js';
@@ -24,6 +25,7 @@ import { WelcomeEmailsService } from './welcome-emails.service.js';
     WebhookController,
     PublicEnquiriesController,
     FirmEnquiriesController,
+    FoundingPlacesController,
   ],
   providers: [
     BillingService,

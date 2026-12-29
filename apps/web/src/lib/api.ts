@@ -3,20 +3,11 @@ import {
   ADD_ACCOUNT_HEADER,
   ApiError as ApiErrorSchema,
   FIRM_ACCOUNT_HEADER,
-  type ErrorCode,
 } from '@gaskiya/shared';
+import { ApiError } from './api-error';
 import { API_URL, apexUrl, currentSlug } from './urls';
 
-export class ApiError extends Error {
-  constructor(
-    readonly status: number,
-    readonly code: ErrorCode,
-    message: string,
-    readonly fields?: Record<string, string[]>,
-  ) {
-    super(message);
-  }
-}
+export { ApiError };
 
 /**
  * Which signed-in account a request is for. On a firm's address the API works it out from the

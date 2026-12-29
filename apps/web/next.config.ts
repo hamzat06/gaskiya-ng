@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   devIndicators: { position: 'bottom-right' },
   transpilePackages: ['@gaskiya/shared'],
   poweredByHeader: false,
+  // Marketing speed (29 Dec 2026): the site's one small stylesheet goes into the page instead of
+  // blocking the first paint, and screenshots are served as AVIF where the browser takes it.
+  experimental: { inlineCss: true },
+  images: { formats: ['image/avif', 'image/webp'] },
   // No other site may show Gaskiya inside a frame (clickjacking).
   async headers() {
     return [

@@ -55,7 +55,7 @@ const BASE: Record<Plan, PlanBase> = {
       'Clients, cases, hearings and documents',
       'Daily hearing digest and email reminders',
       'Conflict check',
-      'Search inside documents',
+      'Search inside PDFs and Word documents (not scans)',
     ],
   },
   CHAMBERS: {
@@ -106,6 +106,13 @@ export const FOUNDING_FIRST_MONTHS = 12;
 export const FOUNDING_NOTICE_DAYS = [30, 7] as const;
 /** SPEC "Founding firms": at most this many firms are marked at once. */
 export const MAX_FOUNDING_FIRMS = 10;
+
+/**
+ * GET /public/founding-places (decided 29 Dec 2026): places left in the founding offer, for the
+ * pricing band. null while the offer isn't public (FOUNDING_OFFER_PUBLIC, off by default).
+ */
+export const FoundingPlacesResponse = z.object({ placesLeft: z.number().int().nullable() });
+export type FoundingPlacesResponse = z.infer<typeof FoundingPlacesResponse>;
 /** SPEC "Founding firms": expired this many days without paying ends the founding price. */
 export const FOUNDING_LAPSE_DAYS = 30;
 

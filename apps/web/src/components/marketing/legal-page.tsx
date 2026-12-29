@@ -1,4 +1,5 @@
 import { TriangleAlert } from 'lucide-react';
+import { siteSettings } from '@/lib/site';
 
 /**
  * Layout for the privacy policy and terms. Both are drafts until a lawyer has reviewed them
@@ -32,5 +33,18 @@ export function LegalPage({
         {children}
       </div>
     </article>
+  );
+}
+
+/** "Gaskiya is provided by {company} (RC …), {address}." Nothing while COMPANY_NAME is empty. */
+export function CompanyDetails() {
+  const { company } = siteSettings();
+  if (!company) return null;
+  return (
+    <p>
+      Gaskiya is provided by {company.name}
+      {company.rcNumber ? ` (RC ${company.rcNumber})` : ''}
+      {company.address ? `, ${company.address}` : ''}.
+    </p>
   );
 }

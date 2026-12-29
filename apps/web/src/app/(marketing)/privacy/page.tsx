@@ -1,6 +1,7 @@
 import { CONTACT_EMAIL, SUPPORT_EMAIL } from '@gaskiya/shared';
 import type { Metadata } from 'next';
-import { LegalPage } from '@/components/marketing/legal-page';
+import { CompanyDetails, LegalPage } from '@/components/marketing/legal-page';
+import { siteSettings } from '@/lib/site';
 
 export const metadata: Metadata = {
   title: 'Privacy policy',
@@ -12,8 +13,9 @@ export const metadata: Metadata = {
 const mail = (address: string) => <a href={`mailto:${address}`}>{address}</a>;
 
 export default function PrivacyPage() {
+  const { umamiWebsiteId } = siteSettings();
   return (
-    <LegalPage title="Privacy policy" updated="27 December 2026">
+    <LegalPage title="Privacy policy" updated="29 December 2026">
       <p>
         Gaskiya is practice-management software for Nigerian law firms. This policy explains what
         personal data we handle, why, who we share it with and the rights you have under the Nigeria
@@ -103,6 +105,12 @@ export default function PrivacyPage() {
         <li>
           <strong>Termii</strong>: SMS and WhatsApp messages, once those channels are switched on.
         </li>
+        {umamiWebsiteId ? (
+          <li>
+            <strong>Umami</strong>: counting visits to our public pages (not the app), without
+            cookies.
+          </li>
+        ) : null}
       </ul>
       <p>
         Some of these providers store data outside Nigeria. Where they do, we rely on the safeguards
@@ -145,6 +153,13 @@ export default function PrivacyPage() {
         We use only the cookies needed to keep you signed in. We don’t use advertising or tracking
         cookies.
       </p>
+      {umamiWebsiteId ? (
+        <p>
+          We count visits to our public pages (this site, not the app or your firm’s pages) with
+          Umami. It doesn’t use cookies or identify you: it records the page, where the visit came
+          from, and the browser, device type and country.
+        </p>
+      ) : null}
 
       <h2>Your rights</h2>
       <p>
@@ -164,6 +179,7 @@ export default function PrivacyPage() {
       <p>
         Privacy questions: {mail(SUPPORT_EMAIL)}. Anything else: {mail(CONTACT_EMAIL)}.
       </p>
+      <CompanyDetails />
     </LegalPage>
   );
 }
