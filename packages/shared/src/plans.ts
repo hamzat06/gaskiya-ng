@@ -66,7 +66,7 @@ const BASE: Record<Plan, PlanBase> = {
     storageBytes: 10 * GB,
     features: ['TEAM'],
     cardLines: ['Everything in Solo', 'Invite your team', 'Assign lawyers to cases'],
-    badge: 'Most firms',
+    badge: 'Recommended',
   },
   FIRM: {
     label: 'Firm',

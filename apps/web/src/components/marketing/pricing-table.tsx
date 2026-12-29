@@ -123,6 +123,10 @@ export function PricingTable({ headingLevel = 2 }: { headingLevel?: 2 | 3 }) {
         })}
       </ul>
 
+      <p className="mt-5 text-center text-sm text-muted-foreground">
+        More than {PLANS.CHAMBERS.seats} people? {PLAN_LABEL.FIRM} covers up to {PLANS.FIRM.seats}.
+      </p>
+
       <div className="mt-5">
         <EnterpriseBand headingLevel={headingLevel} />
       </div>
