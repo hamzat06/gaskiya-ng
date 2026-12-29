@@ -101,53 +101,70 @@ export function CaseHearings({ caseId }: { caseId: string }) {
 function FocusHearing({ h }: { h: Hearing }) {
   const missing = h.state === 'MISSING';
   const refresh = useRefreshHearings();
+  const actions = (
+    <>
+      {h.canRecordOutcome ? (
+        <OutcomeDialog
+          hearing={h}
+          trigger={
+            <Button>
+              <ClipboardCheck aria-hidden /> Record outcome
+            </Button>
+          }
+        />
+      ) : null}
+      {h.canEdit ? (
+        <HearingFormDialog
+          caseId={h.caseId}
+          hearing={h}
+          trigger={
+            <Button variant="outline" aria-label={`Change hearing: ${hearingLabel(h)}`}>
+              <Pencil aria-hidden /> Change
+            </Button>
+          }
+        />
+      ) : null}
+    </>
+  );
+  // Laid out by the card's own width (container queries), not the window's: the case page puts
+  // this card in a narrow column on mid-size screens. Date box and details stay side by side;
+  // the actions sit beside them only when the card has room (40rem), else on their own row
+  // below, left-aligned and wrapping. "Tell the client" always takes its own full-width row
+  // under the actions.
   return (
     <div
+      data-part="hearing-card"
       className={cn(
-        'flex flex-col gap-4 border-b border-border px-5 py-5 sm:flex-row sm:items-center sm:px-6',
+        '@container border-b border-border px-5 py-5 sm:px-6',
         missing ? 'bg-danger-bg/50' : 'bg-success-bg/40',
       )}
     >
-      <div className="flex min-w-0 flex-1 items-center gap-4">
-        <HearingTile h={h} className="w-16 py-2" />
-        <div className="min-w-0">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
-            {missing ? 'Needs an outcome' : 'Next hearing'}
-          </p>
-          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-base font-semibold">
-            {purposeText(h)} <HearingStateBadge h={h} />
-          </p>
-          <p className="text-sm text-muted-foreground">{whenText(h)}</p>
-          {h.clientToldAt ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">
-              Client told{h.clientToldByName ? ` by ${h.clientToldByName}` : ''},{' '}
-              {formatDateTime(h.clientToldAt)}
+      <div className="flex flex-col gap-4 @[40rem]:flex-row @[40rem]:items-center">
+        <div data-part="hearing-main" className="flex min-w-0 flex-1 items-center gap-4">
+          <HearingTile h={h} className="w-16 shrink-0 py-2" />
+          <div data-part="hearing-details" className="min-w-[11rem] flex-1">
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+              {missing ? 'Needs an outcome' : 'Next hearing'}
             </p>
-          ) : null}
+            <p className="mt-0.5 flex flex-wrap items-center gap-2 text-base font-semibold">
+              {purposeText(h)} <HearingStateBadge h={h} />
+            </p>
+            <p className="text-sm text-muted-foreground">{whenText(h)}</p>
+            {h.clientToldAt ? (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Client told{h.clientToldByName ? ` by ${h.clientToldByName}` : ''},{' '}
+                {formatDateTime(h.clientToldAt)}
+              </p>
+            ) : null}
+          </div>
         </div>
+        {h.canRecordOutcome || h.canEdit ? (
+          <div data-part="hearing-actions" className="flex shrink-0 flex-wrap gap-2">
+            {actions}
+          </div>
+        ) : null}
       </div>
-      <div className="flex flex-wrap gap-2">
-        {h.canRecordOutcome ? (
-          <OutcomeDialog
-            hearing={h}
-            trigger={
-              <Button>
-                <ClipboardCheck aria-hidden /> Record outcome
-              </Button>
-            }
-          />
-        ) : null}
-        {h.canEdit ? (
-          <HearingFormDialog
-            caseId={h.caseId}
-            hearing={h}
-            trigger={
-              <Button variant="outline" aria-label={`Change hearing: ${hearingLabel(h)}`}>
-                <Pencil aria-hidden /> Change
-              </Button>
-            }
-          />
-        ) : null}
+      <div data-part="hearing-tell" className="empty:hidden mt-3 w-full">
         <TellClientButton hearing={h} onDone={() => refresh(h.caseId)} />
       </div>
     </div>
