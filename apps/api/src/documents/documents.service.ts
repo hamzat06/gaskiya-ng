@@ -30,6 +30,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { checkFile } from './file-check.js';
 import { createFileToken } from './file-links.js';
+import { usedBytes, warnLevel } from './storage-limits.js';
 import { VirusScanService } from './virus-scan.service.js';
 
 const documentSelect = {
@@ -66,8 +67,6 @@ const badFile = () =>
     file: ['Upload a PDF, Word, Excel or text file, or a photo (JPG, PNG or HEIC).'],
   });
 
-/** Admins are emailed when storage use first reaches each of these (percent of the plan limit). */
-export const STORAGE_WARN_LEVELS = [80, 95] as const;
 interface StorageWarning {
   level: number;
   used: number;
@@ -140,7 +139,9 @@ export class DocumentsService {
             throw new AppError(
               'STORAGE_LIMIT',
               403,
-              `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Ask an Admin to free space in Trash or move to a bigger plan.`,
+              me.isAdmin
+                ? `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Free space by deleting documents for good in Trash, or move to a bigger plan.`
+                : `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Ask an Admin to free space (delete documents for good in Trash) or move to a bigger plan.`,
             );
           warn = await this.storageWarning(tx, used + file.size, limit);
         }
@@ -189,8 +190,7 @@ export class DocumentsService {
    * the level only when it went up, so each threshold emails once until use drops below it again.
    */
   private async storageWarning(tx: ScopedTx, used: number, limit: number) {
-    const pct = (used / limit) * 100;
-    const level = STORAGE_WARN_LEVELS.findLast((l) => pct >= l) ?? 0;
+    const level = warnLevel(used, limit);
     const firm = await tx.firm.findFirstOrThrow({ select: { storageWarnLevel: true, name: true } });
     if (level === firm.storageWarnLevel) return null;
     await tx.firm.updateMany({ data: { storageWarnLevel: level } });
@@ -221,6 +221,7 @@ export class DocumentsService {
             level: w.level,
             used: formatBytes(w.used),
             limit: formatBytes(w.limit),
+            trashUrl: firmUrl(me.firm.slug, '/trash'),
             storageUrl: firmUrl(me.firm.slug, '/settings/storage'),
             billingUrl: firmUrl(me.firm.slug, '/settings/billing'),
           }),
@@ -354,12 +355,6 @@ export class DocumentsService {
     });
     if (!c) throw Errors.notFound();
   }
-}
-
-/** Every stored file, trash included (decision 3). Call inside the firm lock. */
-async function usedBytes(tx: ScopedTx): Promise<number> {
-  const sum = await tx.document.aggregate({ _sum: { sizeBytes: true } });
-  return Number(sum._sum.sizeBytes ?? 0n);
 }
 
 function toDocument(

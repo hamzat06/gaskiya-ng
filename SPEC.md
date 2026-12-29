@@ -224,7 +224,7 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 - [x] Upload to a case with a document type (process, motion, judgment, correspondence, evidence, other). Max 50 MB per file.
 - [x] Files are private; downloads use signed links (see Platform foundations).
 - [x] Per-plan storage limits enforced; usage shown in settings.
-- [x] (Added 27 Dec) Admins are emailed once when storage reaches 80%, and again at 95%; it re-arms after space is freed.
+- [x] (Added 27 Dec) Admins are emailed once when storage reaches 80%, and again at 95%; it re-arms after space is freed. (29 Dec) The level drops as soon as space is freed (Delete forever, Empty Trash, the 30-day purge, a blocked file), not at the next upload. While a firm is at 95% or more, its Admins get a reminder every Monday at 09:00 Lagos. Every storage email and the upload error say how to free space: delete documents for good in Trash (documents in Trash still count).
 
 * [x] After each upload, a background job extracts the text (PDF and Word) and stores it in `DocumentText`; scanned files with no text are marked “no text found” for now.
 * [x] (Added 27 Dec) Every upload is virus-scanned (ClamAV) before it can be opened: “Checking for viruses” until then; an infected file is deleted, shown as “Blocked: virus found”, and the uploader and Admins are emailed. Required on staging and production.

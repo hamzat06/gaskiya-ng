@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import type { Job, Queue } from 'bullmq';
 import { runAsFirm } from '../common/context/request-context.js';
 import { firmUrl } from '../common/urls.js';
+import { rearmStorageWarning } from './storage-limits.js';
 import { QUEUES } from '../jobs/queues.js';
 import { fileBlockedTemplate } from '../notifications/email.templates.js';
 import { EmailService } from '../notifications/email.service.js';
@@ -100,7 +101,11 @@ export class DocumentsProcessor extends WorkerHost {
       where: { documentId: doc.id },
       data: { status: 'NO_TEXT', content: '' },
     });
-    if (count) await this.tellPeople(doc);
+    if (count) {
+      // Its size is now 0: the storage warnings can fire again.
+      await this.prisma.db.$transaction((tx) => rearmStorageWarning(tx));
+      await this.tellPeople(doc);
+    }
     return { status: 'INFECTED' };
   }
 

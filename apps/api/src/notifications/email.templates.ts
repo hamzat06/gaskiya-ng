@@ -375,6 +375,7 @@ export function storageWarningTemplate(p: {
   level: number;
   used: string;
   limit: string;
+  trashUrl: string;
   storageUrl: string;
   billingUrl: string;
 }): RenderedEmail {
@@ -387,11 +388,40 @@ export function storageWarningTemplate(p: {
     p.name,
     [
       `${p.firmName} has used ${p.used} of ${p.limit} (${p.level}% or more).${nearlyFull ? ' When it is full, nobody can upload documents until space is freed.' : ''}`,
-      `To free space, empty Trash or remove documents you no longer need: ${p.storageUrl}`,
-      `For more room, move to a bigger plan: ${p.billingUrl}`,
+      ...storageWays(p),
     ],
   );
 }
+
+/** Weekly, while a firm stays at 95% or more of its storage (decided 29 Dec 2026). */
+export function storageReminderTemplate(p: {
+  name: string;
+  firmName: string;
+  percent: number;
+  used: string;
+  limit: string;
+  trashUrl: string;
+  storageUrl: string;
+  billingUrl: string;
+}): RenderedEmail {
+  return notice(
+    'storage.reminder',
+    `${p.firmName} is still almost out of storage on Gaskiya`,
+    p.name,
+    [
+      `${p.firmName} is using ${p.used} of ${p.limit} (${p.percent}%). When it is full, nobody can upload documents until space is freed.`,
+      ...storageWays(p),
+    ],
+    'We send this once a week while your firm uses 95% or more of its storage.',
+  );
+}
+
+/** How to free space or get more: the same lines in every storage email. */
+const storageWays = (p: { trashUrl: string; storageUrl: string; billingUrl: string }) => [
+  `To free space, delete documents for good in Trash (Delete forever, or Empty Trash): ${p.trashUrl}. Documents moved to Trash still count until they are deleted for good.`,
+  `See what uses your storage: ${p.storageUrl}`,
+  `For more room, move to a bigger plan: ${p.billingUrl}`,
+];
 
 export function memberRemovedTemplate(p: {
   name: string;

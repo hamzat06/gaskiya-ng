@@ -12,6 +12,7 @@ import { auditFirm } from '../audit/audit.js';
 import { runAsFirm } from '../common/context/request-context.js';
 import { currentMember } from '../common/context/current-member.js';
 import { AppError, Errors } from '../common/http/app-error.js';
+import { rearmStorageWarning } from '../documents/storage-limits.js';
 import { lockFirm } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -184,6 +185,7 @@ export class TrashService {
         ...(where.id ? { entityId: where.id } : {}),
         changes: { documents: count, bytes },
       });
+      await rearmStorageWarning(tx);
       return { documents: count, bytes };
     });
   }
@@ -333,6 +335,8 @@ export class TrashService {
           cases += c;
           clients += k;
           invoices += v;
+          // Files gone (a document or a case's): the storage warnings can fire again.
+          if (d || c) await rearmStorageWarning(tx);
           if (d || c || k || v)
             await auditFirm(tx, {
               action: 'trash.purged',

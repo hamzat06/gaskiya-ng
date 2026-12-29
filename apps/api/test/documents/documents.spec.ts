@@ -41,7 +41,12 @@ afterAll(async () => {
 
 async function addCase(c: Client, extra: object = {}) {
   const client = await c.post('/clients', { type: 'INDIVIDUAL', name: `Client ${uniq('c')}` });
-  const res = await c.post('/cases', { title: `${uniq('Case')} v State`, caseType: 'CIVIL', clientId: client.body.id, ...extra });
+  const res = await c.post('/cases', {
+    title: `${uniq('Case')} v State`,
+    caseType: 'CIVIL',
+    clientId: client.body.id,
+    ...extra,
+  });
   expect(res.status, JSON.stringify(res.body)).toBe(201);
   return res.body as { id: string; title: string };
 }
@@ -90,11 +95,19 @@ describe('Uploading documents', () => {
 
   it('checks what the file really is, the type field, and the 50 MB limit', async () => {
     const { admin, kase } = await team();
-    const exe = await admin.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, { name: 'claim.pdf', data: fixture('not-allowed.exe') });
+    const exe = await admin.upload(
+      `/cases/${kase.id}/documents`,
+      { docType: 'OTHER' },
+      { name: 'claim.pdf', data: fixture('not-allowed.exe') },
+    );
     expect(exe.status).toBe(400);
     expect(exe.body.error.fields.file).toBeDefined();
 
-    const renamed = await admin.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, { name: 'notes.txt', data: fixture('scan.png') });
+    const renamed = await admin.upload(
+      `/cases/${kase.id}/documents`,
+      { docType: 'OTHER' },
+      { name: 'notes.txt', data: fixture('scan.png') },
+    );
     expect(renamed.status).toBe(201);
     expect(renamed.body).toMatchObject({ mimeType: 'image/png', fileName: 'notes.png' });
 
@@ -104,7 +117,11 @@ describe('Uploading documents', () => {
     expect(noFile.status).toBe(400);
 
     const big = Buffer.concat([pdf.data, Buffer.alloc(MAX_UPLOAD_BYTES - pdf.data.length + 1)]);
-    const tooBig = await admin.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, { name: 'big.pdf', data: big });
+    const tooBig = await admin.upload(
+      `/cases/${kase.id}/documents`,
+      { docType: 'OTHER' },
+      { name: 'big.pdf', data: big },
+    );
     expect(tooBig.status).toBe(413);
     expect(tooBig.body.error.message).toContain('50 MB');
   });
@@ -144,10 +161,14 @@ describe('Uploading documents', () => {
     const res = await admin.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, pdf);
     expect(res.status).toBe(403);
     expect(res.body.error.code).toBe('STORAGE_LIMIT');
-    expect(res.body.error.message).toContain('Ask an Admin');
+    expect(res.body.error.message).toContain('deleting documents for good in Trash');
 
     const usage = (await admin.get('/storage')).body;
-    expect(usage).toMatchObject({ usedBytes: TRIAL.storageBytes - 10, trashBytes: TRIAL.storageBytes - 10, limitBytes: TRIAL.storageBytes });
+    expect(usage).toMatchObject({
+      usedBytes: TRIAL.storageBytes - 10,
+      trashBytes: TRIAL.storageBytes - 10,
+      limitBytes: TRIAL.storageBytes,
+    });
     await unscoped.document.deleteMany({ where: { firmId: firm.id } });
   });
 
@@ -156,7 +177,11 @@ describe('Uploading documents', () => {
     await upload(admin, kase.id, pdf);
     await upload(admin, kase.id, docx, 'CORRESPONDENCE');
     const usage = (await admin.get('/storage')).body;
-    expect(usage).toMatchObject({ usedBytes: pdf.data.length + docx.data.length, documents: 2, trashBytes: 0 });
+    expect(usage).toMatchObject({
+      usedBytes: pdf.data.length + docx.data.length,
+      documents: 2,
+      trashBytes: 0,
+    });
     expect(usage.byType).toHaveLength(2);
     expect((await lawyer.person.get('/storage')).status).toBe(403);
   });
@@ -179,7 +204,9 @@ describe('Text extraction', () => {
     expect(await run(c.id)).toEqual({ status: 'NO_TEXT' });
     expect(await run(a.id)).toEqual({ status: 'EXTRACTED' }); // idempotent
 
-    const texts = await unscoped.documentText.findMany({ where: { documentId: { in: [a.id, b.id, c.id] } } });
+    const texts = await unscoped.documentText.findMany({
+      where: { documentId: { in: [a.id, b.id, c.id] } },
+    });
     const byDoc = new Map(texts.map((t) => [t.documentId, t]));
     expect(byDoc.get(a.id)?.content).toContain('Statement of claim');
     expect(byDoc.get(b.id)?.content).toContain('hearing bundle');
@@ -187,7 +214,9 @@ describe('Text extraction', () => {
     expect(texts).toHaveLength(3);
 
     const list = (await admin.get(`/cases/${kase.id}/documents`)).body.documents;
-    expect(new Set(list.map((d: { textStatus: string }) => d.textStatus))).toEqual(new Set(['EXTRACTED', 'NO_TEXT']));
+    expect(new Set(list.map((d: { textStatus: string }) => d.textStatus))).toEqual(
+      new Set(['EXTRACTED', 'NO_TEXT']),
+    );
   });
 });
 
@@ -208,7 +237,9 @@ describe('Private files and signed links', () => {
     const got = await open(link.body.path);
     expect(got.status).toBe(200);
     expect(got.headers['content-type']).toBe('application/pdf');
-    expect(got.headers['content-disposition']).toMatch(/^attachment; filename="Statement of claim.pdf"/);
+    expect(got.headers['content-disposition']).toMatch(
+      /^attachment; filename="Statement of claim.pdf"/,
+    );
     expect(got.headers['x-content-type-options']).toBe('nosniff');
     expect(got.headers['cache-control']).toContain('no-store');
     expect(Buffer.compare(got.body as Buffer, pdf.data)).toBe(0);
@@ -217,12 +248,20 @@ describe('Private files and signed links', () => {
     expect((await open(inline.body.path)).headers['content-disposition']).toMatch(/^inline;/);
 
     // A link made 5 minutes and a second ago has expired.
-    const old = createFileToken({ d: doc.id, f: firm.id, x: 'attachment' }, Date.now() - 5 * 60_000 - 1000);
+    const old = createFileToken(
+      { d: doc.id, f: firm.id, x: 'attachment' },
+      Date.now() - 5 * 60_000 - 1000,
+    );
     expect((await open(`/files/${old.token}`)).status).toBe(404);
 
     // Tampering with the link (another document, same signature) fails.
     const [payload, mac] = link.body.path.slice('/files/'.length).split('.');
-    const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(payload, 'base64url').toString()), d: '0'.repeat(36) })).toString('base64url');
+    const forged = Buffer.from(
+      JSON.stringify({
+        ...JSON.parse(Buffer.from(payload, 'base64url').toString()),
+        d: '0'.repeat(36),
+      }),
+    ).toString('base64url');
     expect((await open(`/files/${forged}.${mac}`)).status).toBe(404);
     expect((await open('/files/nonsense')).status).toBe(404);
   });
@@ -245,7 +284,9 @@ describe('Case access for documents', () => {
     const doc = await upload(lawyer.person, kase.id, pdf);
     for (const p of [outsider.person, outsiderStaff.person]) {
       expect((await p.get(`/cases/${kase.id}/documents`)).status).toBe(404);
-      expect((await p.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, pdf)).status).toBe(404);
+      expect(
+        (await p.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, pdf)).status,
+      ).toBe(404);
       expect((await p.get(`/documents/${doc.id}/link`)).status).toBe(404);
     }
   });
@@ -263,7 +304,9 @@ describe('Firm isolation for documents', () => {
     const b = await h.newFirm();
     const doc = await upload(a.admin, a.kase.id, pdf);
     expect((await b.admin.get(`/cases/${a.kase.id}/documents`)).status).toBe(404);
-    expect((await b.admin.upload(`/cases/${a.kase.id}/documents`, { docType: 'OTHER' }, pdf)).status).toBe(404);
+    expect(
+      (await b.admin.upload(`/cases/${a.kase.id}/documents`, { docType: 'OTHER' }, pdf)).status,
+    ).toBe(404);
     expect((await b.admin.get(`/documents/${doc.id}/link`)).status).toBe(404);
     expect((await b.admin.delete(`/documents/${doc.id}`)).status).toBe(404);
     expect((await b.admin.post(`/trash/documents/${doc.id}/restore`)).status).toBe(404);
@@ -284,7 +327,11 @@ describe('Documents in trash', () => {
     expect((await admin.get(`/cases/${kase.id}/documents`)).body.documents).toEqual([]);
     const trash = (await admin.get('/trash')).body;
     expect(trash.documents).toHaveLength(1);
-    expect(trash.documents[0]).toMatchObject({ id: doc.id, name: 'Statement of claim.pdf', deletedByName: 'Ada Admin' });
+    expect(trash.documents[0]).toMatchObject({
+      id: doc.id,
+      name: 'Statement of claim.pdf',
+      deletedByName: 'Ada Admin',
+    });
     expect(trash.documents[0].detail).toContain(kase.title);
 
     expect((await admin.post(`/trash/documents/${doc.id}/restore`)).status).toBe(204);
@@ -303,9 +350,16 @@ describe('Documents in trash', () => {
     const kept = await upload(admin, kase.id, png);
     await admin.delete(`/documents/${lone.id}`);
     await admin.delete(`/cases/${other.id}`);
-    const keys = await unscoped.document.findMany({ where: { firmId: firm.id }, select: { id: true, storageKey: true } });
+    const keys = await unscoped.document.findMany({
+      where: { firmId: firm.id },
+      select: { id: true, storageKey: true },
+    });
     const key = (id: string) => keys.find((k) => k.id === id)!.storageKey;
-    const exists = (k: string) => stat(resolve('.storage-test', k)).then(() => true, () => false);
+    const exists = (k: string) =>
+      stat(resolve('.storage-test', k)).then(
+        () => true,
+        () => false,
+      );
 
     const later = new Date(Date.now() + 31 * 864e5);
     const result = await app.get(TrashService).purge(later);
