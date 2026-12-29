@@ -141,6 +141,8 @@ async function preview(f: Firm, sheets: Sheets) {
     id,
     ...(res.body as {
       import: { counts: Record<string, Record<string, number>> };
+      // A JSON body the assertions pick through row by row; ImportPreview's strict indexes would need a `!` on each.
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       preview: { clients: any[]; cases: any[]; parties: any[] };
       choices: Record<string, string>;
     }),
