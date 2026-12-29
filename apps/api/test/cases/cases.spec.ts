@@ -483,6 +483,68 @@ describe('Cases', () => {
     expect(p2.body.hasMore).toBe(false);
     expect(new Set([...ids(p1), ...ids(p2)]).size).toBe(55);
   });
+  it('"Needs a date": open cases with no hearing from today on, longest waiting first, role-aware', async () => {
+    const { admin, slug, firm } = await h.newFirm();
+    const { person: lawyer, membershipId: bola } = await h.join(
+      admin,
+      slug,
+      'LAWYER',
+      'Bola Lawyer',
+    );
+    const cl = await addClient(admin);
+    const recent = await addCase(admin, cl.id, { status: 'ADJOURNED', assigneeIds: [bola] });
+    const old = await addCase(admin, cl.id, { status: 'ACTIVE' });
+    const never = await addCase(admin, cl.id, { status: 'PENDING', assigneeIds: [bola] });
+    const dated = await addCase(admin, cl.id, { status: 'ACTIVE', assigneeIds: [bola] });
+    const closed = await addCase(admin, cl.id, { status: 'CLOSED' });
+    await hearing(firm.id, recent.id, -2);
+    await hearing(firm.id, old.id, -40);
+    await hearing(firm.id, dated.id, -10);
+    await hearing(firm.id, dated.id, 5);
+    await hearing(firm.id, closed.id, -60);
+    // A cancelled future hearing doesn't fix a date.
+    const at = new Date(Date.now() + 3 * 864e5);
+    await unscoped.hearing.create({
+      data: {
+        firmId: firm.id,
+        caseId: recent.id,
+        date: at,
+        startsAt: at,
+        purpose: 'MENTION',
+        createdByName: 'Ada',
+        cancelledAt: new Date(),
+      },
+    });
+    // "never" was just added: it's waited since now, so it comes last.
+    const res = await admin.get('/cases?sort=needs-date');
+    expect(res.status).toBe(200);
+    expect(ids(res)).toEqual([old.id, recent.id, never.id]);
+    const byId = new Map(res.body.cases.map((c: { id: string }) => [c.id, c]));
+    expect((byId.get(old.id) as { lastHearingAt: string }).lastHearingAt).not.toBeNull();
+    expect((byId.get(never.id) as { lastHearingAt: string | null }).lastHearingAt).toBeNull();
+    // A Lawyer sees only their own cases.
+    expect(ids(await lawyer.get('/cases?sort=needs-date'))).toEqual([recent.id, never.id]);
+  });
+
+  it('dashboard hearing views can leave out closed cases (openCases)', async () => {
+    const { admin, firm } = await h.newFirm();
+    const cl = await addClient(admin);
+    const open = await addCase(admin, cl.id, { status: 'ACTIVE' });
+    const closed = await addCase(admin, cl.id, { status: 'CLOSED' });
+    await hearing(firm.id, open.id, 1);
+    await hearing(firm.id, closed.id, 1);
+    await hearing(firm.id, closed.id, -2);
+    const cases = (r: { body: { hearings: { case: { id: string } }[] } }) =>
+      r.body.hearings.map((x) => x.case.id).sort();
+    expect(cases(await admin.get('/hearings?view=upcoming&days=7'))).toEqual(
+      [open.id, closed.id].sort(),
+    );
+    expect(cases(await admin.get('/hearings?view=upcoming&days=7&openCases=true'))).toEqual([
+      open.id,
+    ]);
+    expect(cases(await admin.get('/hearings?view=missing'))).toEqual([closed.id]);
+    expect(cases(await admin.get('/hearings?view=missing&openCases=true'))).toEqual([]);
+  });
 });
 
 // ───────────────────────────── Case access ─────────────────────────────

@@ -215,3 +215,11 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Share the link to WhatsApp from the case page.
 - Nightly sweep of used or expired link codes and visits (small tables; links' own rows stay).
 - The firm's logo and contact details on the client's page.
+
+## From the holiday warning (29 Dec)
+
+- **Movable public holidays (Phase 3 court calendar):** Good Friday, Easter Monday, Eid al-Fitr,
+  Eid al-Adha and Mawlid move every year, and the Federal Government confirms the Eid and Mawlid
+  dates only days ahead. The hearing forms warn only on the fixed dates
+  (`NIGERIA_FIXED_HOLIDAYS` in `@gaskiya/shared`). The court calendar should keep a yearly table
+  (operator-maintained) plus one-off closures (court vacations, strike days, state holidays).

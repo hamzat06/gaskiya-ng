@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { addDays, isWeekendDateKey, lagosDateKey } from '@gaskiya/shared';
+import { addDays, isWeekendDateKey, lagosDateKey, publicHolidayName } from '@gaskiya/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
@@ -121,6 +121,27 @@ describe('Scheduling hearings', () => {
     const moved = await admin.put(`/hearings/${added.body.id}`, { date: sun, purpose: 'MENTION' });
     expect(moved.status).toBe(200);
     expect(moved.body.date).toBe(sun);
+  });
+
+  it('fixed public holidays: a warning in the app only; the API accepts them', async () => {
+    for (const d of [
+      '2027-01-01',
+      '2027-05-01',
+      '2027-06-12',
+      '2027-10-01',
+      '2027-12-25',
+      '2027-12-26',
+    ])
+      expect(publicHolidayName(d), d).not.toBeNull();
+    expect(publicHolidayName('2027-10-01')).toBe('Independence Day');
+    for (const d of ['2027-01-02', '2027-12-24', '2027-06-11'])
+      expect(publicHolidayName(d), d).toBeNull();
+    const { admin, kase } = await team();
+    const added = await admin.post(`/cases/${kase.id}/hearings`, {
+      date: '2027-10-01',
+      purpose: 'MENTION',
+    });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
   });
 
   it('reschedule or cancel until an outcome is recorded', async () => {

@@ -127,6 +127,8 @@ const hearingFilters = {
   assigneeId: z.uuid().optional(),
   /** Only hearings on cases in this court. */
   courtId: z.uuid().optional(),
+  /** Leave out hearings on closed cases (the dashboard). */
+  openCases: Flag,
 };
 
 export const HearingsQuery = z

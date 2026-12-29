@@ -180,3 +180,21 @@ export function isWeekendDateKey(key: string): boolean {
   const day = new Date(`${key}T00:00:00Z`).getUTCDay();
   return day === 0 || day === 6;
 }
+
+/**
+ * Nigeria's fixed-date public holidays, as MM-DD (decided 29 Dec 2026). Hearing forms warn on these
+ * like weekends; nothing refuses them. Movable holidays (Easter, Eid) aren't here: LATER.md.
+ */
+export const NIGERIA_FIXED_HOLIDAYS: Readonly<Record<string, string>> = {
+  '01-01': 'New Year’s Day',
+  '05-01': 'Workers’ Day',
+  '06-12': 'Democracy Day',
+  '10-01': 'Independence Day',
+  '12-25': 'Christmas Day',
+  '12-26': 'Boxing Day',
+};
+
+/** The holiday's name when a Lagos date key is a fixed-date public holiday, otherwise null. */
+export function publicHolidayName(key: string): string | null {
+  return NIGERIA_FIXED_HOLIDAYS[key.slice(5, 10)] ?? null;
+}

@@ -57,6 +57,8 @@ export class CasesService {
     const skip = (query.page - 1) * PAGE_SIZE;
     const now = new Date();
 
+    if (query.sort === 'needs-date') return this.needsDate(where, query.page, now);
+
     if (query.sort === 'recent') {
       const rows = await this.prisma.db.case.findMany({
         where,
@@ -106,6 +108,65 @@ export class CasesService {
     return {
       cases: ids.flatMap((id) => (byId.has(id) ? [toCaseSummary(byId.get(id)!)] : [])),
       page: query.page,
+      hasMore: order.length > skip + PAGE_SIZE,
+    };
+  }
+
+  /**
+   * Open cases (active, adjourned, pending) with no hearing from today on: the dashboard's
+   * "Needs a date". Longest waiting first: by the last hearing's date, or when the case was added
+   * if it never had one.
+   */
+  private async needsDate(
+    where: Prisma.CaseWhereInput,
+    page: number,
+    now: Date,
+  ): Promise<CasesResponse> {
+    const today = startOfLagosToday(now);
+    const order = await this.prisma.db.case.findMany({
+      where: {
+        AND: [
+          where,
+          { status: { in: ['ACTIVE', 'ADJOURNED', 'PENDING'] } },
+          {
+            hearings: {
+              none: { startsAt: { gte: today }, outcomeRecordedAt: null, cancelledAt: null },
+            },
+          },
+        ],
+      },
+      select: {
+        id: true,
+        createdAt: true,
+        hearings: {
+          where: { startsAt: { lt: today }, cancelledAt: null },
+          orderBy: { startsAt: 'desc' },
+          take: 1,
+          select: { startsAt: true },
+        },
+      },
+    });
+    const since = (c: (typeof order)[number]) => (c.hearings[0]?.startsAt ?? c.createdAt).getTime();
+    order.sort((a, b) => since(a) - since(b) || a.id.localeCompare(b.id));
+    const skip = (page - 1) * PAGE_SIZE;
+    const slice = order.slice(skip, skip + PAGE_SIZE);
+    const rows = await this.prisma.db.case.findMany({
+      where: { id: { in: slice.map((c) => c.id) } },
+      select: caseSummarySelect(now),
+    });
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    return {
+      cases: slice.flatMap((c) =>
+        byId.has(c.id)
+          ? [
+              {
+                ...toCaseSummary(byId.get(c.id)!),
+                lastHearingAt: c.hearings[0]?.startsAt.toISOString() ?? null,
+              },
+            ]
+          : [],
+      ),
+      page,
       hasMore: order.length > skip + PAGE_SIZE,
     };
   }

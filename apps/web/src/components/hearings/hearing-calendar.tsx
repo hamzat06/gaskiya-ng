@@ -192,6 +192,7 @@ export function HearingCalendar({
                         }}
                         aria-label={label}
                         aria-haspopup="dialog"
+                        data-day={d}
                         className="absolute inset-0 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
                       />
                       <span
@@ -253,7 +254,17 @@ export function HearingCalendar({
       </table>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent wide>
+        <DialogContent
+          wide
+          // Back to the day it came from (by date: choosing a day re-renders the grid).
+          onCloseAutoFocus={(e) => {
+            const back = document.querySelector<HTMLElement>(`button[data-day="${selected}"]`);
+            if (back) {
+              e.preventDefault();
+              back.focus();
+            }
+          }}
+        >
           <DialogHeader
             title={relativeDay(selected, today)}
             description={[

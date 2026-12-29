@@ -15,6 +15,7 @@ import {
   Briefcase,
   CalendarCheck2,
   CalendarClock,
+  CalendarPlus,
   FolderOpen,
   type LucideIcon,
   Sun,
@@ -65,12 +66,12 @@ export default function DashboardPage() {
   const readOnly = useReadOnly();
   const checklist = isAdmin && !firm.onboardingCompleted && !readOnly;
   const week = useQuery({
-    queryKey: ['hearings', 'upcoming', 'days=7'],
-    queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=7'),
+    queryKey: ['hearings', 'upcoming', 'days=7&openCases=true'],
+    queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=7&openCases=true'),
   });
   const missing = useQuery({
     queryKey: ['hearings', 'missing', 'dashboard'],
-    queryFn: () => api<HearingsResponse>('/hearings?view=missing'),
+    queryFn: () => api<HearingsResponse>('/hearings?view=missing&openCases=true'),
   });
   const today = lagosDateKey();
   const todays = week.data?.hearings.filter((h) => h.date === today) ?? [];
@@ -171,6 +172,8 @@ export default function DashboardPage() {
               hint: readOnly ? '' : 'Add hearings from a case page.',
             }}
           />
+
+          <NeedsDate />
 
           <RecentCases />
         </div>
@@ -432,6 +435,82 @@ function RecentCases() {
           >
             {cases.map((c) => (
               <CaseRow key={c.id} c={c} />
+            ))}
+          </ListCard>
+        ) : null}
+      </Card>
+    </section>
+  );
+}
+
+/**
+ * Open cases with no hearing from today on, longest waiting first (decided 29 Dec 2026). Lawyers
+ * and Staff see only their cases: the API applies case access.
+ */
+function NeedsDate() {
+  const q = useQuery({
+    queryKey: ['cases', 'list', 'sort=needs-date'],
+    queryFn: () => api<CasesResponse>('/cases?sort=needs-date'),
+  });
+  const cases = q.data?.cases.slice(0, 5) ?? [];
+  const more = (q.data?.cases.length ?? 0) > 5 || q.data?.hasMore;
+  return (
+    <section aria-labelledby="needs-date-heading">
+      <Card className="overflow-hidden">
+        <CardHeader
+          id="needs-date-heading"
+          title="Needs a date"
+          description={
+            cases.length ? 'Open cases with no hearing fixed. Longest waiting first.' : undefined
+          }
+          action={
+            more ? (
+              <Button asChild variant="link" size="sm">
+                <Link href="/cases?sort=needs-date">
+                  See all <ArrowRight aria-hidden />
+                </Link>
+              </Button>
+            ) : null
+          }
+        />
+        {q.error ? (
+          <CardContent>
+            <Alert>{errorText(q.error, 'Could not load cases.')}</Alert>
+          </CardContent>
+        ) : null}
+        {q.isLoading ? (
+          <CardContent>
+            <ListSkeleton rows={2} />
+          </CardContent>
+        ) : null}
+        {q.data && !cases.length ? (
+          <div className="flex items-center gap-3 px-5 py-5 sm:px-6">
+            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-emerald-strong">
+              <CalendarPlus className="size-4" aria-hidden />
+            </span>
+            <div>
+              <p className="text-sm font-semibold">Every open case has a date</p>
+              <p className="text-[0.8125rem] text-muted-foreground">
+                Cases with no hearing fixed show up here.
+              </p>
+            </div>
+          </div>
+        ) : null}
+        {cases.length ? (
+          <ListCard
+            aria-label="Cases that need a date"
+            className="rounded-none border-0 shadow-none"
+          >
+            {cases.map((c) => (
+              <CaseRow
+                key={c.id}
+                c={c}
+                detail={
+                  c.lastHearingAt
+                    ? `No date fixed · last hearing ${formatDate(c.lastHearingAt)}`
+                    : 'No date fixed · no hearings yet'
+                }
+              />
             ))}
           </ListCard>
         ) : null}

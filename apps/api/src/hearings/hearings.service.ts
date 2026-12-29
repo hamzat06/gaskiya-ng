@@ -167,7 +167,7 @@ export class HearingsService {
    */
   private caseFilter(
     me: CurrentMember,
-    f: { mine: boolean; assigneeId?: string; courtId?: string },
+    f: { mine: boolean; assigneeId?: string; courtId?: string; openCases?: boolean },
   ): Prisma.CaseWhereInput {
     return {
       AND: [
@@ -175,6 +175,7 @@ export class HearingsService {
         f.mine ? { assignments: { some: { membershipId: me.membershipId } } } : {},
         f.assigneeId ? { assignments: { some: { membershipId: f.assigneeId } } } : {},
         f.courtId ? { courtId: f.courtId } : {},
+        f.openCases ? { status: { not: 'CLOSED' } } : {},
       ],
     };
   }

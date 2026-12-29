@@ -1,11 +1,21 @@
-import { type CaseSummary, formatDate } from '@gaskiya/shared';
+import type { CaseSummary } from '@gaskiya/shared';
 import Link from 'next/link';
 import { AvatarStack } from '@/components/ui/avatar';
 import { DateBlock } from './date-block';
+import { nextHearingText } from './hearing-status';
 import { StatusBadge } from './status-badge';
 
 /** One case in a list. The whole row is the link; it reads well on a phone and on a laptop. */
-export function CaseRow({ c, showClient = true }: { c: CaseSummary; showClient?: boolean }) {
+export function CaseRow({
+  c,
+  showClient = true,
+  detail,
+}: {
+  c: CaseSummary;
+  showClient?: boolean;
+  /** Replaces the next-hearing line. */
+  detail?: string;
+}) {
   const meta = [showClient ? c.client.name : null, c.court?.name].filter(Boolean).join(' · ');
   return (
     <li>
@@ -27,9 +37,7 @@ export function CaseRow({ c, showClient = true }: { c: CaseSummary; showClient?:
             )}
             {meta ? ` · ${meta}` : ''}
           </p>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {c.nextHearingAt ? `Next hearing ${formatDate(c.nextHearingAt)}` : 'No hearing yet'}
-          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">{detail ?? nextHearingText(c)}</p>
         </div>
         {c.assignees.length ? (
           <AvatarStack

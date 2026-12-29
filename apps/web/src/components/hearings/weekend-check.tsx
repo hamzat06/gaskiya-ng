@@ -1,12 +1,13 @@
 'use client';
-import { isWeekendDateKey } from '@gaskiya/shared';
+import { isWeekendDateKey, publicHolidayName } from '@gaskiya/shared';
 import { CalendarX } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 
 /**
  * "Courts don't usually sit on weekends. Keep this date?" before saving a hearing on a Saturday or
- * Sunday (Lagos). A warning only: Keep saves it as it is; the API never refuses weekend dates.
+ * Sunday (Lagos), and "This date is a public holiday. Keep it?" on a fixed-date public holiday
+ * (29 Dec 2026). A warning only: Keep saves it as it is; the API never refuses these dates.
  */
 export function useWeekendCheck() {
   const [asking, setAsking] = useState<string | null>(null);
@@ -14,7 +15,7 @@ export function useWeekendCheck() {
   return {
     /** True when the save should wait for an answer. */
     needsAnswer(date: string | undefined | null) {
-      if (!date || !isWeekendDateKey(date) || kept === date) {
+      if (!date || !(isWeekendDateKey(date) || publicHolidayName(date)) || kept === date) {
         setAsking(null);
         return false;
       }
@@ -34,7 +35,9 @@ export function useWeekendCheck() {
         >
           <p className="flex flex-1 items-start gap-2">
             <CalendarX aria-hidden className="mt-0.5 size-4 shrink-0" />
-            Courts don’t usually sit on weekends. Keep this date?
+            {publicHolidayName(asking)
+              ? 'This date is a public holiday. Keep it?'
+              : 'Courts don’t usually sit on weekends. Keep this date?'}
           </p>
           <div className="flex gap-2">
             <Button

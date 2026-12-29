@@ -70,7 +70,9 @@ export function CaseTable({
                     {formatDate(c.nextHearingAt)}
                   </span>
                 ) : (
-                  <span className="text-muted-foreground">None</span>
+                  <span className="text-muted-foreground">
+                    {c.status === 'CLOSED' ? 'Closed' : 'No date fixed'}
+                  </span>
                 )}
               </td>
               <td className="px-3 py-3">

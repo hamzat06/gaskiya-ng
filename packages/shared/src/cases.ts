@@ -244,7 +244,8 @@ export type UpdateCaseBody = z.input<typeof UpdateCaseBody>;
 export const SetAssigneesBody = z.object({ membershipIds: uniqueIds(100) });
 export type SetAssigneesBody = z.input<typeof SetAssigneesBody>;
 
-export const CaseSort = z.enum(['next-hearing', 'recent']);
+/** needs-date: open cases (not closed) with no hearing from today on, longest waiting first. */
+export const CaseSort = z.enum(['next-hearing', 'recent', 'needs-date']);
 export type CaseSort = z.infer<typeof CaseSort>;
 
 export const CasesQuery = z.object({
@@ -271,6 +272,8 @@ export const CaseSummary = z.object({
   assignees: z.array(PersonRef),
   /** Earliest hearing from today (Lagos) onwards. */
   nextHearingAt: z.iso.datetime().nullable(),
+  /** Only with sort "needs-date": the latest hearing before today, if any. */
+  lastHearingAt: z.iso.datetime().nullable().optional(),
   updatedAt: z.iso.datetime(),
 });
 export type CaseSummary = z.infer<typeof CaseSummary>;

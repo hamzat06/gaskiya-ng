@@ -127,6 +127,7 @@ export default function CasesPage() {
         >
           <option value="next-hearing">Next hearing</option>
           <option value="recent">Recently updated</option>
+          <option value="needs-date">Needs a date</option>
         </Select>
         <Button variant="outline" onClick={() => setSheet(true)} aria-haspopup="dialog">
           <SlidersHorizontal aria-hidden /> Filters
