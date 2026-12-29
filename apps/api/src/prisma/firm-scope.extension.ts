@@ -47,6 +47,8 @@ export const FIRM_OWNED_MODELS = new Set<string>([
   'CaseLinkCode',
   'CaseLinkVisit',
   'AuditLog',
+  'DataImport',
+  'DataExport',
 ]);
 
 export const SHARED_MODELS = new Set<string>([

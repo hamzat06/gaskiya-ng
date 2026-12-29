@@ -132,12 +132,20 @@ export class FirmClosureService {
         select: { storageKey: true },
       });
       for (const d of docs) await this.storage.delete(d.storageKey);
+      // Excel imports and exports hold client data too.
+      const transfers = [
+        ...(await db.dataImport.findMany({ where: { firmId: f.id }, select: { fileKey: true } })),
+        ...(await db.dataExport.findMany({ where: { firmId: f.id }, select: { fileKey: true } })),
+      ];
+      for (const t of transfers) if (t.fileKey) await this.storage.delete(t.fileKey);
       const logo = f.logoUrl ? LOGO_PATH.exec(f.logoUrl) : null;
       if (logo) await this.storage.delete(logoKey(logo[1]!, `${logo[2]}.${logo[3]}`));
 
       const firmId = f.id;
       await db.$transaction(async (tx) => {
         // Leaves first; cases take their parties, assignments, hearings, notes and documents.
+        await tx.dataImport.deleteMany({ where: { firmId } });
+        await tx.dataExport.deleteMany({ where: { firmId } });
         await tx.payment.deleteMany({ where: { firmId } });
         await tx.invoice.deleteMany({ where: { firmId } });
         await tx.document.deleteMany({ where: { firmId } });

@@ -255,65 +255,67 @@ model TrustedDevice {
 }
 
 model Firm {
-  id                  String             @id @default(uuid(7)) @db.Uuid
-  name                String
-  slug                String             @unique
-  email               String
-  phone               String?
-  nbaNumber           String?            @map("nba_number")
-  address             String?
-  city                String?
-  state               String?
-  logoUrl             String?            @map("logo_url")
-  brandColour         String?            @map("brand_colour")
-  plan                Plan? // null while on trial (no plan picked at sign-up)
-  subscriptionStatus  SubscriptionStatus @default(TRIAL) @map("subscription_status")
-  trialEndsAt         DateTime           @map("trial_ends_at") @db.Timestamptz(3)
-  signupType          SignupType         @map("signup_type")
+  id                   String             @id @default(uuid(7)) @db.Uuid
+  name                 String
+  slug                 String             @unique
+  email                String
+  phone                String?
+  nbaNumber            String?            @map("nba_number")
+  address              String?
+  city                 String?
+  state                String?
+  logoUrl              String?            @map("logo_url")
+  brandColour          String?            @map("brand_colour")
+  plan                 Plan? // null while on trial (no plan picked at sign-up)
+  subscriptionStatus   SubscriptionStatus @default(TRIAL) @map("subscription_status")
+  trialEndsAt          DateTime           @map("trial_ends_at") @db.Timestamptz(3)
+  signupType           SignupType         @map("signup_type")
   /// Founding firm: 50% off every self-serve plan while its subscription stays active. Marked by
   /// hand (`founding:mark`, at most 10); cleared when a paid period ends after cancelling.
-  isFoundingMember    Boolean            @default(false) @map("is_founding_member")
+  isFoundingMember     Boolean            @default(false) @map("is_founding_member")
   /// A firm made before launch: the demo, or signed up on development or staging (decided 29 Dec
   /// 2026). Every firm in production is real: signup never sets it there, and production refuses
   /// to start while one exists, so dev data copied in by mistake is caught (config/test-firm-check.ts).
-  isTest              Boolean            @default(false) @map("is_test")
-  foundingMarkedAt    DateTime?          @map("founding_marked_at") @db.Timestamptz(3)
+  isTest               Boolean            @default(false) @map("is_test")
+  foundingMarkedAt     DateTime?          @map("founding_marked_at") @db.Timestamptz(3)
   /// When the firm last became EXPIRED (null while not expired). A founding firm expired for 30
   /// days without paying loses the founding price.
-  expiredAt           DateTime?          @map("expired_at") @db.Timestamptz(3)
-  onboardingCompleted Boolean            @default(false) @map("onboarding_completed")
-  requireTwoStep      Boolean            @default(false) @map("require_two_step")
+  expiredAt            DateTime?          @map("expired_at") @db.Timestamptz(3)
+  onboardingCompleted  Boolean            @default(false) @map("onboarding_completed")
+  requireTwoStep       Boolean            @default(false) @map("require_two_step")
   /// "Send updates to clients" (Admin, 28 Dec 2026). Off by default.
-  clientUpdates       Boolean            @default(false) @map("client_updates")
+  clientUpdates        Boolean            @default(false) @map("client_updates")
   /// "Staff assigned to the case can send updates". Off by default; Admins and assigned Lawyers always can.
-  staffClientUpdates  Boolean            @default(false) @map("staff_client_updates")
+  staffClientUpdates   Boolean            @default(false) @map("staff_client_updates")
   /// Settings → Invoices (Admins). Printed on every invoice.
-  invoicePrefix       String             @default("INV") @map("invoice_prefix")
-  bankName            String?            @map("bank_name")
-  bankAccountName     String?            @map("bank_account_name")
-  bankAccountNumber   String?            @map("bank_account_number")
+  invoicePrefix        String             @default("INV") @map("invoice_prefix")
+  bankName             String?            @map("bank_name")
+  bankAccountName      String?            @map("bank_account_name")
+  bankAccountNumber    String?            @map("bank_account_number")
   /// TIN / VAT number.
-  taxId               String?            @map("tax_id")
-  invoiceDueDays      Int                @default(14) @map("invoice_due_days")
-  invoiceVatDefault   Boolean            @default(false) @map("invoice_vat_default")
-  invoiceFooter       String?            @map("invoice_footer")
+  taxId                String?            @map("tax_id")
+  invoiceDueDays       Int                @default(14) @map("invoice_due_days")
+  invoiceVatDefault    Boolean            @default(false) @map("invoice_vat_default")
+  invoiceFooter        String?            @map("invoice_footer")
   /// Overdue reminders to clients. On by default; each invoice can also stop its own.
-  invoiceReminders    Boolean            @default(true) @map("invoice_reminders")
+  invoiceReminders     Boolean            @default(true) @map("invoice_reminders")
   /// "Staff can view invoices and record payments" (on cases they're assigned to). Off by default.
-  staffInvoices       Boolean            @default(false) @map("staff_invoices")
-  storageUsedBytes    BigInt             @default(0) @map("storage_used_bytes")
+  staffInvoices        Boolean            @default(false) @map("staff_invoices")
+  /// "Lawyers can export the client list" (decided 29 Dec 2026). Off: only Admins export clients.
+  lawyersExportClients Boolean            @default(false) @map("lawyers_export_clients")
+  storageUsedBytes     BigInt             @default(0) @map("storage_used_bytes")
   /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
-  storageWarnLevel    Int                @default(0) @map("storage_warn_level")
+  storageWarnLevel     Int                @default(0) @map("storage_warn_level")
   /// An Admin closed the firm (or its last member left). Only reopening works until purgeAfter.
-  closedAt            DateTime?          @map("closed_at") @db.Timestamptz(3)
-  closedById          String?            @map("closed_by_id") @db.Uuid
-  closedByName        String?            @map("closed_by_name")
+  closedAt             DateTime?          @map("closed_at") @db.Timestamptz(3)
+  closedById           String?            @map("closed_by_id") @db.Uuid
+  closedByName         String?            @map("closed_by_name")
   /// When the daily job deletes the firm's records and files for good.
-  purgeAfter          DateTime?          @map("purge_after") @db.Timestamptz(3)
+  purgeAfter           DateTime?          @map("purge_after") @db.Timestamptz(3)
   /// Set once deleted: the row stays as a stub so the audit log and Gaskiya's billing records keep their firm.
-  purgedAt            DateTime?          @map("purged_at") @db.Timestamptz(3)
-  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  purgedAt             DateTime?          @map("purged_at") @db.Timestamptz(3)
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships          Membership[]
   sessionFirms         SessionFirm[]
@@ -338,6 +340,8 @@ model Firm {
   notificationLogs     NotificationLog[]
   auditLogs            AuditLog[]
   judgesAdded          Judge[]
+  dataImports          DataImport[]
+  dataExports          DataExport[]
 
   @@index([purgeAfter])
   @@map("firms")
@@ -513,6 +517,8 @@ model Client {
   updatesAgreedAt     DateTime?  @map("updates_agreed_at") @db.Timestamptz(3)
   updatesAgreedById   String?    @map("updates_agreed_by") @db.Uuid
   updatesAgreedByName String?    @map("updates_agreed_by_name")
+  /// Added by an Excel import (Undo this import moves them to Trash).
+  importId            String?    @map("import_id") @db.Uuid
   createdById         String?    @map("created_by") @db.Uuid
   deletedAt           DateTime?  @map("deleted_at") @db.Timestamptz(3)
   deletedById         String?    @map("deleted_by") @db.Uuid
@@ -527,6 +533,7 @@ model Client {
   @@index([firmId, nameNorm])
   @@index([firmId, phone])
   @@index([firmId, deletedAt])
+  @@index([importId])
   @@index([name(ops: raw("gin_trgm_ops"))], type: Gin, map: "clients_name_trgm_idx") // conflict check, search
   @@map("clients")
 }
@@ -543,6 +550,8 @@ model Case {
   status         CaseStatus @default(ACTIVE)
   courtId        String?    @map("court_id") @db.Uuid
   judgeId        String?    @map("judge_id") @db.Uuid
+  /// Added by an Excel import (Undo this import moves them to Trash).
+  importId       String?    @map("import_id") @db.Uuid
   createdById    String?    @map("created_by") @db.Uuid
   deletedAt      DateTime?  @map("deleted_at") @db.Timestamptz(3)
   deletedById    String?    @map("deleted_by") @db.Uuid
@@ -566,6 +575,7 @@ model Case {
   @@index([firmId, status])
   @@index([firmId, clientId])
   @@index([firmId, deletedAt])
+  @@index([importId])
   @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "cases_title_trgm_idx")
   @@map("cases")
 }
@@ -1277,4 +1287,102 @@ model MetricSnapshot {
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   @@map("metric_snapshots")
+}
+
+// ───────────── Excel import and export (decided 29 Dec 2026) ─────────────
+
+enum ImportStatus {
+  CHECKING // the job is reading and checking the file
+  READY // preview ready; waiting for the Admin to confirm
+  IMPORTING // confirmed; the job is saving
+  DONE
+  FAILED // the file couldn't be read, or saving failed (nothing was saved)
+  CANCELLED // the Admin threw the preview away
+  EXPIRED // left unconfirmed for 7 days
+  UNDONE // its cases and clients were moved to Trash
+}
+
+/// One Excel import. The file and the parsed rows hold client data: both are deleted when the
+/// import finishes, is cancelled or expires; the counts stay.
+model DataImport {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  firmId          String       @map("firm_id") @db.Uuid
+  status          ImportStatus @default(CHECKING)
+  fileName        String       @map("file_name")
+  /// Private storage key of the uploaded file. Null once deleted.
+  fileKey         String?      @map("file_key")
+  /// 0–100, and what the job is doing ("Checking row 1,240 of 3,000").
+  progress        Int          @default(0)
+  stage           String?
+  /// Parsed rows with their checks, and the Admin's choices. Null once finished.
+  preview         Json?
+  choices         Json?
+  /// Counts only (clients, cases, parties, hearings, problems…): kept.
+  counts          Json?
+  error           String?
+  createdById     String?      @map("created_by") @db.Uuid
+  createdByName   String       @map("created_by_name")
+  membershipId    String       @map("membership_id") @db.Uuid
+  confirmedAt     DateTime?    @map("confirmed_at") @db.Timestamptz(3)
+  confirmedByName String?      @map("confirmed_by_name")
+  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz(3)
+  undoneAt        DateTime?    @map("undone_at") @db.Timestamptz(3)
+  undoneByName    String?      @map("undone_by_name")
+  /// Unconfirmed previews expire then (7 days).
+  expiresAt       DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@unique([firmId, id])
+  @@index([firmId, createdAt])
+  @@index([status, expiresAt])
+  @@map("data_imports")
+}
+
+enum ExportKind {
+  CLIENTS
+  CASES
+  HEARINGS
+  INVOICES
+  EVERYTHING
+}
+
+enum ExportStatus {
+  QUEUED
+  RUNNING
+  READY
+  FAILED
+  EXPIRED
+}
+
+/// One Excel export. Runs as the member who asked, with their access read again when it runs.
+/// The file is private and deleted after 24 hours.
+model DataExport {
+  id              String       @id @default(uuid(7)) @db.Uuid
+  firmId          String       @map("firm_id") @db.Uuid
+  kind            ExportKind
+  /// The list's filters when it was asked for (no free text is logged elsewhere).
+  filters         Json?
+  status          ExportStatus @default(QUEUED)
+  progress        Int          @default(0)
+  rowCount        Int?         @map("row_count")
+  fileKey         String?      @map("file_key")
+  fileName        String       @map("file_name")
+  error           String?
+  requestedById   String?      @map("requested_by") @db.Uuid
+  requestedByName String       @map("requested_by_name")
+  membershipId    String       @map("membership_id") @db.Uuid
+  finishedAt      DateTime?    @map("finished_at") @db.Timestamptz(3)
+  expiresAt       DateTime     @map("expires_at") @db.Timestamptz(3)
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@unique([firmId, id])
+  @@index([firmId, createdAt])
+  @@index([status, expiresAt])
+  @@map("data_exports")
 }

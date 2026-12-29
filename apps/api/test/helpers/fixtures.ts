@@ -228,6 +228,25 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       entityId: kase.id,
     },
   });
+  await unscoped.dataImport.create({
+    data: {
+      firmId: firm.id,
+      fileName: `${n}.xlsx`,
+      createdByName: user.fullName,
+      membershipId: membership.id,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
+  await unscoped.dataExport.create({
+    data: {
+      firmId: firm.id,
+      kind: 'CASES',
+      fileName: `${n}.xlsx`,
+      requestedByName: user.fullName,
+      membershipId: membership.id,
+      expiresAt: new Date(Date.now() + 86_400_000),
+    },
+  });
 
   return {
     user,

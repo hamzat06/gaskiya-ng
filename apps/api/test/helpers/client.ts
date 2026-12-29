@@ -82,6 +82,28 @@ export class Client {
     return res;
   }
 
+  /** A GET whose body is a file (an Excel download): res.body is a Buffer. */
+  async download(path: string): Promise<Response> {
+    let r = request(this.app.getHttpServer())
+      .get(path)
+      .set('X-Forwarded-For', this.ip)
+      .buffer(true)
+      .parse((res, cb) => {
+        const chunks: Buffer[] = [];
+        res.on('data', (c: Buffer) => chunks.push(c));
+        res.on('end', () => cb(null, Buffer.concat(chunks)));
+      });
+    if (this.cookies.size)
+      r = r.set(
+        'Cookie',
+        [...this.cookies].map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('; '),
+      );
+    if (this.slug) r = r.set('x-firm-slug', this.slug);
+    const res = await r;
+    this.last = res;
+    return res;
+  }
+
   get = (path: string) => this.send('get', path);
   post = (path: string, body?: object) => this.send('post', path, body);
   put = (path: string, body?: object) => this.send('put', path, body);

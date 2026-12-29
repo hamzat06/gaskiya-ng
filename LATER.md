@@ -223,3 +223,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
   dates only days ahead. The hearing forms warn only on the fixed dates
   (`NIGERIA_FIXED_HOLIDAYS` in `@gaskiya/shared`). The court calendar should keep a yearly table
   (operator-maintained) plus one-off closures (court vacations, strike days, state holidays).
+
+## Court list (asked 29 Dec)
+
+- Expand the court list beyond Lagos, FCT and Rivers before selling in other states.

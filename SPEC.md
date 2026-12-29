@@ -358,6 +358,28 @@ deleted (database triggers); the Admin screen to view and filter them shipped on
 - [ ] Import clients and cases from an Excel template, with a preview, row-by-row errors, and nothing saved until confirmed.
 - [ ] Export clients, cases, hearings and invoices to Excel; Admin can export everything as one file.
 
+Decided 29 Dec 2026:
+
+Import (Admins only; not while the firm is read-only):
+- [ ] A template from the app (Settings → Import and export): Instructions, Clients, Cases, Parties and a Court list, with dropdowns from Gaskiya's own lists.
+- [ ] Upload (.xlsx, up to 5 MB and 5,000 rows a sheet, one import at a time per firm), virus-scanned, stored privately; a background job checks every row with progress. Nothing is saved yet.
+- [ ] Preview: each row New, Already in Gaskiya, Needs a choice or Problem, in plain words with its Excel row number.
+- [ ] Duplicates: clients by cleaned name (existing → use it, the default, or skip; close names warn); cases by cleaned suit number (existing or twice in the file → problem; in Trash → "restore it instead"); no suit number with the same title and client → warning.
+- [ ] Courts by type, state and division: exact match used; one close division suggested; several → pick; none → import without a court. Unknown judges are added as the firm's own.
+- [ ] A case whose client is in neither the file nor Gaskiya is a problem row.
+- [ ] Rows with problems are left out and named on the Confirm button; "Download problem rows" gives them back as .xlsx (template columns plus "Error") to fix and import again.
+- [ ] Confirm checks everything again, then saves in one transaction (all or nothing), with progress and an email when done.
+- [ ] Undo this import moves its cases and clients to Trash, for 7 days after it finished.
+- [ ] The upload and parsed rows are deleted when the import finishes or after 7 days if abandoned; counts are kept. Audited: uploaded, confirmed, undone (counts only).
+
+Export (works while read-only):
+- [ ] Cases and Hearings lists: every role, limited to what they can see.
+- [ ] Clients list: Admins; Lawyers too when an Admin turns on "Lawyers can export the client list" (off by default, audited).
+- [ ] Invoices: follows the invoice access rules.
+- [ ] Export everything (one workbook: clients, cases, parties, hearings, notes, documents list, invoices, items, payments, members): Admins only.
+- [ ] A non-Admin export of more than 50 rows emails the firm's Admins ("Ada Okafor exported 120 hearings"), counts only.
+- [ ] Every export runs in the background with progress; the file is private, downloaded by a 5-minute signed link and deleted after 24 hours. Values are written as text, numbers and dates, never formulas. Audited: requested and downloaded (kind and count).
+
 ### Analytics (Pro plan)
 
 - [ ] Cases by status and type, hearings per month, adjournment counts per case, invoices billed vs paid.
