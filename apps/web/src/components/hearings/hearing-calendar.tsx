@@ -13,12 +13,14 @@ import {
 } from '@gaskiya/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { useState } from 'react';
 import { errorText } from '@/components/cases/data';
 import { HearingRow } from '@/components/hearings/hearing-row';
 import { Alert } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogBody, DialogContent, DialogHeader } from '@/components/ui/dialog';
 import { EmptyState } from '@/components/ui/empty-state';
-import { ListCard } from '@/components/ui/list';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -45,8 +47,8 @@ const STATE_WORD: Record<HearingListItem['state'], string | null> = {
 
 /**
  * Month view of hearings (Monday first, Lagos dates). Wide screens show the first few hearings
- * in each day; phones show a count. Choosing a day lists its hearings below, with the same rows
- * (and outcome buttons) as the list.
+ * in each day, each a link to its case; phones show a count. Choosing a day opens its hearings in
+ * a dialog (a sheet on phones), with the same rows and outcome buttons as the list.
  */
 export function HearingCalendar({
   month,
@@ -63,6 +65,7 @@ export function HearingCalendar({
   onDay: (day: string) => void;
 }) {
   const today = lagosDateKey();
+  const [open, setOpen] = useState(false);
   const qs = new URLSearchParams(filters);
   qs.set('month', month);
   const q = useQuery({
@@ -139,7 +142,8 @@ export function HearingCalendar({
         aria-busy={q.isFetching}
       >
         <caption className="sr-only">
-          Hearings in {formatMonth(month)}. Choose a day to see its hearings.
+          Hearings in {formatMonth(month)}. Choose a day to see its hearings, or a hearing to open
+          its case.
         </caption>
         <thead>
           <tr>
@@ -171,21 +175,29 @@ export function HearingCalendar({
                 }`;
                 return (
                   <td key={d} className="border-b border-l border-border p-0 first:border-l-0">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (!inMonth) onMonth(monthOf(d));
-                        onDay(d);
-                      }}
-                      aria-label={label}
-                      aria-pressed={isSelected}
+                    <div
                       className={cn(
-                        'flex h-full min-h-14 w-full flex-col items-stretch gap-1 p-1 text-left transition-colors hover:bg-muted/60 focus-visible:relative focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none sm:p-1.5 lg:min-h-28',
+                        'relative flex h-full min-h-14 flex-col gap-1 p-1 transition-colors hover:bg-muted/60 sm:p-1.5 lg:min-h-28',
                         !inMonth && 'bg-muted/30 text-muted-foreground',
                         isSelected && 'bg-success-bg/70 hover:bg-success-bg',
                       )}
                     >
-                      <span className="flex flex-col items-center gap-0.5 lg:flex-row lg:justify-between lg:gap-1">
+                      {/* The whole cell opens the day; the hearing chips sit above it as links. */}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!inMonth) onMonth(monthOf(d));
+                          onDay(d);
+                          setOpen(true);
+                        }}
+                        aria-label={label}
+                        aria-haspopup="dialog"
+                        className="absolute inset-0 focus-visible:z-20 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+                      />
+                      <span
+                        className="pointer-events-none flex flex-col items-center gap-0.5 lg:flex-row lg:justify-between lg:gap-1"
+                        aria-hidden
+                      >
                         <span
                           className={cn(
                             'inline-flex size-7 items-center justify-center rounded-full text-sm',
@@ -196,20 +208,20 @@ export function HearingCalendar({
                           {Number(d.slice(8))}
                         </span>
                         {items.length ? (
-                          <span
-                            className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-strong px-1.5 text-[0.6875rem] leading-5 font-semibold text-white lg:hidden"
-                            aria-hidden
-                          >
+                          <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-emerald-strong px-1.5 text-[0.6875rem] leading-5 font-semibold text-white lg:hidden">
                             {items.length}
                           </span>
                         ) : null}
                       </span>
-                      <span className="hidden space-y-1 lg:block" aria-hidden>
+                      <span className="pointer-events-none hidden space-y-1 lg:block">
                         {items.slice(0, CHIPS_PER_DAY).map((h) => (
-                          <span
+                          <Link
                             key={h.id}
+                            href={`/cases/${h.case.id}`}
+                            title={`${h.time ? `${formatTime(h.time)} · ` : ''}${h.case.title}`}
+                            aria-label={`${STATE_WORD[h.state] ? `${STATE_WORD[h.state]}: ` : ''}${h.time ? `${formatTime(h.time)}, ` : ''}${h.case.title}, ${formatDateKey(d)}`}
                             className={cn(
-                              'block truncate rounded-md px-1.5 py-0.5 text-[0.75rem] leading-5',
+                              'pointer-events-auto relative z-10 block truncate rounded-md px-1.5 py-0.5 text-[0.75rem] leading-5 hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
                               h.state === 'UPCOMING' && 'bg-success-bg text-success-fg',
                               h.state === 'DONE' && 'bg-muted text-muted-foreground',
                               h.state === 'MISSING' && 'bg-warning-bg text-warning-fg',
@@ -220,15 +232,18 @@ export function HearingCalendar({
                             ) : null}
                             {h.time ? `${formatTime(h.time)} ` : ''}
                             {h.case.title}
-                          </span>
+                          </Link>
                         ))}
                         {items.length > CHIPS_PER_DAY ? (
-                          <span className="block px-1.5 text-[0.75rem] font-medium text-muted-foreground">
+                          <span
+                            className="block px-1.5 text-[0.75rem] font-medium text-muted-foreground"
+                            aria-hidden
+                          >
                             +{items.length - CHIPS_PER_DAY} more
                           </span>
                         ) : null}
                       </span>
-                    </button>
+                    </div>
                   </td>
                 );
               })}
@@ -237,30 +252,39 @@ export function HearingCalendar({
         </tbody>
       </table>
 
-      <section aria-labelledby="calendar-day">
-        <h3
-          id="calendar-day"
-          className="mb-2 flex items-center gap-2 font-sans text-[0.8125rem] font-semibold tracking-wide text-muted-foreground uppercase"
-        >
-          {relativeDay(selected, today)}
-          <span className="font-normal normal-case">
-            · {dayItems.length} hearing{dayItems.length === 1 ? '' : 's'}
-          </span>
-        </h3>
-        {dayItems.length ? (
-          <ListCard aria-label={`Hearings on ${formatDateKey(selected)}`}>
-            {dayItems.map((h) => (
-              <HearingRow key={h.id} h={h} showDate={false} />
-            ))}
-          </ListCard>
-        ) : q.data ? (
-          <EmptyState
-            icon={CalendarDays}
-            title="No hearings this day"
-            hint="Choose another day, or add a hearing from a case page."
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent wide>
+          <DialogHeader
+            title={relativeDay(selected, today)}
+            description={[
+              relativeDay(selected, today) === formatDateKey(selected)
+                ? null
+                : formatDateKey(selected),
+              `${dayItems.length} hearing${dayItems.length === 1 ? '' : 's'}`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
           />
-        ) : null}
-      </section>
+          <DialogBody className="p-0">
+            {dayItems.length ? (
+              <ul
+                aria-label={`Hearings on ${formatDateKey(selected)}`}
+                className="divide-y divide-border"
+              >
+                {dayItems.map((h) => (
+                  <HearingRow key={h.id} h={h} showDate={false} />
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                icon={CalendarDays}
+                title="No hearings this day"
+                hint="Choose another day, or add a hearing from a case page."
+              />
+            )}
+          </DialogBody>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
