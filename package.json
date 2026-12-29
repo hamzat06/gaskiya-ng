@@ -24,7 +24,9 @@
     "db:studio": "pnpm --filter @gaskiya/api db:studio",
     "format": "prettier --write .",
     "dev:ops": "pnpm build:shared && pnpm --filter @gaskiya/ops dev",
-    "build:ops": "pnpm build:shared && pnpm --filter @gaskiya/ops build"
+    "build:ops": "pnpm build:shared && pnpm --filter @gaskiya/ops build",
+    "check": "scripts/check.sh",
+    "prepare": "node scripts/install-hooks.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.0",

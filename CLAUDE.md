@@ -15,6 +15,10 @@ its auth or invite code: those are the parts the rebuild fixes.
 - Build nothing from a later phase. New ideas go in `LATER.md`, not in code.
 - Small commits with clear messages. Never commit `.env` files or secrets.
 - Before saying a task is done, run typecheck, lint and tests for the apps you touched.
+- Commit with `scripts/commit.sh "message" [API test paths | all]`: it runs `scripts/check.sh` (lint,
+  typecheck, tests) and stops on the first failure. The `.githooks/pre-commit` hook (installed by
+  `pnpm install`) refuses `.env` files and runs lint + typecheck on any other commit. Never pipe a
+  check's output into another command when its exit code matters, and don't silence it with `pnpm -s`.
 
 ## Repo
 
