@@ -166,7 +166,7 @@ export default function FirmPage() {
                   <>
                     <Row label="Founding discount">
                       {f.foundingTier === 'QUARTER'
-                        ? '25% off (for life)'
+                        ? '25% off (for as long as they stay subscribed)'
                         : '50% off (first 12 months)'}
                     </Row>
                     <Row label="Discount started">

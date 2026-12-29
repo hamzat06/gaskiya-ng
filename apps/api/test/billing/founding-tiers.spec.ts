@@ -17,7 +17,7 @@ import { firmHelpers } from '../helpers/firms.js';
 
 /**
  * SPEC "Founding firms": 50% off for the first 12 months (from the first period paid at the
- * founding price), then 25% off for life. Renewals are simulated by moving the fake Paystack
+ * founding price), then 25% off for as long as it stays subscribed. Renewals are simulated by moving the fake Paystack
  * subscription's next payment date and calling renewed() at the renewal's time.
  */
 

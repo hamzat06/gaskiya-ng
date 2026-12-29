@@ -99,10 +99,14 @@ function Billing() {
               </div>
               <PeriodToggle value={period} onChange={setInterval} />
             </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {PAID_PLANS.map((p) => (
-                <PlanCard key={p} plan={p} interval={period} b={b} onDone={refresh} />
-              ))}
+            {/* By the column's width, not the window's: beside the settings menu the column is
+                narrow, so four across only when each card gets about 14rem. */}
+            <div className="@container">
+              <div className="grid gap-4 @lg:grid-cols-2 @[60rem]:grid-cols-4">
+                {PAID_PLANS.map((p) => (
+                  <PlanCard key={p} plan={p} interval={period} b={b} onDone={refresh} />
+                ))}
+              </div>
             </div>
             <EnterpriseBand
               headingLevel={3}
@@ -495,30 +499,45 @@ function PlanCard({
       role="group"
     >
       <div className="flex-1 space-y-4 px-5 py-5">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-display text-lg font-semibold">{PLAN_LABEL[plan]}</h3>
+        {/* The chip never leaves the card: when the name and chip don't fit on one line,
+            wrap-reverse puts the chip on its own line above the name. */}
+        <div
+          data-part="plan-head"
+          className="flex flex-wrap-reverse items-center justify-between gap-2"
+        >
+          <h3 className="min-w-0 font-display text-lg font-semibold">{PLAN_LABEL[plan]}</h3>
           {current ? (
-            <Badge tone="success">Your plan</Badge>
+            <Badge data-part="plan-chip" tone="success" className="max-w-full">
+              Your plan
+            </Badge>
           ) : isPending ? (
-            <Badge tone="info">From {formatDate(b.pending!.startsOn)}</Badge>
+            <Badge data-part="plan-chip" tone="info" className="max-w-full">
+              From {formatDate(b.pending!.startsOn)}
+            </Badge>
           ) : PLANS[plan].badge ? (
-            <Badge tone="neutral">{PLANS[plan].badge}</Badge>
+            <Badge data-part="plan-chip" tone="neutral" className="max-w-full">
+              {PLANS[plan].badge}
+            </Badge>
           ) : null}
         </div>
         <div>
           {b.foundingMember ? (
             <p className="text-xs font-medium text-emerald-strong">Founding firm</p>
           ) : null}
-          <p className="flex flex-wrap items-baseline gap-x-2">
-            <span className="font-display text-2xl font-semibold">{formatNaira(price)}</span>
-            {b.foundingMember ? (
-              <s className="text-sm text-muted-foreground">
-                <span className="sr-only">Full price </span>
-                {formatNaira(fullPrice)}
-              </s>
-            ) : null}
-            <span className="whitespace-nowrap text-sm text-muted-foreground">{per(interval)}</span>
-          </p>
+          {/* One layout on every card at every width: the price on its own line, then the
+              crossed-out full price (founding firms) and "a month" / "a year". */}
+          <div data-part="plan-price">
+            <p className="font-display text-2xl font-semibold">{formatNaira(price)}</p>
+            <p className="flex flex-wrap items-baseline gap-x-2 text-sm text-muted-foreground">
+              {b.foundingMember && fullPrice !== price ? (
+                <s>
+                  <span className="sr-only">Full price </span>
+                  {formatNaira(fullPrice)}
+                </s>
+              ) : null}
+              <span className="whitespace-nowrap">{per(interval)}</span>
+            </p>
+          </div>
           {founding ? (
             <p className="mt-1 text-[0.8125rem] text-emerald-strong">{founding}</p>
           ) : null}

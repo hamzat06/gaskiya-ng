@@ -28,6 +28,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { ListSkeleton } from '@/components/ui/skeleton';
+import { foundingText } from './founding';
 import { api, ApiError } from '@/lib/api';
 
 const per = (i: BillingInterval) => (i === 'MONTHLY' ? 'a month' : 'a year');
@@ -222,15 +223,9 @@ function WhatHappens({ q }: { q: PlanQuote }) {
       {q.kind === 'UPGRADE' ? (
         <p className="text-[0.8125rem] text-muted-foreground">Charged to the card on file.</p>
       ) : null}
-      {q.tier === 'HALF' && q.laterPriceKobo ? (
+      {q.tier !== 'FULL' ? (
         <p className="text-[0.8125rem] font-medium text-emerald-strong">
-          Founding price {formatNaira(q.priceKobo)}{' '}
-          {q.stepsDownOn ? `until ${formatDate(q.stepsDownOn)}` : 'for your first 12 months'}, then{' '}
-          {formatNaira(q.laterPriceKobo)} (25% off for life)
-        </p>
-      ) : q.tier === 'QUARTER' ? (
-        <p className="text-[0.8125rem] font-medium text-emerald-strong">
-          Founding price {formatNaira(q.priceKobo)} (25% off for life)
+          {foundingText(q.plan, q.interval, q.tier, q.stepsDownOn ?? null)}
         </p>
       ) : null}
     </>

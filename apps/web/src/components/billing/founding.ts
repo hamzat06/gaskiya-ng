@@ -1,7 +1,6 @@
 import {
   type BillingInterval,
   type BillingSummary,
-  formatDate,
   formatNaira,
   type PaidPlan,
   planPriceKobo,
@@ -23,23 +22,41 @@ export function cardTier(b: BillingSummary, interval: BillingInterval): PriceTie
   return 'HALF';
 }
 
+const DAY_MONTH_YEAR = new Intl.DateTimeFormat('en-GB', {
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'Africa/Lagos',
+});
+
 /**
- * "Founding price ₦12,500 until Tue 14 Dec 2027, then ₦18,750 (25% off for life)", or before
- * the first payment "… for your first 12 months, then …", or at 25% "Founding price ₦18,750
- * (25% off for life)". Null for a firm that isn't a founding firm.
+ * The founding discount in words, without repeating the price shown above it:
+ * "50% off until 9 Jan 2028, then ₦11,250 a month (25% off) for as long as you stay subscribed",
+ * before the first payment "50% off for your first 12 months, then …", and at 25% "25% off for
+ * as long as you stay subscribed". Amounts and the date come from the founding config. Null for a
+ * firm that isn't a founding firm.
  */
+export function foundingText(
+  plan: PaidPlan,
+  interval: BillingInterval,
+  tier: PriceTier,
+  stepsDownOn: string | null,
+): string | null {
+  if (tier === 'FULL') return null;
+  if (tier === 'QUARTER') return '25% off for as long as you stay subscribed.';
+  const later = `${formatNaira(planPriceKobo(plan, interval, 'QUARTER'))} ${interval === 'MONTHLY' ? 'a month' : 'a year'}`;
+  const until = stepsDownOn
+    ? `until ${DAY_MONTH_YEAR.format(new Date(stepsDownOn))}`
+    : 'for your first 12 months';
+  return `50% off ${until}, then ${later} (25% off) for as long as you stay subscribed.`;
+}
+
 export function foundingLine(
   b: BillingSummary,
   plan: PaidPlan,
   interval: BillingInterval,
   tier = cardTier(b, interval),
 ): string | null {
-  if (tier === 'FULL' || !b.founding) return null;
-  const later = formatNaira(planPriceKobo(plan, interval, 'QUARTER'));
-  if (tier === 'QUARTER') return `Founding price ${later} (25% off for life)`;
-  const now = formatNaira(planPriceKobo(plan, interval, 'HALF'));
-  const on = b.founding.stepsDownOn ?? b.founding.stepDownAt;
-  return on
-    ? `Founding price ${now} until ${formatDate(on)}, then ${later} (25% off for life)`
-    : `Founding price ${now} for your first 12 months, then ${later} (25% off for life)`;
+  if (!b.founding) return null;
+  return foundingText(plan, interval, tier, b.founding.stepsDownOn ?? b.founding.stepDownAt);
 }

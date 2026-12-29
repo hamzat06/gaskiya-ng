@@ -220,7 +220,7 @@ export const VerifyPaymentBody = z.object({ reference: z.string().min(6).max(100
 
 export const BillingSummary = z.object({
   status: SubscriptionStatus,
-  /** Founding firm: 50% off for the first 12 months, then 25% off for life. */
+  /** Founding firm: 50% off for the first 12 months, then 25% off for as long as it stays subscribed. */
   foundingMember: z.boolean(),
   /** A founding firm's discount (null otherwise). */
   founding: z

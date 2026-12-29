@@ -33,7 +33,7 @@ interface PlanBase {
 
 /**
  * What a firm is charged for a period (SPEC "Founding firms"): FULL, or a founding firm's HALF
- * (50% off, the first 12 months) or QUARTER (25% off, for life after that).
+ * (50% off, the first 12 months) or QUARTER (25% off after that, for as long as it stays subscribed).
  */
 export type PriceTier = 'FULL' | 'HALF' | 'QUARTER';
 export type FoundingTier = Exclude<PriceTier, 'FULL'>;
@@ -97,7 +97,7 @@ const BASE: Record<Plan, PlanBase> = {
   },
 };
 
-/** SPEC "Founding firms": 50% off for the first 12 months, then 25% off for life. */
+/** SPEC "Founding firms": 50% off for the first 12 months, then 25% off for as long as it stays subscribed. */
 export const FOUNDING_DISCOUNT: Record<FoundingTier, number> = { HALF: 0.5, QUARTER: 0.25 };
 /** SPEC "Founding firms": months at 50% off, from the first period paid at the founding price. */
 export const FOUNDING_FIRST_MONTHS = 12;

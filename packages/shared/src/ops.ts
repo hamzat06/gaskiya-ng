@@ -147,7 +147,7 @@ export const OpsFirmDetail = OpsFirmRow.extend({
   firmEmail: z.string(),
   signupType: z.enum(['SOLO', 'FIRM']),
   foundingMarkedAt: z.iso.datetime().nullable(),
-  /** A founding firm's discount now: HALF (50% off, first 12 months) or QUARTER (25%, for life). */
+  /** A founding firm's discount now: HALF (50% off, first 12 months) or QUARTER (25%, for as long as it stays subscribed). */
   foundingTier: z.enum(['HALF', 'QUARTER']).nullable(),
   /** Start of its first period paid at the founding price; null until it pays. */
   foundingDiscountStartedAt: z.iso.datetime().nullable(),
