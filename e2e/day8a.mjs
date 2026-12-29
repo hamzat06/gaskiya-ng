@@ -39,7 +39,9 @@ try {
   await page.goto(firmUrl(slug, '/settings/billing'));
   await page.getByRole('heading', { name: 'Plans' }).waitFor();
   await page.getByRole('button', { name: /^Choose Firm/ }).click();
-  ok('the plan dialog offers to pay now', await page.getByRole('dialog').getByText('Pay now').isVisible());
+  // "Pay now" is part of the price quote the dialog fetches (/billing/quote); a skeleton shows
+  // until it arrives. Wait for it rather than looking once (that failed 3 of 5 full runs, 30 Dec).
+  ok('the plan dialog offers to pay now', await page.getByRole('dialog').getByText('Pay now').waitFor({ timeout: 10000 }).then(() => true, () => false));
   await page.screenshot({ path: SHOTS + 'd8a-dialog.png' });
   // Paystack test mode: we only check the hand-off to Paystack's checkout, never its page.
   const handoff = page.waitForRequest((r) => /checkout\.paystack\.com/.test(r.url()), { timeout: 30000 });

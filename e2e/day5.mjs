@@ -190,9 +190,17 @@ try {
   ok('phone: case page has no sideways scroll', await noSideways(lawyer));
   await lawyer.screenshot({ path: SHOTS + 'd5-4-case-phone.png', fullPage: true });
 
+  // Case access. Wait for what the API sends this Lawyer's page and for the list to show it, and
+  // only then check what is absent, in the page and in the response itself: an absence checked
+  // before the list loads proves nothing (30 Dec 2026: 20 runs alone + 5 full runs, never a leak).
+  const listed = lawyer.waitForResponse((r) => /\/hearings\?/.test(r.url()) && r.request().method() === 'GET', { timeout: 20000 });
   await lawyer.goto(firmUrl('/hearings'));
+  const sent = await (await listed).json();
+  const titles = sent.hearings.map((x) => x.case.title);
   await lawyer.getByRole('heading', { name: 'Hearings', exact: true }).waitFor();
-  ok('lawyer’s hearings: their case only', await seen(lawyer.getByText('Bello v. Lagos State').first()) && !(await lawyer.getByText('Private matter v. Others').count()));
+  const belloShown = await seen(lawyer.getByText('Bello v. Lagos State').first(), 15000);
+  ok('lawyer’s hearings: their case only', belloShown && !(await lawyer.getByText('Private matter v. Others').count()));
+  ok('lawyer’s hearings: the API sends no other case', titles.length > 0 && titles.every((t) => t === 'Bello v. Lagos State'), titles.join(', '));
   ok('phone: hearings page has no sideways scroll', await noSideways(lawyer));
   await lawyer.screenshot({ path: SHOTS + 'd5-5-hearings-phone.png', fullPage: true });
   await lawyer.goto(firmUrl(`/cases/${caseB}`));

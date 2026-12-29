@@ -1,5 +1,5 @@
 import { mkdirSync, readFileSync } from 'node:fs';
-import { WEB, API, HOST, WEB_RE, LOG, launch, screensDir } from './lib/stack.mjs';
+import { WEB, API, HOST, WEB_RE, LOG, SHOTS, launch, screensDir } from './lib/stack.mjs';
 
 const DOCS = screensDir('invoicing');
 mkdirSync(DOCS, { recursive: true });
@@ -289,6 +289,13 @@ try {
   console.log(`\nLogin: ${adminEmail} / ${password}  (firm ${slug})`);
 } catch (e) {
   ok('script ran to the end', false, e.message.split('\n')[0]);
+  // Where it stopped: the call that failed, and each open page's address and screen.
+  console.log(`STOPPED AT ${e.message.split('\n').find((l) => /waiting for|locator\(|getBy/.test(l)) ?? ''}`);
+  let i = 0;
+  for (const p of browser.contexts().flatMap((c) => c.pages())) {
+    console.log(`STOPPED PAGE ${++i}: ${p.url()}`);
+    await p.screenshot({ path: `${SHOTS}stopped-${i}.png`, fullPage: true }).catch(() => {});
+  }
 } finally {
   await browser.close();
   console.log(results.join('\n'));

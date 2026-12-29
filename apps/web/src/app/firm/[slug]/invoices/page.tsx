@@ -53,7 +53,7 @@ function dayRange(from: string, to: string) {
 export default function InvoicesPage() {
   const { firm } = useFirm();
   const readOnly = useReadOnly();
-  const { get, set } = useQueryState();
+  const { get, latest, set } = useQueryState();
   const query = new URLSearchParams();
   for (const k of KEYS) if (get(k)) query.set(k, get(k));
   const list = useQuery({
@@ -70,7 +70,7 @@ export default function InvoicesPage() {
 
   const [q, setQ] = useState(get('q'));
   useEffect(() => {
-    const t = setTimeout(() => q.trim() !== get('q') && set({ q: q.trim() }), 300);
+    const t = setTimeout(() => q.trim() !== latest('q') && set({ q: q.trim() }), 300);
     return () => clearTimeout(t);
     // Only the typed text should trigger this.
   }, [q]);
@@ -130,7 +130,7 @@ export default function InvoicesPage() {
           kobo={totals?.outstandingKobo}
           count={totals?.outstandingCount}
           active={status === 'OUTSTANDING'}
-          onClick={() => set({ status: status === 'OUTSTANDING' ? null : 'OUTSTANDING' })}
+          onClick={() => set({ status: latest('status') === 'OUTSTANDING' ? null : 'OUTSTANDING' })}
         />
         <Total
           label="Overdue"
@@ -138,7 +138,7 @@ export default function InvoicesPage() {
           count={totals?.overdueCount}
           danger={!!totals?.overdueCount}
           active={status === 'OVERDUE'}
-          onClick={() => set({ status: status === 'OVERDUE' ? null : 'OVERDUE' })}
+          onClick={() => set({ status: latest('status') === 'OVERDUE' ? null : 'OVERDUE' })}
         />
       </div>
 

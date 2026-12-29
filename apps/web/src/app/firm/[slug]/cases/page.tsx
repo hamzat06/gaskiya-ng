@@ -67,7 +67,7 @@ function dayRange(from: string, to: string) {
 
 /** Filters live in the address, so Back and shared links keep them. */
 export default function CasesPage() {
-  const { get: read, set, clear } = useQueryState();
+  const { get: read, latest, set, clear } = useQueryState();
   const readOnly = useReadOnly();
   const get = (k: Key) => read(k);
 
@@ -89,7 +89,7 @@ export default function CasesPage() {
 
   const [q, setQ] = useState(get('q'));
   useEffect(() => {
-    const t = setTimeout(() => q.trim() !== get('q') && set({ q: q.trim() }), 300);
+    const t = setTimeout(() => q.trim() !== latest('q') && set({ q: q.trim() }), 300);
     return () => clearTimeout(t);
     // Only the typed text should trigger this.
   }, [q]);
