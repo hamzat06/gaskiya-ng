@@ -51,6 +51,12 @@ export interface PaymentsDriver {
    * from PAYSTACK_PLAN_* when set, else found by name, else created.
    */
   planCode(key: PlanKey): Promise<string>;
+  /**
+   * Every plan code Gaskiya's plans use with this provider (all plans, intervals and tiers).
+   * Never creates a plan. `fresh` reloads the provider's list first (a plan made since).
+   * The renewal guard uses it to look only at plan subscriptions, never anything else.
+   */
+  knownPlanCodes(opts?: { fresh?: boolean }): Promise<Set<string>>;
   /** Starts a card checkout; returns where to send the person. */
   initialize(p: {
     email: string;

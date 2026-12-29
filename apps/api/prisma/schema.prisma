@@ -760,6 +760,10 @@ model Subscription {
   renewalSwitchPlanCode    String?            @map("renewal_switch_plan_code")
   /// Lease: one renewal move or guard run per firm at a time (expires if the holder crashes).
   renewalLockUntil         DateTime?          @map("renewal_lock_until") @db.Timestamptz(3)
+  /// Renewal guard: a live Paystack plan subscription on this firm's customer that no firm has on
+  /// record, while that customer pays for more than one firm. Never stopped automatically: Urgent
+  /// in the console until an operator resolves it. Cleared by the guard once it's gone.
+  unclearOwnerSince        DateTime?          @map("unclear_owner_since") @db.Timestamptz(3)
   plan                     Plan
   interval                 BillingInterval
   status                   SubscriptionStatus

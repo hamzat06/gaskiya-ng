@@ -64,10 +64,14 @@ export class RenewalBusyError extends Error {
   }
 }
 
-export type GuardResult =
+export type GuardResult = (
   | { result: 'nothing to check' | 'one renewal' }
   | { result: 'resolved'; stopped: number }
-  | { result: 'warned'; live: number; dueAt: Date | null };
+  | { result: 'warned'; live: number; dueAt: Date | null }
+) & {
+  /** Live plan subscriptions on a shared customer that no firm has on record: alerted, untouched. */
+  unclear?: number;
+};
 /** Losing founding status clears its dates: a firm marked again starts a new 12 months. */
 export const NO_FOUNDING_DATES = { foundingDiscountStartedAt: null, foundingStepDownAt: null };
 
@@ -897,10 +901,15 @@ export class BillingService {
         data: { paystackCustomerId: customerId },
       });
     }
-    const live = (await this.driver.subscriptionsOf(Number(customerId))).filter((x) =>
-      isLive(x.status),
+    const { live, unclear } = await this.guardable(
+      firm.id,
+      sub,
+      customerId,
+      (await this.driver.subscriptionsOf(Number(customerId))).filter((x) => isLive(x.status)),
     );
-    if (live.length < 2) return { result: 'one renewal' };
+    await this.unclearOwner(firm.id, sub, unclear);
+    const flag = unclear.length ? { unclear: unclear.length } : {};
+    if (live.length < 2) return { result: 'one renewal', ...flag };
 
     const target =
       firm.plan && firm.plan !== 'ENTERPRISE'
@@ -933,7 +942,7 @@ export class BillingService {
           { firmId: firm.id },
           { jobId: `reprice-${firm.id}-${now.getTime()}` },
         );
-      return { result: 'warned', live: live.length, dueAt };
+      return { result: 'warned', live: live.length, dueAt, ...flag };
     }
 
     for (const o of others) await this.driver.disableSubscription(o);
@@ -956,7 +965,103 @@ export class BillingService {
       });
     });
     this.doubleStopped(firm.id, others, dueAt);
-    return { result: 'resolved', stopped: others.length };
+    return { result: 'resolved', stopped: others.length, ...flag };
+  }
+
+  /**
+   * The live Paystack subscriptions on this customer that the guard may act on. Only Gaskiya plan
+   * subscriptions (anything else on the customer, such as a storage pack, is never touched), and
+   * of those only the firm's own: on its record, or on nobody's record. Another firm's recorded
+   * subscription is left alone. When the customer (one billing email) pays for more than one firm,
+   * an unrecorded one has no clear owner: it comes back as `unclear` and is never stopped.
+   */
+  private async guardable(
+    firmId: string,
+    sub: {
+      paystackCustomerCode: string | null;
+      paystackSubscriptionCode: string | null;
+      renewalSwitchCode: string | null;
+    },
+    customerId: bigint,
+    all: ProviderSubscription[],
+  ): Promise<{ live: ProviderSubscription[]; unclear: ProviderSubscription[] }> {
+    let plans = await this.driver.knownPlanCodes();
+    // A plan made since the list was loaded (another instance created it): look again once.
+    if (all.some((x) => !plans.has(x.planCode)))
+      plans = await this.driver.knownPlanCodes({ fresh: true });
+    const onPlan = all.filter((x) => plans.has(x.planCode));
+    const ours = new Set(
+      [sub.paystackSubscriptionCode, sub.renewalSwitchCode].filter((c): c is string => !!c),
+    );
+    const codes = onPlan.map((x) => x.code).filter((c) => !ours.has(c));
+    // Unscoped on purpose: other firms on the same Paystack customer, or holding one of these
+    // codes. Codes only, so their subscriptions are left alone; nothing else is read.
+    const others = await this.prisma.unscoped.subscription.findMany({
+      where: {
+        firmId: { not: firmId },
+        OR: [
+          ...(sub.paystackCustomerCode ? [{ paystackCustomerCode: sub.paystackCustomerCode }] : []),
+          { paystackCustomerId: customerId },
+          { paystackSubscriptionCode: { in: codes } },
+          { renewalSwitchCode: { in: codes } },
+        ],
+      },
+      select: { paystackSubscriptionCode: true, renewalSwitchCode: true },
+    });
+    const theirs = new Set(
+      others.flatMap((o) => [o.paystackSubscriptionCode, o.renewalSwitchCode]).filter(Boolean),
+    );
+    const recorded = onPlan.filter((x) => ours.has(x.code));
+    const unrecorded = onPlan.filter((x) => !ours.has(x.code) && !theirs.has(x.code));
+    return others.length
+      ? { live: recorded, unclear: unrecorded }
+      : { live: [...recorded, ...unrecorded], unclear: [] };
+  }
+
+  /**
+   * Raises (once) or clears the "Unclear subscription owner" alert: Urgent in the console's Needs
+   * attention, Sentry, the inspector and the firm's audit log. Cleared when the guard no longer
+   * finds one (an operator stopped it in Paystack, or a firm's record now has it).
+   */
+  private async unclearOwner(
+    firmId: string,
+    sub: { id: string; unclearOwnerSince: Date | null },
+    unclear: ProviderSubscription[],
+  ) {
+    if (!unclear.length) {
+      if (!sub.unclearOwnerSince) return;
+      await this.prisma.db.$transaction(async (tx) => {
+        await tx.subscription.update({ where: { id: sub.id }, data: { unclearOwnerSince: null } });
+        await this.audit(tx, 'billing.unclear_subscription_owner_cleared', {});
+      });
+      return;
+    }
+    if (sub.unclearOwnerSince) return;
+    await this.prisma.db.$transaction(async (tx) => {
+      await tx.subscription.update({
+        where: { id: sub.id },
+        data: { unclearOwnerSince: new Date() },
+      });
+      await this.audit(tx, 'billing.unclear_subscription_owner', { subscriptions: unclear.length });
+    });
+    this.unclearOwnerFound(firmId, unclear);
+  }
+
+  /** Sentry (error), the log and the inspector: once, when the alert is raised. */
+  unclearOwnerFound(firmId: string, unclear: ProviderSubscription[]) {
+    const message = `renewal guard: ${unclear.length} Paystack plan subscription(s) on a customer shared by more than one firm, on no firm's record (firm ${firmId}); not stopped, needs an operator`;
+    this.logger.error(message);
+    this.payments.record(
+      'renewal guard: unclear subscription owner',
+      'WARNING',
+      { firmId, subscriptions: unclear.map((x) => x.code) },
+      firmId,
+    );
+    Sentry.captureMessage(message, {
+      level: 'error',
+      tags: { area: 'billing', step: 'unclear-subscription-owner' },
+      extra: { firmId, subscriptions: unclear.length },
+    });
   }
 
   /** You are told every time the guard had to step in: it means a switch got stuck. */

@@ -8,7 +8,7 @@ import type {
   VerifiedCharge,
 } from './payments.types.js';
 import { planCodeOverride } from './plan-code-source.js';
-import { type PlanKey, planName } from './plan-codes.js';
+import { ALL_PLAN_KEYS, type PlanKey, planName } from './plan-codes.js';
 
 type Call = (method: 'GET' | 'POST', path: string, status: number | 'error', ms: number) => void;
 
@@ -64,6 +64,20 @@ export class PaystackDriver implements PaymentsDriver {
     });
     known.set(name, created.plan_code);
     return created.plan_code;
+  }
+
+  async knownPlanCodes(opts: { fresh?: boolean } = {}): Promise<Set<string>> {
+    if (opts.fresh) this.plans = undefined;
+    const known = await (this.plans ??= this.loadPlans().catch((e: unknown) => {
+      this.plans = undefined;
+      throw e;
+    }));
+    const codes = new Set<string>();
+    for (const k of ALL_PLAN_KEYS) {
+      const code = planCodeOverride(k) ?? known.get(planName(k));
+      if (code) codes.add(code);
+    }
+    return codes;
   }
 
   async initialize(p: Parameters<PaymentsDriver['initialize']>[0]) {

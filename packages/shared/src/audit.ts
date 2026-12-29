@@ -206,6 +206,9 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'billing.founding_step_down_notice': 'Told the Admins the founding price steps down to 25% off',
   'billing.invites_cancelled_for_seats': 'Invites cancelled to fit the plan’s seats',
   'billing.double_renewal_stopped': 'A duplicate renewal was stopped',
+  'billing.unclear_subscription_owner':
+    'A Paystack renewal on a shared billing email had no clear owner (not stopped)',
+  'billing.unclear_subscription_owner_cleared': 'The renewal with no clear owner was resolved',
   'subscription.disable': 'Subscription switched off at Paystack',
   'subscription.not_renew': 'Subscription set not to renew at Paystack',
   'import.uploaded': 'Uploaded a file to import',

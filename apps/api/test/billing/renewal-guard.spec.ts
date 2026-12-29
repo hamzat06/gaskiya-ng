@@ -375,3 +375,122 @@ describe('Renewal guard runs: retries, a second run at 12:15, an alert when a ru
     expect((await ops.attention()).some((i) => i.kind === 'GUARD_DOWN')).toBe(false);
   });
 });
+
+describe('Renewal guard: one billing email paying for more than one firm', () => {
+  /** Firm B now pays through firm A's Paystack customer (the same billing email). */
+  async function share<B extends { firm: { id: string }; customer: string; oldCode: string }>(
+    a: { customer: string },
+    b: B,
+  ): Promise<B> {
+    const aSub = await unscoped.subscription.findFirstOrThrow({
+      where: { paystackCustomerCode: a.customer },
+      select: { paystackCustomerId: true },
+    });
+    await unscoped.subscription.update({
+      where: { firmId: b.firm.id },
+      data: { paystackCustomerCode: a.customer, paystackCustomerId: aSub.paystackCustomerId },
+    });
+    fake.subscriptions.get(b.oldCode)!.customerCode = a.customer;
+    return { ...b, customer: a.customer };
+  }
+  const dueSoon = (code: string, ms = 12 * HOUR) =>
+    (fake.subscriptions.get(code)!.nextPaymentDate = new Date(Date.now() + ms));
+
+  it('two firms on one billing email: each keeps its renewal, nothing is cancelled', async () => {
+    const a = await paying();
+    const b = await share(a, await paying());
+    dueSoon(a.oldCode);
+    dueSoon(b.oldCode);
+    expect(fake.liveFor(a.customer)).toHaveLength(2);
+    const stopped = vi.spyOn(billing, 'doubleStopped');
+    expect(await guard(a)).toEqual({ result: 'one renewal' });
+    expect(await guard(b)).toEqual({ result: 'one renewal' });
+    // The scheduled runs too.
+    await jobs.daily(new Date());
+    expect(stopped).not.toHaveBeenCalled();
+    expect(fake.subscriptions.get(a.oldCode)!.disabled).toBe(false);
+    expect(fake.subscriptions.get(b.oldCode)!.disabled).toBe(false);
+  });
+
+  it('a real double on one of them is still stopped; the other firm’s renewal is left alone', async () => {
+    const a = await stuck();
+    const b = await share(a, await paying());
+    dueIn(a, 10 * HOUR);
+    dueSoon(b.oldCode, 10 * HOUR);
+    expect(await guard(a)).toEqual({ result: 'resolved', stopped: 1 });
+    expect(fake.subscriptions.get(a.oldCode)!.disabled).toBe(true);
+    expect(fake.subscriptions.get(a.newCode)!.disabled).toBe(false);
+    expect(fake.subscriptions.get(b.oldCode)!.disabled).toBe(false);
+    expect(await guard(b)).toEqual({ result: 'one renewal' });
+  });
+
+  it('an unrecorded plan subscription on a shared email: Urgent alert and Sentry, never stopped', async () => {
+    const ops = app.get(OpsReadService, { strict: false });
+    const a = await paying();
+    const b = await share(a, await paying());
+    const sub = (await firmRow(a.firm.id)).subscription!;
+    // Created on Paystack, then the write failed: whose is it? A's or B's, nobody can tell.
+    const stray = await fake.createSubscription({
+      customerCode: a.customer,
+      planCode: 'PLN_fake_FIRM_MONTHLY',
+      authorizationCode: sub.authorizationCode!,
+      startDate: new Date(Date.now() + 6 * HOUR),
+    });
+    dueSoon(a.oldCode, 6 * HOUR);
+    const found = vi.spyOn(billing, 'unclearOwnerFound');
+    const stopped = vi.spyOn(billing, 'doubleStopped');
+
+    expect(await guard(a)).toEqual({ result: 'one renewal', unclear: 1 });
+    expect(await guard(b)).toEqual({ result: 'one renewal', unclear: 1 });
+    expect(stopped).not.toHaveBeenCalled();
+    expect(fake.subscriptions.get(stray.code)!.disabled).toBe(false);
+    expect(found).toHaveBeenCalledTimes(2); // once per firm
+    expect(found).toHaveBeenCalledWith(a.firm.id, [expect.objectContaining({ code: stray.code })]);
+
+    // Raised once: the next runs don't alert again.
+    await guard(a);
+    await jobs.daily(new Date());
+    expect(found).toHaveBeenCalledTimes(2);
+    expect(fake.subscriptions.get(stray.code)!.disabled).toBe(false);
+
+    const items = await ops.attention();
+    const urgent = items.filter((i) => i.kind === 'UNCLEAR_OWNER');
+    expect(urgent.map((i) => i.firm?.id).sort()).toEqual([a.firm.id, b.firm.id].sort());
+    expect(urgent[0]).toMatchObject({ level: 'URGENT' });
+    expect(urgent.find((i) => i.firm?.id === a.firm.id)!.title).toMatch(
+      /^Unclear subscription owner · /,
+    );
+    expect(
+      await unscoped.auditLog.count({
+        where: { firmId: a.firm.id, action: 'billing.unclear_subscription_owner' },
+      }),
+    ).toBe(1);
+
+    // The operator stops it in Paystack: the next guard run clears the alert.
+    await fake.disableSubscription({ code: stray.code });
+    expect(await guard(a)).toEqual({ result: 'one renewal' });
+    await guard(b);
+    expect((await ops.attention()).some((i) => i.kind === 'UNCLEAR_OWNER')).toBe(false);
+    expect((await firmRow(a.firm.id)).subscription!.unclearOwnerSince).toBeNull();
+    expect(
+      await unscoped.auditLog.count({
+        where: { firmId: a.firm.id, action: 'billing.unclear_subscription_owner_cleared' },
+      }),
+    ).toBe(1);
+  });
+
+  it('only plan subscriptions count: anything else on the customer (a storage pack) is never touched', async () => {
+    const a = await paying();
+    const sub = (await firmRow(a.firm.id)).subscription!;
+    const pack = await fake.createSubscription({
+      customerCode: a.customer,
+      planCode: 'PLN_fake_PACK_25GB_MONTHLY',
+      authorizationCode: sub.authorizationCode!,
+      startDate: new Date(Date.now() + 6 * HOUR),
+    });
+    dueSoon(a.oldCode, 6 * HOUR);
+    expect(await guard(a)).toEqual({ result: 'one renewal' });
+    expect(fake.subscriptions.get(pack.code)!.disabled).toBe(false);
+    expect(fake.subscriptions.get(a.oldCode)!.disabled).toBe(false);
+  });
+});

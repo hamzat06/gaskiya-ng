@@ -54,6 +54,7 @@ const naira = (kobo: number) =>
 
 /** Within a level, Needs attention groups by kind in this order. */
 const KIND_ORDER: OpsAttentionItem['kind'][] = [
+  'UNCLEAR_OWNER',
   'BACKUP',
   'GRACE',
   'EMAIL',
@@ -66,6 +67,12 @@ const KIND_ORDER: OpsAttentionItem['kind'][] = [
 
 /** Renewal-guard alerts in the firm's audit log (action names only are shown). */
 const GUARD_ACTIONS = ['billing.double_renewal_stopped'];
+/** The firm page also lists the guard's unclear-owner alerts (raised and cleared). */
+const FIRM_GUARD_ACTIONS = [
+  ...GUARD_ACTIONS,
+  'billing.unclear_subscription_owner',
+  'billing.unclear_subscription_owner_cleared',
+];
 
 /**
  * What the console may read about a firm. Every query below names its fields: counts, statuses,
@@ -414,6 +421,24 @@ export class OpsReadService implements OnModuleDestroy {
         });
       }
     }
+
+    // The renewal guard found a plan subscription on a shared Paystack customer that no firm has
+    // on record. It stopped nothing: an operator decides whose it is (in Paystack).
+    const unclear = await this.db.subscription.findMany({
+      where: { unclearOwnerSince: { not: null }, firm: open },
+      orderBy: { unclearOwnerSince: 'asc' },
+      select: { unclearOwnerSince: true, firm: firmRef },
+    });
+    for (const u of unclear)
+      items.push({
+        kind: 'UNCLEAR_OWNER',
+        level: 'URGENT',
+        title: `Unclear subscription owner · ${u.firm.name}`,
+        detail: `Since ${formatDateTime(u.unclearOwnerSince!)} · a Paystack plan subscription on a billing email shared with another firm, on no firm’s record. Nothing was stopped: check it in Paystack.`,
+        firm: ref(u.firm),
+        href: `/firms/${u.firm.id}`,
+        at: u.unclearOwnerSince!.toISOString(),
+      });
 
     // A renewal guard run that failed after all its retries, with no guard run finished since.
     const guardDown = await this.guardDidntRun(jobs);
@@ -879,7 +904,7 @@ export class OpsReadService implements OnModuleDestroy {
         take: 10,
       }),
       this.db.auditLog.findMany({
-        where: { firmId: id, action: { in: GUARD_ACTIONS } },
+        where: { firmId: id, action: { in: FIRM_GUARD_ACTIONS } },
         select: { action: true, createdAt: true },
         orderBy: { createdAt: 'desc' },
         take: 20,

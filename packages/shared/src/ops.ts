@@ -226,6 +226,8 @@ export const OpsAttentionKind = z.enum([
   'RENEWAL_GUARD',
   /** A renewal guard run failed after all its retries (Urgent). */
   'GUARD_DOWN',
+  /** The renewal guard found a plan subscription it can't tell the owner of (Urgent). */
+  'UNCLEAR_OWNER',
   'QUIET_TRIAL',
   'NO_WORK',
   'FAILED_JOBS',

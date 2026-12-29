@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { PaymentsDriver, ProviderSubscription, VerifiedCharge } from './payments.types.js';
 import { planCodeOverride } from './plan-code-source.js';
-import type { PlanKey } from './plan-codes.js';
+import { ALL_PLAN_KEYS, type PlanKey } from './plan-codes.js';
 
 /** Customer codes this driver makes. Paystack never issues one like it. */
 export const FAKE_CUSTOMER_PREFIX = 'CUS_fake_';
@@ -48,6 +48,10 @@ export class FakePaymentsDriver implements PaymentsDriver {
       planCodeOverride(k) ??
         `PLN_fake_${k.plan}_${k.interval}${{ FULL: '', HALF: '_FOUNDING', QUARTER: '_FOUNDING_25' }[k.tier]}`,
     );
+  }
+
+  async knownPlanCodes(): Promise<Set<string>> {
+    return new Set(await Promise.all(ALL_PLAN_KEYS.map((k) => this.planCode(k))));
   }
 
   initialize(p: Parameters<PaymentsDriver['initialize']>[0]) {

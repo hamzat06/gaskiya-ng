@@ -34,6 +34,9 @@ function weekText(from: string, to: string): string {
 const KIND = { NEW_PLAN: 'New plan', UPGRADE: 'Upgrade', RENEWAL: 'Renewal' } as const;
 const ALERT_LABEL: Record<string, string> = {
   'billing.double_renewal_stopped': 'A second Paystack renewal was found and stopped',
+  'billing.unclear_subscription_owner':
+    'A Paystack renewal on a billing email shared with another firm, on no firm’s record: not stopped, check it in Paystack',
+  'billing.unclear_subscription_owner_cleared': 'The renewal with no clear owner was resolved',
 };
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
