@@ -90,6 +90,9 @@ async function everyRead(c: Client, firmIds: string[]): Promise<string> {
     '/ops/dashboard',
     '/ops/firms',
     '/ops/firms?q=zqx',
+    '/ops/firms?health=AT_RISK&sort=lastWork',
+    '/ops/firms?trialEnds=7d&sort=trialEnds',
+    '/ops/firms?founding=false&sort=storage',
     '/ops/operations',
     '/ops/enquiries?status=all',
     '/ops/activity',
@@ -722,6 +725,123 @@ describe('insights', () => {
     expect(count(after, 'FIRST_CLIENT')).toBe(count(before, 'FIRST_CLIENT') + 1);
     expect(count(after, 'FIRST_CASE')).toBe(count(before, 'FIRST_CASE'));
     expect(firm.id).toBeTruthy();
+  });
+
+  it('firm health: work only (not sign-ins), 7- and 14-day edges, grace, closed firms', async () => {
+    const now = Date.now();
+    const HOUR = 3600_000;
+    const make = async (name: string, status: string, workAgo: number | null) => {
+      const { firm } = await h.newFirm();
+      await unscoped.firm.update({
+        where: { id: firm.id },
+        data: { name, subscriptionStatus: status as 'TRIAL' },
+      });
+      if (workAgo !== null)
+        await entry(firm.id, 'note.created', new Date(now - workAgo), await adminId(firm.id));
+      return firm.id;
+    };
+    const ids = {
+      fresh: await make('Hlth A fresh', 'TRIAL', 7 * DAY - HOUR),
+      quiet: await make('Hlth B quiet', 'TRIAL', 7 * DAY + HOUR),
+      // A trial is never "at risk", however long it's quiet.
+      trialOld: await make('Hlth C trial old', 'TRIAL', 30 * DAY),
+      payQuiet: await make('Hlth D paying quiet', 'ACTIVE', 14 * DAY - HOUR),
+      payRisk: await make('Hlth E paying risk', 'ACTIVE', 14 * DAY + HOUR),
+      grace: await make('Hlth F grace', 'GRACE', HOUR),
+      expired: await make('Hlth G expired', 'EXPIRED', HOUR),
+    };
+    // Sign-ins (every firm has one from sign-up) and a client's link visit aren't work.
+    await entry(ids.quiet, SIGN_IN, new Date(now - HOUR), await adminId(ids.quiet));
+    await entry(ids.quiet, 'case.link_viewed', new Date(now - HOUR), null);
+    // Counts for the week.
+    const admin = await adminId(ids.fresh);
+    await entry(ids.fresh, 'case.created', new Date(now - DAY), admin);
+    await entry(ids.fresh, 'hearing.outcome_recorded', new Date(now - DAY), admin);
+    await entry(ids.fresh, 'hearing.outcome_recorded', new Date(now - 2 * DAY), admin);
+    await entry(ids.fresh, 'case.created', new Date(now - 10 * DAY), admin); // last week
+
+    const c = await signIn();
+    const res = await c.get('/ops/firms?q=Hlth&sort=name');
+    expect(res.status).toBe(200);
+    type Row = { id: string; name: string; health: Record<string, unknown> };
+    const rows: Row[] = res.body.firms;
+    const of = (id: string) => rows.find((r) => r.id === id)!.health;
+    expect(of(ids.fresh)).toMatchObject({
+      status: 'HEALTHY',
+      work7: 4,
+      cases7: 1,
+      hearings7: 2,
+      signIns7: 1,
+    });
+    expect(of(ids.quiet)).toMatchObject({ status: 'QUIET', work7: 0, signIns7: 2 });
+    expect(of(ids.trialOld).status).toBe('QUIET');
+    expect(of(ids.payQuiet)).toMatchObject({ status: 'QUIET', signingInNoWork: false });
+    // Paying, signed in during 14 days (at sign-up), no work: "Signing in, no work".
+    expect(of(ids.payRisk)).toMatchObject({ status: 'AT_RISK', signingInNoWork: true });
+    expect(of(ids.grace).status).toBe('AT_RISK');
+    expect(of(ids.expired).status).toBeNull();
+
+    const detail = (await c.get(`/ops/firms/${ids.payRisk}`)).body;
+    expect(detail.health).toMatchObject({ status: 'AT_RISK', signingInNoWork: true });
+
+    // Eight weekly rows, newest first.
+    const weeks = (await c.get(`/ops/firms/${ids.fresh}`)).body.weeks;
+    expect(weeks).toHaveLength(8);
+    expect(weeks[0]).toMatchObject({ cases: 1, hearings: 2, work: 4, signIns: 1 });
+    expect(weeks[1]).toMatchObject({ cases: 1, work: 1, signIns: 0 });
+    expect(Date.parse(weeks[0].to)).toBeGreaterThan(Date.parse(weeks[1].to));
+
+    // Filter by health; the Dashboard counts open firms by health.
+    const risk = (await c.get('/ops/firms?q=Hlth&health=AT_RISK&sort=name')).body;
+    expect(risk.firms.map((r: Row) => r.name)).toEqual(['Hlth E paying risk', 'Hlth F grace']);
+    expect(risk.total).toBe(2);
+    const dash = (await c.get('/ops/dashboard')).body;
+    expect(dash.health.atRisk).toBeGreaterThanOrEqual(2);
+    expect(dash.foundingUsed).toBe(
+      await unscoped.firm.count({ where: { isFoundingMember: true } }),
+    );
+  });
+
+  it('Firms list: sort by name, last work (never-worked last), storage; saved filters', async () => {
+    const now = Date.now();
+    const made: Record<string, string> = {};
+    for (const [name, workAgo, bytes] of [
+      ['Srt b', 3 * DAY, 10],
+      ['Srt a', DAY, 30],
+      ['Srt c', null, 20],
+    ] as const) {
+      const { firm } = await h.newFirm();
+      await unscoped.firm.update({
+        where: { id: firm.id },
+        data: { name, storageUsedBytes: BigInt(bytes) },
+      });
+      if (workAgo !== null)
+        await entry(firm.id, 'client.created', new Date(now - workAgo), await adminId(firm.id));
+      made[name] = firm.id;
+    }
+    const c = await signIn();
+    const names = async (qs: string) =>
+      ((await c.get(`/ops/firms?q=Srt&${qs}`)).body.firms as { name: string }[]).map((f) => f.name);
+    expect(await names('sort=name')).toEqual(['Srt a', 'Srt b', 'Srt c']);
+    expect(await names('sort=name&dir=desc')).toEqual(['Srt c', 'Srt b', 'Srt a']);
+    expect(await names('sort=lastWork')).toEqual(['Srt a', 'Srt b', 'Srt c']);
+    expect(await names('sort=lastWork&dir=asc')).toEqual(['Srt b', 'Srt a', 'Srt c']);
+    expect(await names('sort=storage')).toEqual(['Srt a', 'Srt c', 'Srt b']);
+    expect((await c.get('/ops/firms?sort=nonsense')).status).toBe(400);
+
+    // Saved filters: founding firms; trials ending this week.
+    await unscoped.firm.update({ where: { id: made['Srt b'] }, data: { isFoundingMember: true } });
+    expect(await names('founding=true')).toEqual(['Srt b']);
+    await unscoped.firm.update({
+      where: { id: made['Srt c'] },
+      data: { trialEndsAt: new Date(now + 3 * DAY) },
+    });
+    await unscoped.firm.update({
+      where: { id: made['Srt a'] },
+      data: { trialEndsAt: new Date(now + 10 * DAY) },
+    });
+    expect(await names('trialEnds=7d&sort=trialEnds')).toEqual(['Srt c']);
+    expect(await names('trialEnds=7d&status=ACTIVE')).toEqual([]);
   });
 
   it('the email count starts at midnight Lagos, not 09:00', async () => {

@@ -7,12 +7,11 @@ import { toast } from 'sonner';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
+import { DataTable } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
 import { Select } from '@/components/ui/select';
-import { ListSkeleton } from '@/components/ui/skeleton';
 import { api, errorText } from '@/lib/api';
 import { formatDateTime } from '@/lib/format';
 
@@ -32,6 +31,17 @@ export default function EnquiriesPage() {
     },
     onError: (e) => toast.error(errorText(e)),
   });
+  const markButton = (e: OpsEnquiry) => (
+    <Button
+      variant="outline"
+      size="sm"
+      disabled={mark.isPending}
+      onClick={() => mark.mutate({ id: e.id, handled: !e.handledAt })}
+    >
+      {e.handledAt ? 'Mark open again' : 'Mark handled'}
+      <span className="sr-only">: {e.firmName}</span>
+    </Button>
+  );
   return (
     <>
       <PageHeader
@@ -55,65 +65,93 @@ export default function EnquiriesPage() {
         }
       />
       {q.error ? <Alert>{errorText(q.error)}</Alert> : null}
-      {!q.data ? (
-        <ListSkeleton rows={4} />
-      ) : !q.data.length ? (
-        <EmptyState icon={Inbox} title={status === 'open' ? 'No open enquiries' : 'No enquiries'} />
-      ) : (
-        <ul className="space-y-3">
-          {q.data.map((e) => (
-            <li key={e.id}>
-              <Card className="px-4 py-4 sm:px-5">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="font-semibold">
-                      {e.firmName}{' '}
-                      <span className="font-normal text-muted-foreground">
-                        · {e.firmSize} people
-                      </span>
-                    </p>
-                    <p className="text-sm">
-                      {e.name} ·{' '}
-                      <a
-                        href={`mailto:${e.email}`}
-                        className="font-medium text-emerald-strong hover:underline"
-                      >
-                        {e.email}
-                      </a>
-                      {e.phone ? ` · ${e.phone}` : ''}
-                    </p>
-                    <p className="text-[0.8125rem] text-muted-foreground">
-                      {formatDateTime(e.createdAt)}
-                      {e.fromFirmSlug ? ` · from inside ${e.fromFirmSlug}` : ''}
-                    </p>
-                  </div>
-                  {e.handledAt ? (
-                    <Badge tone="success">Handled</Badge>
-                  ) : (
-                    <Badge tone="warning">Open</Badge>
-                  )}
-                </div>
-                {e.message ? <p className="mt-3 text-sm whitespace-pre-wrap">{e.message}</p> : null}
-                <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-[0.8125rem] text-muted-foreground">
-                    {e.handledAt
-                      ? `Handled by ${e.handledByName} on ${formatDateTime(e.handledAt)}`
-                      : ''}
+      <DataTable
+        caption="Enterprise enquiries"
+        columns={[
+          {
+            key: 'firm',
+            header: 'Firm',
+            sortable: true,
+            sortValue: (e) => e.firmName.toLowerCase(),
+            cell: (e) => (
+              <div className="md:min-w-[10rem]">
+                <p className="font-semibold">{e.firmName}</p>
+                <p className="text-[0.8125rem] text-muted-foreground">
+                  {e.firmSize} people{e.fromFirmSlug ? ` · from inside ${e.fromFirmSlug}` : ''}
+                </p>
+              </div>
+            ),
+          },
+          {
+            key: 'contact',
+            header: 'Contact',
+            cell: (e) => (
+              <div className="md:min-w-[12rem]">
+                <p>{e.name}</p>
+                <a
+                  href={`mailto:${e.email}`}
+                  className="font-medium break-all text-emerald-strong hover:underline"
+                >
+                  {e.email}
+                </a>
+                {e.phone ? <p className="text-[0.8125rem]">{e.phone}</p> : null}
+              </div>
+            ),
+          },
+          {
+            key: 'message',
+            header: 'Message',
+            cell: (e) =>
+              e.message ? (
+                <p className="max-w-md md:min-w-[14rem] whitespace-pre-wrap">{e.message}</p>
+              ) : (
+                <span className="text-muted-foreground">–</span>
+              ),
+          },
+          {
+            key: 'received',
+            header: 'Received',
+            sortable: true,
+            firstDir: 'desc',
+            dirLabels: { asc: 'oldest first', desc: 'newest first' },
+            sortValue: (e) => e.createdAt,
+            cell: (e) => <span className="whitespace-nowrap">{formatDateTime(e.createdAt)}</span>,
+          },
+          {
+            key: 'status',
+            header: 'Status',
+            hideOnPhone: true,
+            cell: (e) => (
+              <div className="md:min-w-[9rem]">
+                {e.handledAt ? (
+                  <Badge tone="success">Handled</Badge>
+                ) : (
+                  <Badge tone="warning">Open</Badge>
+                )}
+                {e.handledAt ? (
+                  <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
+                    by {e.handledByName}, {formatDateTime(e.handledAt)}
                   </p>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={mark.isPending}
-                    onClick={() => mark.mutate({ id: e.id, handled: !e.handledAt })}
-                  >
-                    {e.handledAt ? 'Mark open again' : 'Mark handled'}
-                  </Button>
-                </div>
-              </Card>
-            </li>
-          ))}
-        </ul>
-      )}
+                ) : null}
+                <div className="mt-2 hidden md:block">{markButton(e)}</div>
+              </div>
+            ),
+          },
+        ]}
+        rows={q.data}
+        rowKey={(e) => e.id}
+        defaultSort={{ key: 'received', dir: 'desc' }}
+        phoneAside={(e) =>
+          e.handledAt ? <Badge tone="success">Handled</Badge> : <Badge tone="warning">Open</Badge>
+        }
+        phoneFooter={(e) => markButton(e)}
+        empty={
+          <EmptyState
+            icon={Inbox}
+            title={status === 'open' ? 'No open enquiries' : 'No enquiries'}
+          />
+        }
+      />
     </>
   );
 }

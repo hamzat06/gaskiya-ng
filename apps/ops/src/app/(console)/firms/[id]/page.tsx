@@ -9,18 +9,24 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useParams } from 'next/navigation';
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { FoundingBadge, StatusBadge } from '@/components/ops/firm-badges';
+import { FoundingBadge, HealthBadge, StatusBadge } from '@/components/ops/firm-badges';
 import { ReasonDialog } from '@/components/ops/reason-dialog';
 import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { DataTable } from '@/components/ui/data-table';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { api, errorText } from '@/lib/api';
 import { formatAmount, formatBytes, formatDate, formatDateTime, planText } from '@/lib/format';
+
+const shortDate = (iso: string) =>
+  formatDate(iso)
+    .replace(/^\w+ /, '')
+    .replace(/ \d{4}$/, '');
 
 const KIND = { NEW_PLAN: 'New plan', UPGRADE: 'Upgrade', RENEWAL: 'Renewal' } as const;
 const ALERT_LABEL: Record<string, string> = {
@@ -85,13 +91,14 @@ export default function FirmPage() {
         meta={
           <span className="flex flex-wrap gap-1.5">
             <StatusBadge status={f.status} />
+            <HealthBadge health={f.health.status} />
             {f.founding ? <FoundingBadge /> : null}
           </span>
         }
         description={`${f.slug}.gaskiya.ng · ${f.signupType === 'SOLO' ? 'Just me' : 'Firm'} sign-up · created ${formatDate(f.createdAt)}`}
       />
       <div className="grid gap-6 lg:grid-cols-[1fr_22rem]">
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <Card>
             <CardHeader title="Overview" />
             <CardContent>
@@ -107,8 +114,12 @@ export default function FirmPage() {
                 <Row label="Storage">
                   {formatBytes(f.storage.usedBytes)} of {formatBytes(f.storage.limitBytes)}
                 </Row>
-                <Row label="Last activity">
+                <Row label="Last work">
+                  {f.health.lastWorkAt ? formatDateTime(f.health.lastWorkAt) : 'None yet'}
+                </Row>
+                <Row label="Last seen">
                   {f.lastActivityAt ? formatDateTime(f.lastActivityAt) : 'None yet'}
+                  <span className="text-muted-foreground"> (sign-ins included)</span>
                 </Row>
                 <Row label="Firm email">{f.firmEmail}</Row>
                 {f.founding && f.foundingMarkedAt ? (
@@ -116,6 +127,63 @@ export default function FirmPage() {
                 ) : null}
                 {f.closedAt ? <Row label="Closed">{formatDate(f.closedAt)}</Row> : null}
               </dl>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader
+              title="Health"
+              description="Work is members adding or changing cases, clients, hearings, notes, documents or invoices. Sign-ins are counted apart. Hearings: outcomes recorded. Cases: cases added."
+            />
+            <CardContent className="space-y-4">
+              {f.health.signingInNoWork ? (
+                <Alert tone="warning">
+                  <strong>Signing in, no work.</strong> This paying firm’s members signed in during
+                  the last 14 days but recorded no work.
+                </Alert>
+              ) : null}
+              <p className="text-sm">
+                {f.health.status === 'HEALTHY'
+                  ? 'Healthy: work recorded in the last 7 days.'
+                  : f.health.status === 'QUIET'
+                    ? 'Quiet: no work in the last 7 days.'
+                    : f.health.status === 'AT_RISK'
+                      ? f.status === 'GRACE'
+                        ? 'At risk: in grace after a failed payment.'
+                        : 'At risk: paying, with no work in the last 14 days.'
+                      : 'No health shown: the firm isn’t open.'}
+              </p>
+              <DataTable
+                bare
+                alwaysTable
+                caption="The last 8 weeks, newest first"
+                columns={[
+                  {
+                    key: 'week',
+                    header: 'Week',
+                    cell: (w) => (
+                      <span className="whitespace-nowrap">
+                        {w === f.weeks[0]
+                          ? 'Last 7 days'
+                          : `${shortDate(w.from)} – ${shortDate(w.to)}`}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'hearings',
+                    header: 'Hearings',
+                    align: 'right',
+                    cell: (w) => w.hearings,
+                  },
+                  { key: 'cases', header: 'Cases', align: 'right', cell: (w) => w.cases },
+                  { key: 'work', header: 'Work', align: 'right', cell: (w) => w.work },
+                  { key: 'signIns', header: 'Sign-ins', align: 'right', cell: (w) => w.signIns },
+                ]}
+                rows={f.weeks}
+                rowKey={(w) => w.to}
+                maxHeightClass=""
+                empty={null}
+              />
             </CardContent>
           </Card>
 
@@ -185,44 +253,48 @@ export default function FirmPage() {
               ) : (
                 <p className="text-sm text-muted-foreground">No paid subscription yet.</p>
               )}
-              {f.payments.length ? (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left text-sm">
-                    <thead className="text-[0.75rem] text-muted-foreground">
-                      <tr>
-                        {['Paid', 'Kind', 'Plan', 'Amount', 'Paystack reference'].map((h) => (
-                          <th
-                            key={h}
-                            scope="col"
-                            className="pb-2 pr-3 font-semibold whitespace-nowrap"
-                          >
-                            {h}
-                          </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-border">
-                      {f.payments.map((p, i) => (
-                        <tr key={i}>
-                          <td className="py-2 pr-3 whitespace-nowrap">{formatDate(p.paidAt)}</td>
-                          <td className="py-2 pr-3">{KIND[p.kind]}</td>
-                          <td className="py-2 pr-3 whitespace-nowrap">
-                            {planText(p.plan, p.interval)}
-                          </td>
-                          <td className="py-2 pr-3 whitespace-nowrap">
-                            {formatAmount(p.amountKobo)}
-                          </td>
-                          <td className="py-2 pr-3 font-mono text-[0.75rem] break-all">
-                            {p.reference ?? '—'}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              ) : (
-                <p className="text-sm text-muted-foreground">No payments yet.</p>
-              )}
+              <DataTable
+                bare
+                caption="Payments"
+                columns={[
+                  {
+                    key: 'paid',
+                    header: 'Paid',
+                    sortable: true,
+                    firstDir: 'desc',
+                    dirLabels: { asc: 'oldest first', desc: 'newest first' },
+                    sortValue: (p) => p.paidAt,
+                    cell: (p) => <span className="whitespace-nowrap">{formatDate(p.paidAt)}</span>,
+                  },
+                  { key: 'kind', header: 'Kind', cell: (p) => KIND[p.kind] },
+                  {
+                    key: 'plan',
+                    header: 'Plan',
+                    cell: (p) => (
+                      <span className="whitespace-nowrap">{planText(p.plan, p.interval)}</span>
+                    ),
+                  },
+                  {
+                    key: 'amount',
+                    header: 'Amount',
+                    align: 'right',
+                    sortable: true,
+                    sortValue: (p) => p.amountKobo,
+                    cell: (p) => formatAmount(p.amountKobo),
+                  },
+                  {
+                    key: 'ref',
+                    header: 'Paystack reference',
+                    className: 'font-mono text-[0.75rem] break-all',
+                    cell: (p) => p.reference ?? '–',
+                  },
+                ]}
+                rows={f.payments}
+                rowKey={(p) => `${p.paidAt}:${p.reference ?? ''}`}
+                defaultSort={{ key: 'paid', dir: 'desc' }}
+                maxHeightClass="max-h-96"
+                empty={<p className="text-sm text-muted-foreground">No payments yet.</p>}
+              />
               {f.failedCheckouts.length ? (
                 <div>
                   <h3 className="text-sm font-semibold">Failed checkouts</h3>

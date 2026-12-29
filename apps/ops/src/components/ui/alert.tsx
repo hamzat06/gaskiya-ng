@@ -6,7 +6,7 @@ export function Alert({
   children,
   className,
 }: {
-  tone?: 'error' | 'info' | 'success';
+  tone?: 'error' | 'info' | 'success' | 'warning';
   children: React.ReactNode;
   className?: string;
 }) {
@@ -14,6 +14,7 @@ export function Alert({
     error: 'border-[#f1b8b2] bg-[#fdf1f0] text-destructive',
     info: 'border-border bg-white text-foreground',
     success: 'border-[#a9dcc4] bg-[#eef8f3] text-emerald-strong',
+    warning: 'border-[#e9d3a0] bg-warning-bg text-warning-fg',
   }[tone];
   return (
     <div

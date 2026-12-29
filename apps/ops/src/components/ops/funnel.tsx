@@ -14,7 +14,7 @@ export function Funnel({ funnel }: { funnel: OpsFunnel }) {
         <CardHeader
           id="funnel-heading"
           title={`Activation, last ${funnel.days} days of sign-ups`}
-          description={`Firms that signed up since ${formatDateKey(funnel.from)} and reached each step. Counts only.`}
+          description={`Firms that signed up since ${formatDateKey(funnel.from)} and reached each step, in any order, as a % of all sign-ups (Signed up = 100%). Counts only.`}
         />
         {total ? (
           <table className="w-full text-sm">
@@ -33,7 +33,7 @@ export function Funnel({ funnel }: { funnel: OpsFunnel }) {
                   Firms
                 </th>
                 <th scope="col" className="px-5 pt-3 pb-1 text-right font-semibold sm:px-6">
-                  Of sign-ups
+                  % of sign-ups
                 </th>
               </tr>
             </thead>

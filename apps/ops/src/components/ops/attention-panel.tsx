@@ -42,17 +42,24 @@ export function AttentionPanel({ attention }: { attention: OpsDashboard['attenti
               >
                 <Badge
                   tone={i.level === 'URGENT' ? 'danger' : 'warning'}
-                  className="w-16 shrink-0 justify-center"
+                  className="hidden w-16 shrink-0 justify-center sm:inline-flex"
                 >
                   {i.level === 'URGENT' ? 'Urgent' : 'Check'}
                 </Badge>
-                <div className="min-w-0 flex-1 basis-[calc(100%-5rem)] sm:basis-auto">
+                <div className="min-w-0 flex-1 basis-full sm:basis-auto">
+                  {/* Phone: the level sits above the title, in line with the text. */}
+                  <Badge
+                    tone={i.level === 'URGENT' ? 'danger' : 'warning'}
+                    className="mb-1 sm:hidden"
+                  >
+                    {i.level === 'URGENT' ? 'Urgent' : 'Check'}
+                  </Badge>
                   <p className="text-sm font-semibold">{i.title}</p>
                   <p className="text-[0.8125rem] text-muted-foreground">{i.detail}</p>
                 </div>
                 <Link
                   href={i.href}
-                  className="ml-[4.75rem] inline-flex items-center gap-1 text-[0.8125rem] font-semibold whitespace-nowrap text-emerald-strong hover:underline sm:ml-0"
+                  className="inline-flex min-h-8 items-center gap-1 text-[0.8125rem] font-semibold whitespace-nowrap text-emerald-strong hover:underline"
                 >
                   {i.firm ? 'Open firm' : 'Operations'}{' '}
                   <ArrowRight className="size-3.5" aria-hidden />

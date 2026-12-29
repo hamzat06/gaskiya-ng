@@ -1,26 +1,21 @@
 'use client';
-import { formatDateKey, OPS_METRIC_LABEL, type OpsMetric } from '@gaskiya/shared';
+import { formatDateKey, OPS_METRIC_LABEL, opsMetricChange, type OpsMetric } from '@gaskiya/shared';
+import type { ReactNode } from 'react';
 import { useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { naira } from '@/lib/format';
 import { cn } from '@/lib/utils';
 
 const MONEY = new Set(['mrr', 'atRisk']);
-/** For these, going down is good news. */
-const LOWER_IS_BETTER = new Set(['atRisk', 'cancellations']);
 
 export const metricText = (m: Pick<OpsMetric, 'key'>, v: number) =>
   MONEY.has(m.key) ? naira(v) : v.toLocaleString('en-NG');
 
 function change(m: OpsMetric): { text: string; tone: 'good' | 'bad' | null } {
-  if (m.previous === null) return { text: 'No figure from 30 days ago yet', tone: null };
-  const d = m.value - m.previous;
+  const { diff: d, tone } = opsMetricChange(m.key, m.value, m.previous);
+  if (d === null) return { text: 'No figure from 30 days ago yet', tone: null };
   if (d === 0) return { text: 'Same as 30 days ago', tone: null };
-  const good = LOWER_IS_BETTER.has(m.key) ? d < 0 : d > 0;
-  return {
-    text: `${d > 0 ? 'Up' : 'Down'} ${metricText(m, Math.abs(d))} on 30 days ago`,
-    tone: good ? 'good' : 'bad',
-  };
+  return { text: `${d > 0 ? 'Up' : 'Down'} ${metricText(m, Math.abs(d))} on 30 days ago`, tone };
 }
 
 const W = 200;
@@ -32,7 +27,7 @@ const PAD = 4;
  * 90-day sparkline. Hovering shows the day's figure; the same figures are in the table below the
  * tiles for keyboard and screen-reader users.
  */
-export function KpiTile({ m }: { m: OpsMetric }) {
+export function KpiTile({ m, extra }: { m: OpsMetric; extra?: ReactNode }) {
   const [hover, setHover] = useState<number | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const vals = m.series.map((p) => p.value);
@@ -69,6 +64,7 @@ export function KpiTile({ m }: { m: OpsMetric }) {
           {c.text}
         </span>
       </p>
+      {extra ? <p className="text-xs text-muted-foreground">{extra}</p> : null}
       <div
         ref={box}
         className="relative mt-2"

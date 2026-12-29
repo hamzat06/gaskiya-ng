@@ -28,39 +28,41 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-dvh lg:flex">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto bg-evergreen text-white lg:flex">
-        <div className="px-5 pt-6 pb-5">
-          <p className="font-display text-lg font-semibold tracking-[0.2em]">GASKIYA</p>
-          <p className="text-[0.6875rem] font-semibold tracking-[0.12em] text-champagne uppercase">
-            Operator console
-          </p>
-        </div>
-        <nav aria-label="Console" className="flex-1 space-y-1 px-3">
-          {NAV.map(({ href, label, icon: Icon }) => (
-            <Link
-              key={href}
-              href={href}
-              aria-current={active(href) ? 'page' : undefined}
-              className={cn(
-                'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/80 hover:bg-evergreen-2 hover:text-white',
-                active(href) && 'bg-evergreen-2 text-white',
-              )}
+      <aside className="hidden w-60 shrink-0 bg-evergreen text-white lg:block">
+        <div className="sticky top-0 flex h-dvh flex-col overflow-y-auto">
+          <div className="px-5 pt-6 pb-5">
+            <p className="font-display text-lg font-semibold tracking-[0.2em]">GASKIYA</p>
+            <p className="text-[0.6875rem] font-semibold tracking-[0.12em] text-champagne uppercase">
+              Operator console
+            </p>
+          </div>
+          <nav aria-label="Console" className="flex-1 space-y-1 px-3">
+            {NAV.map(({ href, label, icon: Icon }) => (
+              <Link
+                key={href}
+                href={href}
+                aria-current={active(href) ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-white/80 hover:bg-evergreen-2 hover:text-white',
+                  active(href) && 'bg-evergreen-2 text-white',
+                )}
+              >
+                <Icon className="size-4" aria-hidden />
+                {label}
+              </Link>
+            ))}
+          </nav>
+          <div className="border-t border-white/10 px-5 py-4 text-sm">
+            <p className="font-medium">{me.data?.name ?? ' '}</p>
+            <p className="truncate text-white/70">{me.data?.email ?? ' '}</p>
+            <button
+              type="button"
+              onClick={() => void signOut()}
+              className="mt-3 inline-flex min-h-11 items-center gap-2 font-medium text-white/85 hover:text-white"
             >
-              <Icon className="size-4" aria-hidden />
-              {label}
-            </Link>
-          ))}
-        </nav>
-        <div className="border-t border-white/10 px-5 py-4 text-sm">
-          <p className="font-medium">{me.data?.name ?? ' '}</p>
-          <p className="truncate text-white/70">{me.data?.email ?? ' '}</p>
-          <button
-            type="button"
-            onClick={() => void signOut()}
-            className="mt-3 inline-flex min-h-11 items-center gap-2 font-medium text-white/85 hover:text-white"
-          >
-            <LogOut className="size-4" aria-hidden /> Sign out
-          </button>
+              <LogOut className="size-4" aria-hidden /> Sign out
+            </button>
+          </div>
         </div>
       </aside>
 

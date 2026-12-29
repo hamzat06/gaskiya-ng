@@ -11,6 +11,7 @@ import {
   type OpsDashboard,
   type OpsEnquiry,
   type OpsFirmDetail,
+  type OpsFirmHealth,
   type OpsFirmRow,
   type OpsFirmsPage,
   type OpsFirmStatus,
@@ -22,6 +23,7 @@ import {
   type OpsOperations,
   formatDate,
   formatDateTime,
+  OPS_FIRM_SORT_DIR,
   seatLimit,
   storageLimit,
 } from '@gaskiya/shared';
@@ -32,7 +34,7 @@ import { Errors } from '../common/http/app-error.js';
 import { env } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 import { MetricsService } from '../metrics/metrics.service.js';
-import { SIGN_IN_ACTION, workWhere } from '../metrics/work-actions.js';
+import { SIGN_IN_ACTION, WORK_ACTIONS, workWhere } from '../metrics/work-actions.js';
 import { QUEUES } from '../jobs/queues.js';
 import {
   COUNTED_EMAIL,
@@ -85,6 +87,13 @@ const firmSelect = {
 
 type FirmLite = Prisma.FirmGetPayload<{ select: typeof firmSelect }>;
 
+/** Weekly counts on the firm page and the Firms list. */
+const HEARING_RECORDED = 'hearing.outcome_recorded';
+const CASE_ADDED = 'case.created';
+const OPEN_STATUSES = new Set(['TRIAL', 'ACTIVE', 'GRACE']);
+
+type FirmHealth = Omit<OpsFirmHealth, 'lastWorkAt'> & { lastWorkAt: Date | null };
+
 const statusOf = (f: { closedAt: Date | null; subscriptionStatus: string }): OpsFirmStatus =>
   f.closedAt ? 'CLOSED' : (f.subscriptionStatus as OpsFirmStatus);
 
@@ -131,6 +140,8 @@ export class OpsReadService implements OnModuleDestroy {
       signups,
       email,
       attention,
+      openFirms,
+      foundingUsed,
     ] = await Promise.all([
       this.db.firm.groupBy({ by: ['subscriptionStatus'], where: open, _count: { _all: true } }),
       this.db.firm.count({ where: { purgedAt: null } }),
@@ -155,7 +166,15 @@ export class OpsReadService implements OnModuleDestroy {
       }),
       this.emailUsage.today(now),
       this.attention(now),
+      this.db.firm.findMany({
+        where: { ...open, subscriptionStatus: { in: ['TRIAL', 'ACTIVE', 'GRACE'] } },
+        select: { id: true, subscriptionStatus: true, closedAt: true },
+      }),
+      // Counted as the founding limit counts it (billing/founding.ts).
+      this.db.firm.count({ where: { isFoundingMember: true } }),
     ]);
+    const health = await this.health(openFirms, now);
+    const tally = (h: string) => [...health.values()].filter((x) => x.status === h).length;
     const count = (s: string) => byStatus.find((b) => b.subscriptionStatus === s)?._count._all ?? 0;
     return {
       firms: {
@@ -170,7 +189,14 @@ export class OpsReadService implements OnModuleDestroy {
       mrrKobo: state.mrrKobo,
       atRiskKobo: state.atRiskKobo,
       enterprise: state.enterprise,
-      trialsEnding: trials.map((t) => ({ ...t, trialEndsAt: t.trialEndsAt.toISOString() })),
+      trialsEnding: trials.map((t) => ({
+        ...t,
+        trialEndsAt: t.trialEndsAt.toISOString(),
+        health: health.get(t.id)?.status ?? null,
+        signIns7: health.get(t.id)?.signIns7 ?? 0,
+      })),
+      foundingUsed,
+      health: { healthy: tally('HEALTHY'), quiet: tally('QUIET'), atRisk: tally('AT_RISK') },
       failedPayments: { inGrace, failedCheckouts30d: failedCheckouts },
       signups30d: signups,
       email,
@@ -562,7 +588,11 @@ export class OpsReadService implements OnModuleDestroy {
 
   // ───────────── Firms ─────────────
 
-  async firms(query: z.output<typeof OpsFirmsQuery>): Promise<OpsFirmsPage> {
+  /**
+   * The Firms list. Health is worked out for every matching firm so the list can be filtered and
+   * sorted by it; the rest of each row (seats, invites) only for the page shown.
+   */
+  async firms(query: z.output<typeof OpsFirmsQuery>, now = new Date()): Promise<OpsFirmsPage> {
     const where: Prisma.FirmWhereInput = { purgedAt: null };
     if (query.q) {
       where.OR = [
@@ -574,25 +604,142 @@ export class OpsReadService implements OnModuleDestroy {
     if (query.status === 'CLOSED') where.closedAt = { not: null };
     else if (query.status)
       Object.assign(where, { closedAt: null, subscriptionStatus: query.status });
-    const [total, firms] = await Promise.all([
-      this.db.firm.count({ where }),
-      this.db.firm.findMany({
-        where,
-        select: firmSelect,
-        orderBy: { createdAt: 'desc' },
-        skip: (query.page - 1) * OPS_PAGE_SIZE,
-        take: OPS_PAGE_SIZE,
-      }),
-    ]);
+    if (query.founding !== undefined) where.isFoundingMember = query.founding;
+    if (query.trialEnds) {
+      // "Trials ending this week": on trial, ending in the next 7 days.
+      if (query.status && query.status !== 'TRIAL') where.id = { in: [] };
+      Object.assign(where, {
+        closedAt: null,
+        subscriptionStatus: 'TRIAL',
+        trialEndsAt: { gte: now, lte: new Date(now.getTime() + 7 * DAY) },
+      });
+    }
+    const all = await this.db.firm.findMany({ where, select: firmSelect });
+    const health = await this.health(all, now);
+    let list = query.health ? all.filter((f) => health.get(f.id)!.status === query.health) : all;
+
+    const dir = (query.dir ?? OPS_FIRM_SORT_DIR[query.sort]) === 'asc' ? 1 : -1;
+    const key = (f: FirmLite): number | string | null => {
+      switch (query.sort) {
+        case 'name':
+          return f.name.toLowerCase();
+        case 'trialEnds':
+          return f.trialEndsAt.getTime();
+        case 'lastWork':
+          return health.get(f.id)!.lastWorkAt?.getTime() ?? null;
+        case 'storage':
+          return Number(f.storageUsedBytes);
+        default:
+          return f.createdAt.getTime();
+      }
+    };
+    list = [...list].sort((a, b) => {
+      const x = key(a);
+      const y = key(b);
+      // Firms with no value (never worked) go last whichever way.
+      if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+      const c = x < y ? -1 : x > y ? 1 : 0;
+      return c * dir || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
+    });
+    const page = list.slice((query.page - 1) * OPS_PAGE_SIZE, query.page * OPS_PAGE_SIZE);
     return {
-      firms: await this.rows(firms),
-      total,
+      firms: await this.rows(page, health),
+      total: list.length,
       page: query.page,
       pageSize: OPS_PAGE_SIZE,
     };
   }
 
-  private async rows(firms: FirmLite[]): Promise<OpsFirmRow[]> {
+  /**
+   * Firm health (decided 29 Dec 2026) from the audit log: work actions by members only, sign-ins
+   * counted apart. Counts and times; no entry's detail is read.
+   */
+  private async health(
+    firms: { id: string; subscriptionStatus: string; closedAt: Date | null }[],
+    now: Date,
+  ): Promise<Map<string, FirmHealth>> {
+    const ids = firms.map((f) => f.id);
+    if (!ids.length) return new Map();
+    const ago = (days: number) => new Date(now.getTime() - days * DAY);
+    const [lastWork, week, signIn14] = await Promise.all([
+      this.db.auditLog.groupBy({
+        by: ['firmId'],
+        where: { ...workWhere, firmId: { in: ids }, createdAt: { lte: now } },
+        _max: { createdAt: true },
+      }),
+      this.db.auditLog.groupBy({
+        by: ['firmId', 'action'],
+        where: {
+          firmId: { in: ids },
+          userId: { not: null },
+          action: { in: [...WORK_ACTIONS, SIGN_IN_ACTION] },
+          createdAt: { gte: ago(7), lte: now },
+        },
+        _count: { _all: true },
+      }),
+      this.firmsWith(ids, { action: SIGN_IN_ACTION, userId: { not: null } }, ago(14)),
+    ]);
+    const last = new Map(lastWork.map((r) => [r.firmId!, r._max.createdAt!]));
+    const out = new Map<string, FirmHealth>();
+    for (const f of firms) {
+      const mine = week.filter((r) => r.firmId === f.id);
+      const n = (pred: (a: string) => boolean) =>
+        mine.filter((r) => pred(r.action)).reduce((a, r) => a + r._count._all, 0);
+      const lw = last.get(f.id) ?? null;
+      const quietFor = (days: number) => !lw || lw < ago(days);
+      const open = !f.closedAt && OPEN_STATUSES.has(f.subscriptionStatus);
+      const paying = f.subscriptionStatus === 'ACTIVE';
+      const status: OpsFirmHealth['status'] = !open
+        ? null
+        : f.subscriptionStatus === 'GRACE' || (paying && quietFor(14))
+          ? 'AT_RISK'
+          : quietFor(7)
+            ? 'QUIET'
+            : 'HEALTHY';
+      out.set(f.id, {
+        status,
+        work7: n((a) => a !== SIGN_IN_ACTION),
+        hearings7: n((a) => a === HEARING_RECORDED),
+        cases7: n((a) => a === CASE_ADDED),
+        signIns7: n((a) => a === SIGN_IN_ACTION),
+        lastWorkAt: lw,
+        signingInNoWork: open && paying && signIn14.has(f.id) && quietFor(14),
+      });
+    }
+    return out;
+  }
+
+  /** The firm page's last 8 weeks: 7-day windows ending now, newest first. */
+  private async weeks(id: string, now: Date): Promise<OpsFirmDetail['weeks']> {
+    const WEEK = 7 * DAY;
+    const since = new Date(now.getTime() - 8 * WEEK);
+    const rows = await this.db.$queryRaw<{ w: number; action: string; n: bigint }[]>`
+      select floor(extract(epoch from (${now}::timestamptz - created_at)) / 604800)::int as w,
+             action, count(*) as n
+        from audit_logs
+       where firm_id = ${id}::uuid and user_id is not null
+         and action = any(${[...WORK_ACTIONS, SIGN_IN_ACTION]}::text[])
+         and created_at > ${since} and created_at <= ${now}
+       group by 1, 2`;
+    return Array.from({ length: 8 }, (_, w) => {
+      const mine = rows.filter((r) => r.w === w);
+      const n = (pred: (a: string) => boolean) =>
+        mine.filter((r) => pred(r.action)).reduce((a, r) => a + Number(r.n), 0);
+      return {
+        from: new Date(now.getTime() - (w + 1) * WEEK).toISOString(),
+        to: new Date(now.getTime() - w * WEEK).toISOString(),
+        hearings: n((a) => a === HEARING_RECORDED),
+        cases: n((a) => a === CASE_ADDED),
+        work: n((a) => a !== SIGN_IN_ACTION),
+        signIns: n((a) => a === SIGN_IN_ACTION),
+      };
+    });
+  }
+
+  private async rows(
+    firms: FirmLite[],
+    health: Awaited<ReturnType<OpsReadService['health']>>,
+  ): Promise<OpsFirmRow[]> {
     const ids = firms.map((f) => f.id);
     if (!ids.length) return [];
     const now = new Date();
@@ -637,10 +784,14 @@ export class OpsReadService implements OnModuleDestroy {
       createdAt: f.createdAt.toISOString(),
       lastActivityAt:
         activity.find((a) => a.firmId === f.id)?._max.createdAt?.toISOString() ?? null,
+      health: (({ lastWorkAt, ...h }) => ({
+        ...h,
+        lastWorkAt: lastWorkAt?.toISOString() ?? null,
+      }))(health.get(f.id)!),
     }));
   }
 
-  async firm(id: string): Promise<OpsFirmDetail> {
+  async firm(id: string, now = new Date()): Promise<OpsFirmDetail> {
     const f = await this.db.firm.findFirst({
       where: { id, purgedAt: null },
       select: {
@@ -662,8 +813,8 @@ export class OpsReadService implements OnModuleDestroy {
       },
     });
     if (!f) throw Errors.notFound();
-    const [row] = await this.rows([f]);
-    const [members, pendingInvites, payments, failed, alerts, everPaid] = await Promise.all([
+    const [row] = await this.rows([f], await this.health([f], now));
+    const [members, pendingInvites, payments, failed, alerts, everPaid, weeks] = await Promise.all([
       this.db.membership.groupBy({
         by: ['role', 'status'],
         where: { firmId: id },
@@ -698,6 +849,7 @@ export class OpsReadService implements OnModuleDestroy {
         take: 20,
       }),
       this.db.subscriptionPayment.count({ where: { firmId: id } }),
+      this.weeks(id, now),
     ]);
     const roles = ['ADMIN', 'LAWYER', 'STAFF'] as const;
     const s = f.subscription;
@@ -734,6 +886,7 @@ export class OpsReadService implements OnModuleDestroy {
       failedCheckouts: failed.map((c) => ({ ...c, createdAt: c.createdAt.toISOString() })),
       guardAlerts: alerts.map((a) => ({ action: a.action, at: a.createdAt.toISOString() })),
       canExtendTrial: canExtendTrial(f, everPaid > 0),
+      weeks,
     };
   }
 

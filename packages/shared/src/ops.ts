@@ -50,6 +50,35 @@ export type OpsMe = z.infer<typeof OpsMe>;
 export const OpsFirmStatus = z.enum([...SubscriptionStatus.options, 'CLOSED']);
 export type OpsFirmStatus = z.infer<typeof OpsFirmStatus>;
 
+/**
+ * Firm health (decided 29 Dec 2026), for open firms only (trial, paying, grace). Work is a member
+ * creating or changing cases, clients, hearings, notes, documents or invoices; signing in isn't.
+ * Healthy: work in the last 7 days. Quiet: none in 7 days. At risk: paying with none in 14 days,
+ * or in grace.
+ */
+export const OpsHealth = z.enum(['HEALTHY', 'QUIET', 'AT_RISK']);
+export type OpsHealth = z.infer<typeof OpsHealth>;
+
+export const OPS_HEALTH_LABEL: Record<OpsHealth, string> = {
+  HEALTHY: 'Healthy',
+  QUIET: 'Quiet',
+  AT_RISK: 'At risk',
+};
+
+export const OpsFirmHealth = z.object({
+  /** Null for a firm that isn't open (expired, cancelled or closed): its status says enough. */
+  status: OpsHealth.nullable(),
+  /** Counts for the last 7 days. */
+  work7: z.number(),
+  hearings7: z.number(),
+  cases7: z.number(),
+  signIns7: z.number(),
+  lastWorkAt: z.iso.datetime().nullable(),
+  /** Paying, members signed in during the last 14 days, and no work in that time. */
+  signingInNoWork: z.boolean(),
+});
+export type OpsFirmHealth = z.infer<typeof OpsFirmHealth>;
+
 export const OpsFirmRow = z.object({
   id: z.string(),
   name: z.string(),
@@ -64,12 +93,34 @@ export const OpsFirmRow = z.object({
   createdAt: z.iso.datetime(),
   /** Newest entry in the firm's audit log (sign-ins included). */
   lastActivityAt: z.iso.datetime().nullable(),
+  health: OpsFirmHealth,
 });
 export type OpsFirmRow = z.infer<typeof OpsFirmRow>;
+
+export const OpsFirmSort = z.enum(['created', 'name', 'trialEnds', 'lastWork', 'storage']);
+export type OpsFirmSort = z.infer<typeof OpsFirmSort>;
+
+/** Each sort's natural direction, used when `dir` is left out. */
+export const OPS_FIRM_SORT_DIR: Record<OpsFirmSort, 'asc' | 'desc'> = {
+  created: 'desc',
+  name: 'asc',
+  trialEnds: 'asc',
+  lastWork: 'desc',
+  storage: 'desc',
+};
 
 export const OpsFirmsQuery = z.object({
   q: z.string().trim().max(100).optional(),
   status: OpsFirmStatus.optional(),
+  health: OpsHealth.optional(),
+  founding: z
+    .enum(['true', 'false'])
+    .optional()
+    .transform((v) => (v === undefined ? undefined : v === 'true')),
+  /** On trial, ending in the next 7 days. */
+  trialEnds: z.enum(['7d']).optional(),
+  sort: OpsFirmSort.default('created'),
+  dir: z.enum(['asc', 'desc']).optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type OpsFirmsQuery = z.input<typeof OpsFirmsQuery>;
@@ -121,6 +172,17 @@ export const OpsFirmDetail = OpsFirmRow.extend({
   guardAlerts: z.array(z.object({ action: z.string(), at: z.iso.datetime() })),
   /** Trial extension is offered (on trial, or expired without ever paying). */
   canExtendTrial: z.boolean(),
+  /** The last 8 weeks, newest first: 7-day windows ending now. Counts only. */
+  weeks: z.array(
+    z.object({
+      from: z.iso.datetime(),
+      to: z.iso.datetime(),
+      hearings: z.number(),
+      cases: z.number(),
+      work: z.number(),
+      signIns: z.number(),
+    }),
+  ),
 });
 export type OpsFirmDetail = z.infer<typeof OpsFirmDetail>;
 
@@ -190,6 +252,33 @@ export const OPS_METRIC_LABEL: Record<OpsMetricKey, string> = {
   cancellations: 'Cancellations, 30 days',
 };
 
+/** Whether a rise is good news. Cancellations and at-risk MRR: lower is better. */
+export const OPS_METRIC_HIGHER_IS_BETTER: Record<OpsMetricKey, boolean> = {
+  firms: true,
+  trials: true,
+  paying: true,
+  mrr: true,
+  atRisk: false,
+  signups: true,
+  conversions: true,
+  cancellations: false,
+};
+
+/**
+ * The change on 30 days ago. Colour follows good or bad news, not up or down: a rise in
+ * cancellations is bad (red), a fall in at-risk MRR is good (green).
+ */
+export function opsMetricChange(
+  key: OpsMetricKey,
+  value: number,
+  previous: number | null,
+): { diff: number | null; tone: 'good' | 'bad' | null } {
+  if (previous === null) return { diff: null, tone: null };
+  const diff = value - previous;
+  if (diff === 0) return { diff, tone: null };
+  return { diff, tone: diff > 0 === OPS_METRIC_HIGHER_IS_BETTER[key] ? 'good' : 'bad' };
+}
+
 /** A KPI tile: today's value, the value 30 days ago, and 90 days of history (oldest first). */
 export const OpsMetric = z.object({
   key: OpsMetricKey,
@@ -253,8 +342,19 @@ export const OpsDashboard = z.object({
   atRiskKobo: z.number(),
   enterprise: z.number(),
   trialsEnding: z.array(
-    z.object({ id: z.string(), name: z.string(), slug: z.string(), trialEndsAt: z.iso.datetime() }),
+    z.object({
+      id: z.string(),
+      name: z.string(),
+      slug: z.string(),
+      trialEndsAt: z.iso.datetime(),
+      health: OpsHealth.nullable(),
+      signIns7: z.number(),
+    }),
   ),
+  /** Founding firms marked, of MAX_FOUNDING_FIRMS. */
+  foundingUsed: z.number(),
+  /** Open firms by health. */
+  health: z.object({ healthy: z.number(), quiet: z.number(), atRisk: z.number() }),
   failedPayments: z.object({ inGrace: z.number(), failedCheckouts30d: z.number() }),
   signups30d: z.number(),
   email: OpsEmailToday,

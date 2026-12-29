@@ -5,6 +5,7 @@ import { EmailBanner } from '@/components/ops/email-banner';
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
+import { DataTable } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
 import { ListSkeleton } from '@/components/ui/skeleton';
 import { api, errorText } from '@/lib/api';
@@ -74,30 +75,46 @@ export default function OperationsPage() {
                 <summary className="cursor-pointer font-medium text-emerald-strong">
                   Show the numbers
                 </summary>
-                <table className="mt-2 w-full text-left">
-                  <thead className="text-[0.75rem] text-muted-foreground">
-                    <tr>
-                      <th scope="col" className="py-1 font-semibold">
-                        Day
-                      </th>
-                      <th scope="col" className="py-1 font-semibold">
-                        Sent
-                      </th>
-                      <th scope="col" className="py-1 font-semibold">
-                        Failed
-                      </th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {[...o.email.days].reverse().map((d) => (
-                      <tr key={d.date}>
-                        <td className="py-1">{formatDateKey(d.date)}</td>
-                        <td className="py-1">{d.sent}</td>
-                        <td className="py-1">{d.failed}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <div className="mt-2">
+                  <DataTable
+                    bare
+                    caption="Emails per day, last 30 days"
+                    columns={[
+                      {
+                        key: 'day',
+                        header: 'Day',
+                        sortable: true,
+                        firstDir: 'desc',
+                        dirLabels: { asc: 'oldest first', desc: 'newest first' },
+                        sortValue: (d) => d.date,
+                        cell: (d) => (
+                          <span className="whitespace-nowrap">{formatDateKey(d.date)}</span>
+                        ),
+                      },
+                      {
+                        key: 'sent',
+                        header: 'Sent',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (d) => d.sent,
+                        cell: (d) => d.sent,
+                      },
+                      {
+                        key: 'failed',
+                        header: 'Failed',
+                        align: 'right',
+                        sortable: true,
+                        sortValue: (d) => d.failed,
+                        cell: (d) => d.failed,
+                      },
+                    ]}
+                    rows={o.email.days}
+                    rowKey={(d) => d.date}
+                    defaultSort={{ key: 'day', dir: 'desc' }}
+                    maxHeightClass="max-h-80"
+                    empty={null}
+                  />
+                </div>
               </details>
             </CardContent>
           </Card>
@@ -115,29 +132,57 @@ export default function OperationsPage() {
                   </Badge>
                 ))}
               </div>
-              {o.failedJobs.length ? (
-                <ul className="divide-y divide-border rounded-lg border border-border">
-                  {o.failedJobs.map((j) => (
-                    <li key={`${j.queue}:${j.id}`} className="px-4 py-3 text-sm">
-                      <p className="font-medium">
+              <DataTable
+                bare
+                caption="Failed jobs"
+                columns={[
+                  {
+                    key: 'job',
+                    header: 'Job',
+                    sortable: true,
+                    sortValue: (j) => `${j.queue} ${j.name}`,
+                    cell: (j) => (
+                      <span className="font-medium whitespace-nowrap">
                         {j.queue} · {j.name}
-                        {j.firmSlug ? (
-                          <span className="font-normal text-muted-foreground"> · {j.firmSlug}</span>
-                        ) : null}
-                      </p>
-                      <p className="text-[0.8125rem] text-muted-foreground">
-                        {j.failedAt ? formatDateTime(j.failedAt) : 'Unknown time'} · {j.attempts}{' '}
-                        attempt{j.attempts === 1 ? '' : 's'}
-                      </p>
-                      <p className="mt-1 font-mono text-[0.75rem] break-words">
-                        {j.error || 'No message'}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="text-sm text-muted-foreground">No failed jobs.</p>
-              )}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'failedAt',
+                    header: 'Failed',
+                    sortable: true,
+                    firstDir: 'desc',
+                    dirLabels: { asc: 'oldest first', desc: 'newest first' },
+                    sortValue: (j) => j.failedAt,
+                    cell: (j) => (
+                      <span className="whitespace-nowrap">
+                        {j.failedAt ? formatDateTime(j.failedAt) : 'Unknown time'}
+                      </span>
+                    ),
+                  },
+                  {
+                    key: 'firm',
+                    header: 'Firm',
+                    cell: (j) => j.firmSlug ?? <span className="text-muted-foreground">–</span>,
+                  },
+                  {
+                    key: 'attempts',
+                    header: 'Attempts',
+                    align: 'right',
+                    cell: (j) => j.attempts,
+                  },
+                  {
+                    key: 'error',
+                    header: 'Error',
+                    className: 'font-mono text-[0.75rem] break-words md:min-w-[16rem]',
+                    cell: (j) => j.error || 'No message',
+                  },
+                ]}
+                rows={o.failedJobs}
+                rowKey={(j) => `${j.queue}:${j.id}`}
+                defaultSort={{ key: 'failedAt', dir: 'desc' }}
+                empty={<p className="text-sm text-muted-foreground">No failed jobs.</p>}
+              />
             </CardContent>
           </Card>
 
@@ -145,26 +190,58 @@ export default function OperationsPage() {
             <CardHeader title="Backups" description="Nightly at 02:00 Lagos, kept 14 days." />
             <CardContent>
               {o.backups.length ? (
-                <ul className="divide-y divide-border">
-                  {o.backups.map((b) => (
-                    <li
-                      key={b.startedAt}
-                      className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
-                    >
-                      <span className="font-mono text-[0.8125rem]">{b.name}</span>
-                      <span className="flex flex-wrap items-center gap-2 text-muted-foreground">
-                        {formatDateTime(b.startedAt)}
-                        {b.bytes ? ` · ${formatBytes(b.bytes)}` : ''}
+                <DataTable
+                  bare
+                  caption="Backups"
+                  columns={[
+                    {
+                      key: 'startedAt',
+                      header: 'Started',
+                      sortable: true,
+                      firstDir: 'desc',
+                      dirLabels: { asc: 'oldest first', desc: 'newest first' },
+                      sortValue: (b) => b.startedAt,
+                      cell: (b) => (
+                        <span className="whitespace-nowrap">{formatDateTime(b.startedAt)}</span>
+                      ),
+                    },
+                    {
+                      key: 'status',
+                      header: 'Status',
+                      cell: (b) => (
                         <Badge tone={BACKUP[b.status]!.tone}>{BACKUP[b.status]!.label}</Badge>
-                      </span>
-                      {b.error ? (
-                        <p className="w-full font-mono text-[0.75rem] text-destructive">
-                          {b.error}
-                        </p>
-                      ) : null}
-                    </li>
-                  ))}
-                </ul>
+                      ),
+                    },
+                    {
+                      key: 'bytes',
+                      header: 'Size',
+                      align: 'right',
+                      sortable: true,
+                      sortValue: (b) => b.bytes,
+                      cell: (b) => (b.bytes ? formatBytes(b.bytes) : '–'),
+                    },
+                    {
+                      key: 'name',
+                      header: 'File',
+                      className: 'font-mono text-[0.8125rem] break-all',
+                      cell: (b) => (
+                        <>
+                          {b.name}
+                          {b.error ? (
+                            <span className="mt-1 block text-[0.75rem] text-destructive">
+                              {b.error}
+                            </span>
+                          ) : null}
+                        </>
+                      ),
+                    },
+                  ]}
+                  rows={o.backups}
+                  rowKey={(b) => b.startedAt}
+                  defaultSort={{ key: 'startedAt', dir: 'desc' }}
+                  maxHeightClass="max-h-96"
+                  empty={null}
+                />
               ) : (
                 <Alert tone="info">
                   No backup recorded yet. The first runs tonight at 02:00, or now with backup:now.
