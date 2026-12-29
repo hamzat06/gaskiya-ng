@@ -8,6 +8,7 @@ import {
   type OnboardingStepKey,
   type UpdateFirmBody,
 } from '@gaskiya/shared';
+import { clearUpload, recordUpload } from '../storage/pending-uploads.js';
 import { fileTypeFromBuffer } from 'file-type';
 import type { z } from 'zod';
 import { currentMember } from '../common/context/current-member.js';
@@ -153,13 +154,16 @@ export class FirmSettingsService {
       throw logoError('That image couldn’t be read. Try saving it again as a PNG or JPG.');
     }
     const name = `${randomBytes(6).toString('hex')}.png`;
-    await this.storage.put(logoKey(me.firmId, name), png, 'image/png');
+    const key = logoKey(me.firmId, name);
+    await recordUpload(this.prisma.db, me.firmId, key, 'LOGO');
+    await this.storage.put(key, png, 'image/png');
     const old = await this.prisma.db.firm.findFirstOrThrow({ select: { logoUrl: true } });
     await this.prisma.db.$transaction(async (tx) => {
       await tx.firm.update({
         where: { id: me.firmId },
         data: { logoUrl: `/logos/${me.firmId}/${name}` },
       });
+      await clearUpload(tx, key);
       await auditFirm(tx, { action: 'firm.logo_changed', entity: 'firm', entityId: me.firmId });
     });
     await this.removeStored(old.logoUrl);
@@ -180,7 +184,7 @@ export class FirmSettingsService {
 
   private async removeStored(url: string | null) {
     const m = url ? LOGO_PATH.exec(url) : null;
-    if (m) await this.storage.delete(logoKey(m[1]!, `${m[2]}.${m[3]}`)).catch(() => undefined);
+    if (m) await this.storage.deleteOrRetry(logoKey(m[1]!, `${m[2]}.${m[3]}`));
   }
 
   /**

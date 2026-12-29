@@ -28,7 +28,10 @@ export default function OperationsPage() {
   const top = o ? Math.max(o.email.limit, ...o.email.days.map((d) => d.sent)) : 1;
   return (
     <>
-      <PageHeader title="Operations" description="Emails, failed jobs and backups." />
+      <PageHeader
+        title="Operations"
+        description="Emails, failed jobs, backups and the storage check."
+      />
       {q.error ? <Alert>{errorText(q.error)}</Alert> : null}
       {!o ? (
         <ListSkeleton rows={6} />
@@ -250,8 +253,84 @@ export default function OperationsPage() {
               )}
             </CardContent>
           </Card>
+
+          <StorageCheckCard c={o.storageCheck} />
         </div>
       )}
     </>
+  );
+}
+
+const KIND_LABEL = { DOCUMENT: 'Documents', LOGO: 'Logos', IMPORT: 'Imports', EXPORT: 'Exports' };
+
+/** The weekly storage check: private storage against the database (counts only). */
+function StorageCheckCard({ c }: { c: OpsOperations['storageCheck'] }) {
+  return (
+    <Card>
+      <CardHeader
+        title="Storage check"
+        description="Sundays at 03:30 Lagos: files with no row (older than 24 hours) are deleted; rows missing their file are listed."
+      />
+      <CardContent className="space-y-3 text-sm">
+        {!c ? (
+          <Alert tone="info">No storage check yet. The first runs on Sunday at 03:30.</Alert>
+        ) : (
+          <>
+            <p className="flex flex-wrap items-center gap-2">
+              <Badge
+                tone={c.status === 'failed' ? 'danger' : c.missingTotal ? 'warning' : 'success'}
+              >
+                {c.status === 'failed'
+                  ? 'Failed'
+                  : c.status === 'running'
+                    ? 'Running'
+                    : c.missingTotal
+                      ? 'Files missing'
+                      : 'All files accounted for'}
+              </Badge>
+              <span className="text-muted-foreground">
+                {formatDateTime(c.startedAt)}
+                {c.dryRun ? ' · dry run (nothing deleted)' : ''}
+              </span>
+            </p>
+            {c.error ? <p className="text-destructive">{c.error}</p> : null}
+            {c.status === 'ok' ? (
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-1 sm:grid-cols-4">
+                <div>
+                  <dt className="text-muted-foreground">Files checked</dt>
+                  <dd className="font-medium tabular-nums">{c.objects.toLocaleString('en-NG')}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">With no row</dt>
+                  <dd className="font-medium tabular-nums">
+                    {c.orphans} ({formatBytes(c.orphanBytes)})
+                  </dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Deleted</dt>
+                  <dd className="font-medium tabular-nums">{c.deleted}</dd>
+                </div>
+                <div>
+                  <dt className="text-muted-foreground">Rows missing their file</dt>
+                  <dd className="font-medium tabular-nums">{c.missingTotal}</dd>
+                </div>
+              </dl>
+            ) : null}
+            {c.missing.length ? (
+              <ul className="divide-y divide-border rounded-lg border border-border">
+                {c.missing.map((m, i) => (
+                  <li key={i} className="flex justify-between gap-3 px-3 py-2">
+                    <span>
+                      {m.firmSlug ?? 'Deleted firm'} · {KIND_LABEL[m.kind]}
+                    </span>
+                    <span className="tabular-nums">{m.count}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </>
+        )}
+      </CardContent>
+    </Card>
   );
 }

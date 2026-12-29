@@ -247,6 +247,10 @@ export async function createFirmFixture(label: string, court: { id: string }) {
       expiresAt: new Date(Date.now() + 86_400_000),
     },
   });
+  // A write that hasn't finished (the storage check's upload intent).
+  await unscoped.pendingUpload.create({
+    data: { firmId: firm.id, storageKey: `${firm.id}/pending/${n}`, kind: 'DOCUMENT' },
+  });
 
   return {
     user,

@@ -228,6 +228,8 @@ export const OpsAttentionKind = z.enum([
   'GUARD_DOWN',
   /** The renewal guard found a plan subscription it can't tell the owner of (Urgent). */
   'UNCLEAR_OWNER',
+  /** The latest storage check found rows missing their file, or failed. */
+  'STORAGE_CHECK',
   'QUIET_TRIAL',
   'NO_WORK',
   'FAILED_JOBS',
@@ -414,6 +416,29 @@ export const OpsOperations = z.object({
       error: z.string().nullable(),
     }),
   ),
+  /** The latest storage check (weekly): files with no row, rows missing their file. */
+  storageCheck: z
+    .object({
+      dryRun: z.boolean(),
+      status: z.enum(['running', 'ok', 'failed']),
+      objects: z.number(),
+      orphans: z.number(),
+      orphanBytes: z.number(),
+      deleted: z.number(),
+      missingTotal: z.number(),
+      /** By firm (address only) and kind of file; never a file name. */
+      missing: z.array(
+        z.object({
+          firmSlug: z.string().nullable(),
+          kind: z.enum(['DOCUMENT', 'LOGO', 'IMPORT', 'EXPORT']),
+          count: z.number(),
+        }),
+      ),
+      startedAt: z.iso.datetime(),
+      finishedAt: z.iso.datetime().nullable(),
+      error: z.string().nullable(),
+    })
+    .nullable(),
 });
 export type OpsOperations = z.infer<typeof OpsOperations>;
 

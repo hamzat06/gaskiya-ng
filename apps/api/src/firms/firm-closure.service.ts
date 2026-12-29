@@ -138,12 +138,19 @@ export class FirmClosureService {
         ...(await db.dataExport.findMany({ where: { firmId: f.id }, select: { fileKey: true } })),
       ];
       for (const t of transfers) if (t.fileKey) await this.storage.delete(t.fileKey);
+      // Writes that never finished (their keys were recorded first).
+      const pending = await db.pendingUpload.findMany({
+        where: { firmId: f.id },
+        select: { storageKey: true },
+      });
+      for (const p of pending) await this.storage.delete(p.storageKey);
       const logo = f.logoUrl ? LOGO_PATH.exec(f.logoUrl) : null;
       if (logo) await this.storage.delete(logoKey(logo[1]!, `${logo[2]}.${logo[3]}`));
 
       const firmId = f.id;
       await db.$transaction(async (tx) => {
         // Leaves first; cases take their parties, assignments, hearings, notes and documents.
+        await tx.pendingUpload.deleteMany({ where: { firmId } });
         await tx.dataImport.deleteMany({ where: { firmId } });
         await tx.dataExport.deleteMany({ where: { firmId } });
         await tx.payment.deleteMany({ where: { firmId } });

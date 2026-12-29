@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { stat, utimes } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
@@ -10,6 +10,10 @@ import { TrashService } from '../../src/cases/trash.service.js';
 import { configureApp } from '../../src/configure-app.js';
 import { StorageJobsService } from '../../src/documents/storage-jobs.service.js';
 import { EmailService } from '../../src/notifications/email.service.js';
+import { OpsReadService } from '../../src/ops/ops-read.service.js';
+import { getQueueToken } from '@nestjs/bullmq';
+import type { Queue } from 'bullmq';
+import { QUEUES } from '../../src/jobs/queues.js';
 import { StorageService } from '../../src/storage/storage.service.js';
 import type { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
@@ -439,5 +443,143 @@ describe('Trial ending with more stored than the next plan allows', () => {
     await jobs.trialCheck(nineAm('2027-01-10')); // 1 day
     expect(mail()).toHaveLength(2);
     expect(sent(fits.adminEmail, 'storage.trial-ending')).toHaveLength(0);
+  });
+});
+
+// ───────────────────────────── Two uploads at once; orphans and the storage check ─────────────────────────────
+
+describe('Two uploads at once against the limit', () => {
+  it('only one fits: the other is refused, its file deleted, no intent left behind', async () => {
+    const f = await h.newFirm();
+    const kase = await addCase(f.admin);
+    // Room for one more copy of the PDF, not two.
+    await filler(f.firm.id, kase.id, TRIAL.storageBytes - Math.floor(pdf.data.length * 1.5));
+    const [a, b] = await Promise.all([
+      f.admin.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, pdf),
+      f.admin.upload(`/cases/${kase.id}/documents`, { docType: 'OTHER' }, pdf),
+    ]);
+    expect([a.status, b.status].sort()).toEqual([201, 403]);
+    expect([a, b].find((r) => r.status === 403)!.body.error.code).toBe('STORAGE_LIMIT');
+    const usage = (await f.admin.get('/storage')).body;
+    expect(usage.usedBytes).toBeLessThanOrEqual(TRIAL.storageBytes);
+    expect(usage.documents).toBe(2); // the filler and one PDF
+    // On disk: only the saved one (the filler has no file).
+    const files = await storage.list([`${f.firm.id}/`]);
+    expect(files).toHaveLength(1);
+    expect(await unscoped.pendingUpload.count({ where: { firmId: f.firm.id } })).toBe(0);
+  });
+});
+
+describe('Orphans: upload intents, retried cleanup, the weekly storage check', () => {
+  const DAY = 864e5;
+  const age = async (key: string, days: number) => {
+    const t = new Date(Date.now() - days * DAY);
+    await utimes(resolve('.storage-test', key), t, t);
+  };
+
+  it('a failed cleanup delete is retried by a job, not ignored', async () => {
+    const queue = app.get<Queue>(getQueueToken(QUEUES.storage));
+    await storage.put('retry-test/file', Buffer.from('x'), 'text/plain');
+    vi.spyOn(storage, 'delete').mockRejectedValueOnce(new Error('Storage delete failed (500)'));
+    await storage.deleteOrRetry('retry-test/file');
+    const job = (await queue.getJobs(['waiting', 'active', 'completed', 'delayed'])).find(
+      (x) => x.name === 'storage-delete' && x.data.key === 'retry-test/file',
+    );
+    expect(job).toBeDefined();
+    // The storage worker runs it: the file goes.
+    for (let i = 0; i < 50 && (await exists('retry-test/file')); i++)
+      await new Promise((r) => setTimeout(r, 100));
+    expect(await exists('retry-test/file')).toBe(false);
+  });
+
+  it('dry run lists, deletes nothing; the real run deletes old orphans and reports missing files', async () => {
+    const jobs = app.get(StorageJobsService);
+    const ops = app.get(OpsReadService, { strict: false });
+    const f = await h.newFirm();
+    const kase = await addCase(f.admin);
+    const kept = await upload(f.admin, kase.id, pdf);
+    const lost = await upload(f.admin, kase.id, docx);
+    expect(await unscoped.pendingUpload.count({ where: { firmId: f.firm.id } })).toBe(0);
+    await storage.delete(await keyOf(lost.id)); // a row whose file is gone
+    // An infected file's row has no file on purpose: never reported.
+    const infected = await upload(f.admin, kase.id, png);
+    await storage.delete(await keyOf(infected.id));
+    await unscoped.document.update({
+      where: { id: infected.id },
+      data: { scanStatus: 'INFECTED' },
+    });
+
+    // Files no row points at: an old one, a young one (a write may be under way), and an old
+    // unfinished write recorded as an intent.
+    const oldOrphan = `${f.firm.id}/${kase.id}/old-orphan`;
+    const youngOrphan = `${f.firm.id}/${kase.id}/young-orphan`;
+    const unfinished = `${f.firm.id}/${kase.id}/unfinished`;
+    for (const k of [oldOrphan, youngOrphan, unfinished])
+      await storage.put(k, Buffer.from('xx'), 'text/plain');
+    await age(oldOrphan, 3);
+    await age(unfinished, 2);
+    await unscoped.pendingUpload.create({
+      data: {
+        firmId: f.firm.id,
+        storageKey: unfinished,
+        kind: 'DOCUMENT',
+        createdAt: new Date(Date.now() - 2 * DAY),
+      },
+    });
+
+    const dry = await jobs.reconcile({ dryRun: true, firmIds: [f.firm.id] });
+    expect(dry.orphans.sort()).toEqual([oldOrphan, unfinished].sort());
+    expect(dry.deleted).toBe(0);
+    expect(dry.missing).toEqual([{ firmId: f.firm.id, kind: 'DOCUMENT', count: 1 }]);
+    for (const k of [oldOrphan, youngOrphan, unfinished]) expect(await exists(k)).toBe(true);
+    expect(await unscoped.pendingUpload.count({ where: { firmId: f.firm.id } })).toBe(1);
+
+    const real = await jobs.reconcile({ firmIds: [f.firm.id] });
+    expect(real.deleted).toBe(2);
+    expect(await exists(oldOrphan)).toBe(false);
+    expect(await exists(unfinished)).toBe(false);
+    expect(await exists(youngOrphan)).toBe(true);
+    expect(await exists(await keyOf(kept.id))).toBe(true);
+    expect(await unscoped.pendingUpload.count({ where: { firmId: f.firm.id } })).toBe(0);
+
+    // Recorded for the console: Operations shows it; Needs attention flags the missing file.
+    const o = await ops.operations();
+    expect(o.storageCheck).toMatchObject({
+      dryRun: false,
+      status: 'ok',
+      orphans: 2,
+      deleted: 2,
+      missingTotal: 1,
+      missing: [{ firmSlug: f.slug, kind: 'DOCUMENT', count: 1 }],
+    });
+    expect(JSON.stringify(o.storageCheck)).not.toContain('letter');
+    const item = (await ops.attention()).find((i) => i.kind === 'STORAGE_CHECK');
+    expect(item).toMatchObject({
+      level: 'CHECK',
+      title: 'Stored files missing: 1',
+      href: '/operations',
+    });
+
+    // Again: nothing more to delete.
+    expect((await jobs.reconcile({ firmIds: [f.firm.id] })).orphans).toEqual([]);
+    await storage.delete(youngOrphan);
+  });
+
+  it('logos, imports and exports on record are kept; a replaced logo’s old file goes', async () => {
+    const jobs = app.get(StorageJobsService);
+    const f = await h.newFirm();
+    const logo = await f.admin.upload('/firm/logo', {}, png);
+    expect(logo.status, JSON.stringify(logo.body)).toBe(201);
+    const firm = await unscoped.firm.findUniqueOrThrow({ where: { id: f.firm.id } });
+    const [, firmId, name, ext] = /^\/logos\/([^/]+)\/([^.]+)\.(\w+)$/.exec(firm.logoUrl!)!;
+    const key = `${firmId}/branding/${name}.${ext}`;
+    await age(key, 3);
+    const r = await jobs.reconcile({ firmIds: [f.firm.id] });
+    expect(r.orphans).toEqual([]);
+    expect(r.missing).toEqual([]);
+    expect(await exists(key)).toBe(true);
+    // Replaced: the old file is deleted at once (retried if storage fails).
+    await f.admin.upload('/firm/logo', {}, png);
+    expect(await exists(key)).toBe(false);
   });
 });

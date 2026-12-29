@@ -61,6 +61,7 @@ const KIND_ORDER: OpsAttentionItem['kind'][] = [
   'EMAIL',
   'PAYMENT_FAILED',
   'RENEWAL_GUARD',
+  'STORAGE_CHECK',
   'NO_WORK',
   'QUIET_TRIAL',
   'FAILED_JOBS',
@@ -295,6 +296,28 @@ export class OpsReadService implements OnModuleDestroy {
       name: f.name,
       slug: f.slug,
     });
+
+    // The latest real storage check: rows missing their file, or the check failed.
+    const check = await this.db.storageCheck.findFirst({
+      where: { dryRun: false, status: { in: ['ok', 'failed'] } },
+      orderBy: { startedAt: 'desc' },
+    });
+    if (check?.status === 'failed' || check?.missingTotal)
+      items.push({
+        kind: 'STORAGE_CHECK',
+        level: 'CHECK',
+        title:
+          check.status === 'failed'
+            ? 'Storage check failed'
+            : `Stored files missing: ${check.missingTotal}`,
+        detail:
+          check.status === 'failed'
+            ? `${formatDateTime(check.startedAt)} · see Operations`
+            : `${formatDateTime(check.startedAt)} · rows whose file isn't in storage; see Operations`,
+        firm: null,
+        href: '/operations',
+        at: check.startedAt.toISOString(),
+      });
 
     // Backups: none good in 26 hours, or the latest one failed.
     const okAt = lastOk ? (lastOk.finishedAt ?? lastOk.startedAt) : null;
@@ -1005,7 +1028,7 @@ export class OpsReadService implements OnModuleDestroy {
   async operations(now = new Date()): Promise<OpsOperations> {
     const today = lagosDateKey(now);
     const from = lagosInstant(addDays(today, -29), '00:00');
-    const [email, perDay, backups] = await Promise.all([
+    const [email, perDay, backups, check] = await Promise.all([
       this.emailUsage.today(now),
       this.db.$queryRaw<{ day: string; sent: bigint; failed: bigint }[]>`
         select to_char(created_at at time zone 'Africa/Lagos', 'YYYY-MM-DD') as day,
@@ -1015,7 +1038,19 @@ export class OpsReadService implements OnModuleDestroy {
         where channel = 'EMAIL' and created_at >= ${from}
         group by 1`,
       this.db.backupRun.findMany({ orderBy: { startedAt: 'desc' }, take: 14 }),
+      this.db.storageCheck.findFirst({ orderBy: { startedAt: 'desc' } }),
     ]);
+    const missing = (check?.missing ?? []) as {
+      firmId: string;
+      kind: 'DOCUMENT' | 'LOGO' | 'IMPORT' | 'EXPORT';
+      count: number;
+    }[];
+    const missingSlugs = missing.length
+      ? await this.db.firm.findMany({
+          where: { id: { in: missing.map((m) => m.firmId) } },
+          select: { id: true, slug: true },
+        })
+      : [];
     const days = Array.from({ length: 30 }, (_, i) => {
       const date = addDays(today, i - 29);
       const d = perDay.find((r) => r.day === date);
@@ -1066,6 +1101,25 @@ export class OpsReadService implements OnModuleDestroy {
         finishedAt: b.finishedAt?.toISOString() ?? null,
         error: b.error,
       })),
+      storageCheck: check
+        ? {
+            dryRun: check.dryRun,
+            status: check.status as 'running' | 'ok' | 'failed',
+            objects: check.objects,
+            orphans: check.orphans,
+            orphanBytes: Number(check.orphanBytes),
+            deleted: check.deleted,
+            missingTotal: check.missingTotal,
+            missing: missing.map((m) => ({
+              firmSlug: missingSlugs.find((s) => s.id === m.firmId)?.slug ?? null,
+              kind: m.kind,
+              count: m.count,
+            })),
+            startedAt: check.startedAt.toISOString(),
+            finishedAt: check.finishedAt?.toISOString() ?? null,
+            error: check.error,
+          }
+        : null,
     };
   }
 

@@ -16,6 +16,7 @@ import {
   HearingsQuery,
   InvoicesQuery,
 } from '@gaskiya/shared';
+import { clearUpload, recordUpload } from '../storage/pending-uploads.js';
 import type { Queue } from 'bullmq';
 import type { z } from 'zod';
 import { auditFirm } from '../audit/audit.js';
@@ -322,6 +323,7 @@ export class ExportsService {
       }
     });
     const key = `exports/${e.firmId}/${e.id}.xlsx`;
+    await recordUpload(db, e.firmId, key, 'EXPORT');
     await this.storage.put(
       key,
       file,
@@ -339,9 +341,11 @@ export class ExportsService {
         expiresAt: new Date(now.getTime() + EXPORT_KEEP_HOURS * HOUR_MS),
       },
     });
+    await clearUpload(db, key);
     if (!count) {
-      // Another run finished it first: keep theirs.
-      await this.storage.delete(key);
+      // Another run finished it first, or it was marked failed meanwhile. The key is the same
+      // for every run of this export, so the file isn't deleted here (it may be the finished
+      // one's): a file no row points at is deleted by the weekly storage check.
       return { status: 'not-open' };
     }
     if (e.kind !== 'EVERYTHING' && rows > EXPORT_NOTIFY_ROWS) await this.tellAdmins(e, rows);

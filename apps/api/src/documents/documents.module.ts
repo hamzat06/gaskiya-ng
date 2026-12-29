@@ -11,17 +11,19 @@ import { StorageJobsService } from './storage-jobs.service.js';
 import { StorageProcessor } from './storage.processor.js';
 import { VirusScanService } from './virus-scan.service.js';
 
-/** Storage jobs, Lagos time: the weekly 95% reminder; the trial-end storage check (daily). */
+/**
+ * Storage jobs, Lagos time: the weekly 95% reminder (Monday 09:00), the trial-end storage check
+ * (daily 09:00) and the storage check against the database (Sunday 03:30).
+ */
 const STORAGE_SCHEDULES: [string, string][] = [
   ['storage-full-reminder', '0 9 * * 1'],
   ['storage-trial-check', '0 9 * * *'],
+  ['storage-reconcile', '30 3 * * 0'],
 ];
 
 @Module({
-  imports: [
-    BullModule.registerQueue({ name: QUEUES.documents }),
-    BullModule.registerQueue({ name: QUEUES.storage }),
-  ],
+  // The storage queue comes from the global StorageModule.
+  imports: [BullModule.registerQueue({ name: QUEUES.documents })],
   controllers: [DocumentsController, FilesController],
   providers: [
     DocumentsService,

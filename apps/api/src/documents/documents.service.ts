@@ -31,6 +31,7 @@ import { StorageService } from '../storage/storage.service.js';
 import { checkFile } from './file-check.js';
 import { createFileToken } from './file-links.js';
 import { usedBytes, warnLevel } from './storage-limits.js';
+import { clearUpload, recordUpload } from '../storage/pending-uploads.js';
 import { VirusScanService } from './virus-scan.service.js';
 
 const documentSelect = {
@@ -133,6 +134,7 @@ export class DocumentsService {
 
     const fileName = cleanFileName(file.originalname, checked.ext);
     const storageKey = `${me.firmId}/${caseId}/${randomUUID()}`;
+    await recordUpload(this.prisma.db, me.firmId, storageKey, 'DOCUMENT');
     await this.storage.put(storageKey, file.buffer, checked.mime);
 
     let row: DocumentRow;
@@ -172,6 +174,7 @@ export class DocumentsService {
           select: documentSelect,
         });
         await tx.case.update({ where: { id: caseId }, data: { updatedAt: new Date() } });
+        await clearUpload(tx, storageKey);
         await auditFirm(tx, {
           action: 'document.uploaded',
           entity: 'document',
@@ -181,7 +184,12 @@ export class DocumentsService {
         return created;
       });
     } catch (e) {
-      await this.storage.delete(storageKey).catch(() => undefined);
+      // Not saved: the file goes (retried if storage fails); the intent goes with it, or stays
+      // for the storage check when the delete had to be retried.
+      await this.storage.delete(storageKey).then(
+        () => clearUpload(this.prisma.db, storageKey),
+        () => this.storage.deleteOrRetry(storageKey),
+      );
       throw e;
     }
 

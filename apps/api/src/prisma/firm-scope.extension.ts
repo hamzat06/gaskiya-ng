@@ -49,6 +49,7 @@ export const FIRM_OWNED_MODELS = new Set<string>([
   'AuditLog',
   'DataImport',
   'DataExport',
+  'PendingUpload',
 ]);
 
 export const SHARED_MODELS = new Set<string>([
@@ -74,6 +75,8 @@ export const SYSTEM_MODELS = new Set<string>([
   // Whole-platform KPI history for the console (no firm data).
   'MetricSnapshot',
   'BackupRun',
+  // The weekly storage check's results (counts and firm ids only).
+  'StorageCheck',
 ]);
 
 const INSERT_ONLY_MODELS = new Set<string>(['AuditLog', 'OperatorAuditLog']);

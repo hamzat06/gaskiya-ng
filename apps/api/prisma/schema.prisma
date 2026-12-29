@@ -345,6 +345,7 @@ model Firm {
   judgesAdded          Judge[]
   dataImports          DataImport[]
   dataExports          DataExport[]
+  pendingUploads       PendingUpload[]
 
   @@index([purgeAfter])
   @@map("firms")
@@ -1260,6 +1261,53 @@ model OperatorAuditLog {
 }
 
 /// One nightly (or `backup:now`) backup attempt, for the console's Operations screen.
+enum StoredFileKind {
+  DOCUMENT
+  LOGO
+  IMPORT
+  EXPORT
+}
+
+/// A file about to be written to private storage, recorded before the write (decided 29 Dec
+/// 2026). Removed once the file's own row (document, logo, import or export) is saved, or the
+/// write is undone and its file deleted. One left behind marks a write that didn't finish: the
+/// weekly storage check deletes its file once it is 24 hours old.
+model PendingUpload {
+  id         String         @id @default(uuid(7)) @db.Uuid
+  firmId     String         @map("firm_id") @db.Uuid
+  storageKey String         @unique @map("storage_key")
+  kind       StoredFileKind
+  createdAt  DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Restrict)
+
+  @@index([firmId])
+  @@index([createdAt])
+  @@map("pending_uploads")
+}
+
+/// The weekly storage check: private storage compared with the database (decided 29 Dec 2026).
+/// Counts, kinds and firm ids only; never a file name.
+model StorageCheck {
+  id           String    @id @default(uuid(7)) @db.Uuid
+  dryRun       Boolean   @map("dry_run")
+  status       String // running | ok | failed
+  objects      Int       @default(0)
+  /// Files in storage with no row, older than 24 hours.
+  orphans      Int       @default(0)
+  orphanBytes  BigInt    @default(0) @map("orphan_bytes")
+  deleted      Int       @default(0)
+  /// Rows whose file is missing: [{ firmId, kind, count }], at most 50 entries.
+  missing      Json      @default("[]")
+  missingTotal Int       @default(0) @map("missing_total")
+  error        String?
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz(3)
+
+  @@index([startedAt])
+  @@map("storage_checks")
+}
+
 model BackupRun {
   id         String    @id @default(uuid(7)) @db.Uuid
   /// gaskiya-2026-12-28.dump.enc

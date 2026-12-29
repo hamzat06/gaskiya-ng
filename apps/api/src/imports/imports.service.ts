@@ -13,6 +13,7 @@ import {
   PROBLEM_COLUMN,
   TEMPLATE_SHEETS,
 } from '@gaskiya/shared';
+import { clearUpload, recordUpload } from '../storage/pending-uploads.js';
 import type { Queue } from 'bullmq';
 import { auditFirm } from '../audit/audit.js';
 import { currentMember } from '../common/context/current-member.js';
@@ -101,6 +102,7 @@ export class ImportsService {
     if (!isZip || !/\.xlsx$/i.test(file.originalname)) throw notXlsx();
 
     const fileKey = `imports/${me.firmId}/${randomUUID()}.xlsx`;
+    await recordUpload(this.prisma.db, me.firmId, fileKey, 'IMPORT');
     await this.storage.put(fileKey, file.buffer, XLSX_TYPE);
     let row: DataImport;
     try {
@@ -126,6 +128,7 @@ export class ImportsService {
             expiresAt: new Date(Date.now() + IMPORT_KEEP_DAYS * DAY_MS),
           },
         });
+        await clearUpload(tx, fileKey);
         await auditFirm(tx, {
           action: 'import.uploaded',
           entity: 'import',
@@ -135,7 +138,10 @@ export class ImportsService {
         return created;
       });
     } catch (e) {
-      await this.storage.delete(fileKey).catch(() => undefined);
+      await this.storage.delete(fileKey).then(
+        () => clearUpload(this.prisma.db, fileKey),
+        () => this.storage.deleteOrRetry(fileKey),
+      );
       throw e;
     }
     await this.queue
