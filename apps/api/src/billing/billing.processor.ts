@@ -93,7 +93,9 @@ export class BillingProcessor extends WorkerHost {
         this.logger.error(`founding check failed for ${f.id}: ${(e as Error).message}`);
       }
     }
-    // SPEC "Founding firms": step-down notices, and the renewal on the right tier.
+    failed += await this.guardAll(now, pauseMs);
+    // SPEC "Founding firms": step-down notices, and the renewal on the right tier. After the
+    // guard, so a reprice it queues never finds the guard holding the firm's lease.
     // Unscoped on purpose: finds the firms, then acts as each.
     const founding = await this.prisma.unscoped.firm.findMany({
       where: { isFoundingMember: true, subscriptionStatus: 'ACTIVE' },
@@ -107,7 +109,6 @@ export class BillingProcessor extends WorkerHost {
         this.logger.error(`founding step-down check failed for ${f.id}: ${(e as Error).message}`);
       }
     }
-    failed += await this.guardAll(now, pauseMs);
     // Trial tips after statuses are current, so a trial that just ended gets none.
     const welcome = await this.welcome.sendDue(now);
     if (failed) throw new Error(`${failed} firm(s) failed; retrying`);
@@ -147,6 +148,12 @@ export class BillingProcessor extends WorkerHost {
         if (g.result === 'resolved') n.resolved++;
         if (g.result === 'warned') n.warnings++;
       } catch (e) {
+        // Busy: a renewal move for this firm is running now. Guard it through billing-reprice,
+        // whose first step is this guard and which retries with backoff.
+        if (e instanceof RenewalBusyError) {
+          await this.billing.queueReprice(f.id);
+          continue;
+        }
         n.failed++;
         this.logger.error(`renewal guard failed for ${f.id}: ${(e as Error).message}`);
       }
