@@ -13,7 +13,15 @@ import { markFounding } from '../../src/billing/founding.js';
 import { PaymentsService } from '../../src/billing/payments.service.js';
 import { runAsFirm } from '../../src/common/context/request-context.js';
 import { configureApp } from '../../src/configure-app.js';
+import {
+  BILLING_SCHEDULES,
+  GUARD_BACKOFF,
+  GUARD_JOB_OPTIONS,
+  guardBackoffMs,
+  GuardRunFailedError,
+} from '../../src/billing/guard-schedule.js';
 import { QUEUES } from '../../src/jobs/queues.js';
+import { OpsReadService } from '../../src/ops/ops-read.service.js';
 import type { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers } from '../helpers/firms.js';
@@ -269,5 +277,101 @@ describe('Renewal guard: never two Paystack subscriptions on one payment date', 
     expect(fake.liveFor(f.customer)).toHaveLength(1);
     // The lease is released: the next move runs.
     expect(await runAsFirm(as, () => billing.syncRenewal())).toBe('up to date');
+  });
+});
+
+describe('Renewal guard runs: retries, a second run at 12:15, an alert when a run fails', () => {
+  /** Waits for a queued job to reach one of `states`. */
+  async function until(id: string, states: string[]) {
+    for (let i = 0; i < 100; i++) {
+      const j = await queue.getJob(id);
+      const state = j ? await j.getState() : 'missing';
+      if (states.includes(state)) return j!;
+      await new Promise((r) => setTimeout(r, 100));
+    }
+    throw new Error(`job ${id} never reached ${states.join('/')}`);
+  }
+
+  it('retries after 1, 5, 15, 30 and 60 minutes; scheduled at 00:15 and 12:15 Lagos', async () => {
+    expect([1, 2, 3, 4, 5].map((n) => guardBackoffMs(n) / 60_000)).toEqual([1, 5, 15, 30, 60]);
+    expect(GUARD_JOB_OPTIONS).toEqual({ attempts: 6, backoff: { type: GUARD_BACKOFF } });
+    expect(BILLING_SCHEDULES).toEqual([
+      { name: 'billing-daily', pattern: '15 0 * * *' },
+      { name: 'billing-guard', pattern: '15 12 * * *' },
+    ]);
+
+    // The worker uses the schedule: a guard run that fails waits 1 minute for its first retry.
+    await paying();
+    fake.failListing = true;
+    try {
+      const job = await queue.add(
+        'billing-guard',
+        {},
+        { ...GUARD_JOB_OPTIONS, jobId: `g-${Date.now()}` },
+      );
+      const before = Date.now();
+      const delayed = await until(job.id!, ['delayed']);
+      expect(delayed.attemptsMade).toBe(1);
+      expect(delayed.failedReason).toMatch(/^Renewal guard: \d+ firm\(s\) failed; retrying$/);
+      const runsAt = delayed.timestamp + delayed.delay;
+      expect(runsAt - before).toBeGreaterThan(55_000);
+      expect(runsAt - before).toBeLessThan(65_000);
+      await delayed.remove();
+    } finally {
+      fake.failListing = false;
+    }
+  });
+
+  it('billing-guard (12:15) is the same guard: it resolves a double close to its date', async () => {
+    const f = await stuck();
+    dueIn(f, 20 * HOUR);
+    expect(await jobs.process({ name: 'billing-guard', data: {} } as never)).toEqual({
+      result: 'guarded',
+    });
+    expect(fake.liveFor(f.customer)).toEqual([expect.objectContaining({ code: f.newCode })]);
+    // Idempotent: running it again changes nothing.
+    expect(await jobs.guardRun()).toEqual({ result: 'guarded' });
+    expect(fake.liveFor(f.customer)).toHaveLength(1);
+  });
+
+  it('a run that fails after its retries alerts Sentry and is Urgent in Needs attention until a guard run finishes', async () => {
+    const ops = app.get(OpsReadService, { strict: false });
+    const alert = vi.spyOn(jobs, 'guardDidntRun');
+    await paying();
+    fake.failListing = true;
+    let id: string;
+    try {
+      // The last try (attempts: 1 here, 6 when scheduled).
+      const job = await queue.add(
+        'billing-guard',
+        {},
+        { attempts: 1, backoff: { type: GUARD_BACKOFF }, jobId: `g-last-${Date.now()}` },
+      );
+      id = job.id!;
+      await until(id, ['failed']);
+    } finally {
+      fake.failListing = false;
+    }
+    for (let i = 0; i < 50 && !alert.mock.calls.length; i++)
+      await new Promise((r) => setTimeout(r, 100));
+    expect(alert).toHaveBeenCalledWith(expect.objectContaining({ id, name: 'billing-guard' }));
+
+    const items = await ops.attention();
+    const down = items.find((i) => i.kind === 'GUARD_DOWN');
+    expect(down).toMatchObject({ level: 'URGENT', href: '/operations' });
+    expect(down!.title).toMatch(/^Renewal guard didn't run: /);
+    expect(items.indexOf(down!)).toBeLessThan(
+      items.findIndex((i) => i.level === 'CHECK') === -1
+        ? Infinity
+        : items.findIndex((i) => i.level === 'CHECK'),
+    );
+
+    // Any other failure of a job doesn't count as the guard not running.
+    expect(new GuardRunFailedError(2).message).toBe('Renewal guard: 2 firm(s) failed; retrying');
+
+    // A guard run that finishes clears it.
+    const ok = await queue.add('billing-guard', {}, { attempts: 1, jobId: `g-ok-${Date.now()}` });
+    await until(ok.id!, ['completed']);
+    expect((await ops.attention()).some((i) => i.kind === 'GUARD_DOWN')).toBe(false);
   });
 });

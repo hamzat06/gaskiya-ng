@@ -36,6 +36,7 @@ import { env } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 import { SIGN_IN_ACTION, WORK_ACTIONS, workWhere } from '../metrics/work-actions.js';
+import { GUARD_FAILED, GUARD_JOBS, guardDueAt } from '../billing/guard-schedule.js';
 import { QUEUES } from '../jobs/queues.js';
 import {
   COUNTED_EMAIL,
@@ -413,6 +414,10 @@ export class OpsReadService implements OnModuleDestroy {
         });
       }
     }
+
+    // A renewal guard run that failed after all its retries, with no guard run finished since.
+    const guardDown = await this.guardDidntRun(jobs);
+    if (guardDown) items.push(guardDown);
 
     // Failed jobs in 24 hours, one line for all queues.
     const since = now.getTime() - DAY;
@@ -921,6 +926,42 @@ export class OpsReadService implements OnModuleDestroy {
       guardAlerts: alerts.map((a) => ({ action: a.action, at: a.createdAt.toISOString() })),
       canExtendTrial: canExtendTrial(f, everPaid > 0),
       weeks,
+    };
+  }
+
+  /**
+   * "Renewal guard didn't run: {time}" (Urgent): the newest guard run (billing-daily at 00:15 or
+   * billing-guard at 12:15 Lagos) that failed after its retries, in the last 48 hours, unless a
+   * later guard run finished. Read from the failed and finished jobs in Redis.
+   */
+  async guardDidntRun(
+    failedByQueue: { queue: string; jobs: Job[] }[],
+    now = new Date(),
+  ): Promise<OpsAttentionItem | null> {
+    const since = now.getTime() - 2 * DAY;
+    const failed = (failedByQueue.find((q) => q.queue === QUEUES.billing)?.jobs ?? [])
+      .filter(
+        (j) =>
+          GUARD_JOBS.includes(j.name) &&
+          (j.failedReason ?? '').startsWith(GUARD_FAILED) &&
+          (j.finishedOn ?? 0) >= since,
+      )
+      .sort((a, b) => (b.finishedOn ?? 0) - (a.finishedOn ?? 0))[0];
+    if (!failed) return null;
+    const billing = this.queues.find((q) => q.name === QUEUES.billing)!;
+    const done = ((await billing.getCompleted(0, 199)) as Job[]).some(
+      (j) => GUARD_JOBS.includes(j.name) && (j.finishedOn ?? 0) > (failed.finishedOn ?? 0),
+    );
+    if (done) return null;
+    const due = guardDueAt(failed);
+    return {
+      kind: 'GUARD_DOWN',
+      level: 'URGENT',
+      title: `Renewal guard didn't run: ${formatDateTime(due)}`,
+      detail: `Gave up after ${failed.attemptsMade} tries · ${failed.failedReason ?? ''}`.trim(),
+      firm: null,
+      href: '/operations',
+      at: due.toISOString(),
     };
   }
 

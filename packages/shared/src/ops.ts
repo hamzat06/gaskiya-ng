@@ -224,6 +224,8 @@ export const OpsAttentionKind = z.enum([
   'GRACE',
   'PAYMENT_FAILED',
   'RENEWAL_GUARD',
+  /** A renewal guard run failed after all its retries (Urgent). */
+  'GUARD_DOWN',
   'QUIET_TRIAL',
   'NO_WORK',
   'FAILED_JOBS',

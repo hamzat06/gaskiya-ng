@@ -7,6 +7,7 @@ import { MembershipsModule } from '../memberships/memberships.module.js';
 import { BillingController } from './billing.controller.js';
 import { BillingProcessor } from './billing.processor.js';
 import { BillingService } from './billing.service.js';
+import { BILLING_SCHEDULES, GUARD_JOB_OPTIONS } from './guard-schedule.js';
 import { FirmEnquiriesController, PublicEnquiriesController } from './enquiries.controller.js';
 import { EnquiriesService } from './enquiries.service.js';
 import { PaymentsService } from './payments.service.js';
@@ -33,13 +34,18 @@ import { WelcomeEmailsService } from './welcome-emails.service.js';
 export class BillingModule implements OnApplicationBootstrap {
   constructor(@InjectQueue(QUEUES.billing) private readonly queue: Queue) {}
 
-  /** Daily at 00:15 Lagos, just after midnight, so trials end on the right day. Tests call it directly. */
+  /**
+   * Daily at 00:15 Lagos, just after midnight, so trials end on the right day; the renewal guard
+   * again at 12:15 (guard-schedule.ts). Tests call them directly.
+   */
   async onApplicationBootstrap() {
     if (env().NODE_ENV === 'test') return;
-    await this.queue.upsertJobScheduler(
-      'billing-daily',
-      { pattern: '15 0 * * *', tz: 'Africa/Lagos' },
-      { name: 'billing-daily', data: {} },
-    );
+    for (const { name, pattern } of BILLING_SCHEDULES) {
+      await this.queue.upsertJobScheduler(
+        name,
+        { pattern, tz: 'Africa/Lagos' },
+        { name, data: {}, opts: GUARD_JOB_OPTIONS },
+      );
+    }
   }
 }

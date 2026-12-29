@@ -8,6 +8,13 @@ import { QUEUES } from '../jobs/queues.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BillingService, RenewalBusyError } from './billing.service.js';
 import { FAKE_CUSTOMER_PREFIX } from './fake.driver.js';
+import {
+  GUARD_BACKOFF,
+  GUARD_JOBS,
+  guardBackoffMs,
+  guardDueAt,
+  GuardRunFailedError,
+} from './guard-schedule.js';
 import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 /** Between firms in the renewal guard sweep (none in tests, which call the job directly). */
@@ -18,7 +25,13 @@ const GUARD_PAUSE_MS = env().NODE_ENV === 'test' ? 0 : 250;
  * brought up to date, asking Paystack about renewals we haven't heard of. Then the trial welcome
  * tips (day 1, 3 and 7). Idempotent.
  */
-@Processor(QUEUES.billing)
+@Processor(QUEUES.billing, {
+  settings: {
+    // The guard runs retry after 1, 5, 15, 30 and 60 minutes; other jobs keep the default backoff.
+    backoffStrategy: (attemptsMade: number, type?: string) =>
+      type === GUARD_BACKOFF ? guardBackoffMs(attemptsMade) : 0,
+  },
+})
 export class BillingProcessor extends WorkerHost {
   private readonly logger = new Logger(BillingProcessor.name);
 
@@ -32,6 +45,7 @@ export class BillingProcessor extends WorkerHost {
 
   async process(job: Job): Promise<unknown> {
     if (job.name === 'billing-daily') return this.daily();
+    if (job.name === 'billing-guard') return this.guardRun();
     if (job.name === 'billing-reprice')
       return this.reprice((job.data as { firmId: string }).firmId);
     throw new Error(`Unknown job ${job.name}`);
@@ -93,7 +107,7 @@ export class BillingProcessor extends WorkerHost {
         this.logger.error(`founding check failed for ${f.id}: ${(e as Error).message}`);
       }
     }
-    failed += await this.guardAll(now, pauseMs);
+    const guardFailed = await this.guardAll(now, pauseMs);
     // SPEC "Founding firms": step-down notices, and the renewal on the right tier. After the
     // guard, so a reprice it queues never finds the guard holding the firm's lease.
     // Unscoped on purpose: finds the firms, then acts as each.
@@ -111,8 +125,18 @@ export class BillingProcessor extends WorkerHost {
     }
     // Trial tips after statuses are current, so a trial that just ended gets none.
     const welcome = await this.welcome.sendDue(now);
+    // The guard's own failures come first: they decide the alert when retries run out.
+    if (guardFailed)
+      throw new GuardRunFailedError(guardFailed, failed ? ` (and ${failed} other)` : '');
     if (failed) throw new Error(`${failed} firm(s) failed; retrying`);
     return { checked: firms.length, changed, welcomeSent: welcome.sent };
+  }
+
+  /** billing-guard: the second guard run of the day, at 12:15 Lagos. Same rules; idempotent. */
+  async guardRun(now = new Date(), pauseMs = GUARD_PAUSE_MS) {
+    const failed = await this.guardAll(now, pauseMs);
+    if (failed) throw new GuardRunFailedError(failed);
+    return { result: 'guarded' };
   }
 
   /**
@@ -170,5 +194,20 @@ export class BillingProcessor extends WorkerHost {
     if (!job || job.attemptsMade < (job.opts.attempts ?? 1)) return;
     this.logger.error(`${job.name} failed after ${job.attemptsMade} attempts: ${error.message}`);
     Sentry.captureException(error, { tags: { area: 'billing', job: job.name } });
+    if (GUARD_JOBS.includes(job.name) && error instanceof GuardRunFailedError)
+      this.guardDidntRun(job);
+  }
+
+  /**
+   * A whole guard run failed after its retries: an urgent Sentry alert (the console's Needs
+   * attention shows it too, read from the failed job).
+   */
+  guardDidntRun(job: Pick<Job, 'id' | 'name' | 'timestamp' | 'failedReason'>) {
+    const due = guardDueAt(job).toISOString();
+    Sentry.captureMessage(`Renewal guard didn't run: ${due}`, {
+      level: 'fatal',
+      tags: { area: 'billing', step: 'renewal-guard', job: job.name },
+      extra: { due, reason: job.failedReason },
+    });
   }
 }
