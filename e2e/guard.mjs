@@ -42,6 +42,12 @@ const RULES = [
     /\/private\/tmp|\/Users\/|scratchpad|\/tmp\//,
     'use OUTPUT, SHOTS, FILES or REPO from lib/stack.mjs',
   ],
+  [
+    // A relative path lands wherever the check runs from: in the repo, beside the checks.
+    'a relative output path',
+    /\bpath:\s*['"`](?!\$\{)/,
+    'start it with SHOTS, OUTPUT or screensDir() from lib/stack.mjs',
+  ],
 ];
 
 // guard.mjs and run.mjs are the harness itself (run.mjs starts each check as its own process).

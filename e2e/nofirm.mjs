@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { WEB, API, HOST, WEB_RE, LOG, launch } from './lib/stack.mjs';
+import { WEB, API, HOST, WEB_RE, LOG, SHOTS, launch } from './lib/stack.mjs';
 
 const run = Date.now().toString(36);
 const password = 'blue harbour lantern 42';
@@ -81,7 +81,7 @@ try {
     await sendInvite(adminB, P.email, 'STAFF', B.slug);
     await page.reload();
     ok(`${tag}: the new invite is listed`, await seen(page.getByRole('button', { name: `Join ${B.firm} as Staff` })));
-    await page.screenshot({ path: `shots/nofirm-${tag}.png` });
+    await page.screenshot({ path: `${SHOTS}nofirm-${tag}.png` });
     if (tag === 'desk') {
       await page.getByRole('button', { name: 'Create a firm' }).click();
       await page.waitForURL(/\/signup\?.*add-firm=1/);

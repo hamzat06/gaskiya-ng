@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { WEB, HOST, LOG, launch } from './lib/stack.mjs';
+import { WEB, HOST, LOG, SHOTS, launch } from './lib/stack.mjs';
 
 const run = Date.now().toString(36);
 const password = 'blue harbour lantern 42';
@@ -49,11 +49,11 @@ try {
     await page.goto(`${WEB}/`);
     await page.getByRole('navigation', { name: 'Footer' }).getByRole('link', { name: 'Help' }).click();
     ok(`${tag}: footer Help link opens /help`, await seen(page.getByRole('heading', { name: 'Help', level: 1 })));
-    await page.screenshot({ path: `shots/help-index-${tag}.png` });
+    await page.screenshot({ path: `${SHOTS}help-index-${tag}.png` });
     await page.getByRole('link', { name: /Several firms and accounts/ }).click();
     ok(`${tag}: article opens`, await seen(page.getByRole('heading', { name: 'Several firms and accounts', level: 1 })));
     ok(`${tag}: no sideways scroll`, await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth));
-    await page.screenshot({ path: `shots/help-article-${tag}.png`, fullPage: true });
+    await page.screenshot({ path: `${SHOTS}help-article-${tag}.png`, fullPage: true });
   }
   const page = await (await browser.newContext()).newPage();
   await signup(page, A);
