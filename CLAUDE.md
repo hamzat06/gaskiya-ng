@@ -14,6 +14,9 @@ its auth or invite code: those are the parts the rebuild fixes.
   acceptance boxes now pass and how you checked them.
 - Build nothing from a later phase. New ideas go in `LATER.md`, not in code.
 - Small commits with clear messages. Never commit `.env` files or secrets.
+- Nothing the project depends on lives outside the repo: no scripts, checks, fixtures or helpers in `/tmp` or a
+  scratchpad. Browser checks live in `e2e/` (`pnpm e2e`, e2e/README.md); a one-off throwaway script may sit in a
+  scratchpad only while it is being used and must never be needed again.
 - Before saying a task is done, run typecheck, lint and tests for the apps you touched.
 - Commit with `scripts/commit.sh "message" [API test paths | all]`: it runs `scripts/check.sh` (lint,
   typecheck, tests) and stops on the first failure. The `.githooks/pre-commit` hook (installed by
@@ -135,6 +138,8 @@ gaskiya-ng/
 - Test files run in parallel (4 workers locally, `TEST_WORKERS` to change; CI: 3 shards × 2). Each worker has its own
   copy of the test database (`<name>_w<N>_test`), Redis prefix and file folder (`test/helpers/workers.ts`). Wait for an
   email with `waitForEmail` (test/helpers/mail.ts), not a fixed sleep; keep a fixed wait only to show nothing was sent.
+- Browser checks (`e2e/`, run with `pnpm e2e`) may only touch a database ending in `_e2e_test`: everything goes
+  through `e2e/lib/stack.mjs`, and `e2e/guard.mjs` (in `pnpm lint`) refuses anything else.
 - Browser checks run against their own stack and database (`pnpm dev:e2e`, `gaskiya_e2e_test`, web
   http://gaskiya-e2e.localhost:3200, API :4200, console :3300), never the developer's database and never the API
   tests' one (it is emptied on every run). `GET /health` shows `databaseName` in development and test; check it

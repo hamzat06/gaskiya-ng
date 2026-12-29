@@ -14,6 +14,8 @@
     "build:shared": "pnpm --filter @gaskiya/shared build",
     "dev:e2e": "docker compose up -d --wait && pnpm build:shared && node scripts/dev-e2e.mjs",
     "e2e:reset": "node scripts/e2e-reset.mjs",
+    "e2e": "node e2e/run.mjs",
+    "e2e:install": "pnpm --filter @gaskiya/e2e exec playwright install chromium",
     "dev:api": "pnpm build:shared && pnpm --filter @gaskiya/api dev",
     "dev:web": "pnpm build:shared && pnpm --filter @gaskiya/web dev",
     "build:api": "pnpm build:shared && pnpm --filter @gaskiya/api build",

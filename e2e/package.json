@@ -1,0 +1,14 @@
+{
+  "name": "@gaskiya/e2e",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser checks against the e2e stack (pnpm dev:e2e). See README.md.",
+  "scripts": {
+    "lint": "node guard.mjs",
+    "check": "node run.mjs"
+  },
+  "dependencies": {
+    "playwright": "1.66.1"
+  }
+}

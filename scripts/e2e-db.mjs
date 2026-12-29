@@ -29,7 +29,8 @@ export const E2E_STACK = {
 };
 export const E2E_WEB = `http://${E2E_STACK.domain}:${E2E_STACK.webPort}`;
 export const E2E_API = `http://api.${E2E_STACK.domain}:${E2E_STACK.apiPort}`;
-export const E2E_OPS = `http://localhost:${E2E_STACK.opsPort}`;
+// Console cookies are host-only, and host-only cookies ignore the port: its own host, never localhost.
+export const E2E_OPS = `http://ops.${E2E_STACK.domain}:${E2E_STACK.opsPort}`;
 /** The stack's console output, which the browser checks read codes and links from. */
 export const E2E_OUTPUT_DIR = join(root, 'e2e/.output');
 export const E2E_STACK_LOG = join(E2E_OUTPUT_DIR, 'stack.log');

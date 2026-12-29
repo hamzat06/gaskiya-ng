@@ -24,7 +24,7 @@ database, ports, domain (so not the sign-in cookies), Redis prefix, file folder 
 | Web, main site      | http://gaskiya.localhost:3000           | http://gaskiya-e2e.localhost:3200                  |
 | Web, a firm         | http://myfirm.gaskiya.localhost:3000    | http://myfirm.gaskiya-e2e.localhost:3200           |
 | API (`/health`)     | http://api.gaskiya.localhost:4000       | http://api.gaskiya-e2e.localhost:4200              |
-| Operator console    | http://localhost:3100                   | http://localhost:3300                              |
+| Operator console    | http://ops.gaskiya.localhost:3100       | http://ops.gaskiya-e2e.localhost:3300              |
 | Redis prefix, files | `gaskiya`, `apps/api/.storage`          | `gaskiya-e2e`, `apps/api/.storage-e2e`             |
 | Build folders       | `apps/api/dist`, `.next`                | `apps/api/dist-e2e`, `.next-e2e`                   |
 
@@ -38,6 +38,7 @@ new firm) is gone at the next browser run. `pnpm dev:e2e` makes `gaskiya_e2e_tes
 and the test console operator, then starts the stack. Its console output also goes to
 `e2e/.output/stack.log`, where the checks read codes and links. `GET /health` shows `databaseName`
 in development and test, so each check confirms it is on the right one before it starts.
+Running the checks: [e2e/README.md](e2e/README.md) (`pnpm e2e`).
 
 |                     | Where                                                                                                      |
 | ------------------- | ---------------------------------------------------------------------------------------------------------- |
