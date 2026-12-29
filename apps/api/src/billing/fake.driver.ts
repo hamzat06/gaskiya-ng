@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { PaymentsDriver, ProviderSubscription, VerifiedCharge } from './payments.types.js';
-import { planCodeOverride } from './plan-code-source.js';
-import { ALL_PLAN_KEYS, type PlanKey } from './plan-codes.js';
+import { packCodeOverride, planCodeOverride } from './plan-code-source.js';
+import { ALL_PACK_KEYS, ALL_PLAN_KEYS, type PackKey, type PlanKey } from './plan-codes.js';
 
 /** Customer codes this driver makes. Paystack never issues one like it. */
 export const FAKE_CUSTOMER_PREFIX = 'CUS_fake_';
@@ -54,6 +54,15 @@ export class FakePaymentsDriver implements PaymentsDriver {
     return new Set(await Promise.all(ALL_PLAN_KEYS.map((k) => this.planCode(k))));
   }
 
+  /** e.g. PLN_fake_PACK_25GB_MONTHLY. */
+  packPlanCode(k: PackKey): Promise<string> {
+    return Promise.resolve(packCodeOverride(k) ?? `PLN_fake_${k.size}_${k.interval}`);
+  }
+
+  async knownPackCodes(): Promise<Set<string>> {
+    return new Set(await Promise.all(ALL_PACK_KEYS.map((k) => this.packPlanCode(k))));
+  }
+
   initialize(p: Parameters<PaymentsDriver['initialize']>[0]) {
     this.checkouts.set(p.reference, { email: p.email, amountKobo: p.amountKobo, outcome: null });
     const url = new URL(p.callbackUrl);
@@ -98,6 +107,12 @@ export class FakePaymentsDriver implements PaymentsDriver {
       return Promise.resolve('failed' as const);
     }
     this.charges.push({ reference: p.reference, amountKobo: p.amountKobo });
+    // Paystack can verify a saved-card charge by its reference too.
+    this.checkouts.set(p.reference, {
+      email: p.email,
+      amountKobo: p.amountKobo,
+      outcome: 'success',
+    });
     return Promise.resolve('success' as const);
   }
 

@@ -56,6 +56,23 @@ enum SubscriptionPaymentKind {
   NEW_PLAN
   UPGRADE
   RENEWAL
+  PACK_NEW
+  PACK_RENEWAL
+}
+
+enum StoragePackSize {
+  PACK_25GB
+  PACK_100GB
+}
+
+/// PENDING: being bought. ACTIVE: renews. NON_RENEWING: stopped, counts until paid_until.
+/// PAST_DUE: a renewal failed, counts until grace_until. ENDED: no longer counts.
+enum StoragePackStatus {
+  PENDING
+  ACTIVE
+  NON_RENEWING
+  PAST_DUE
+  ENDED
 }
 
 enum Role {
@@ -346,6 +363,7 @@ model Firm {
   dataImports          DataImport[]
   dataExports          DataExport[]
   pendingUploads       PendingUpload[]
+  storagePacks         StoragePack[]
 
   @@index([purgeAfter])
   @@map("firms")
@@ -836,7 +854,10 @@ model SubscriptionPayment {
   firmId     String                  @map("firm_id") @db.Uuid
   key        String
   kind       SubscriptionPaymentKind
-  plan       Plan
+  /// The plan paid for; null for a storage pack.
+  plan       Plan?
+  /// The storage pack paid for (PACK_NEW, PACK_RENEWAL); null for a plan.
+  packSize   StoragePackSize?        @map("pack_size")
   interval   BillingInterval
   amountKobo BigInt                  @map("amount_kobo")
   /// Paystack's reference, when known (shown so the firm can match Paystack's emailed receipt).
@@ -853,6 +874,33 @@ model SubscriptionPayment {
   @@unique([firmId, key])
   @@index([firmId, paidAt])
   @@map("subscription_payments")
+}
+
+/// SPEC "Storage packs": extra storage on top of the plan, each with its own Paystack subscription
+/// on the plan's card, billed from the day it was bought. Counts while paid up (firmStorageLimit).
+model StoragePack {
+  id                       String            @id @default(uuid(7)) @db.Uuid
+  firmId                   String            @map("firm_id") @db.Uuid
+  size                     StoragePackSize
+  interval                 BillingInterval
+  status                   StoragePackStatus @default(PENDING)
+  /// The first charge's reference (Paystack's receipt matches it).
+  reference                String            @unique
+  paystackSubscriptionCode String?           @unique @map("paystack_subscription_code")
+  paystackEmailToken       String?           @map("paystack_email_token")
+  paystackPlanCode         String?           @map("paystack_plan_code")
+  paidUntil                DateTime?         @map("paid_until") @db.Timestamptz(3)
+  graceUntil               DateTime?         @map("grace_until") @db.Timestamptz(3)
+  endedAt                  DateTime?         @map("ended_at") @db.Timestamptz(3)
+  createdById              String?           @map("created_by") @db.Uuid
+  createdByName            String?           @map("created_by_name")
+  createdAt                DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                DateTime          @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  firm Firm @relation(fields: [firmId], references: [id], onDelete: Cascade)
+
+  @@index([firmId, status])
+  @@map("storage_packs")
 }
 
 model BillingEvent {

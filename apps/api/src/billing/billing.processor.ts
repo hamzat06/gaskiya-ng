@@ -15,6 +15,7 @@ import {
   guardDueAt,
   GuardRunFailedError,
 } from './guard-schedule.js';
+import { firmsWithPacks, StoragePacksService } from './storage-packs.service.js';
 import { WelcomeEmailsService } from './welcome-emails.service.js';
 
 /** Between firms in the renewal guard sweep (none in tests, which call the job directly). */
@@ -39,6 +40,7 @@ export class BillingProcessor extends WorkerHost {
     private readonly prisma: PrismaService,
     private readonly billing: BillingService,
     private readonly welcome: WelcomeEmailsService,
+    private readonly packs: StoragePacksService,
   ) {
     super();
   }
@@ -123,13 +125,27 @@ export class BillingProcessor extends WorkerHost {
         this.logger.error(`founding step-down check failed for ${f.id}: ${(e as Error).message}`);
       }
     }
+    // Storage packs (any status: a pack paid past the plan's end still counts, then ends).
+    // After the guard, which may have adopted a pack's renewal; under the firm's renewal lease, so
+    // finishing a half-done purchase never races the guard. Unscoped lookup in firmsWithPacks.
+    let packsEnded = 0;
+    for (const f of await firmsWithPacks(this.prisma)) {
+      try {
+        packsEnded += (
+          await runAsFirm(f, () => this.billing.withRenewalLock(() => this.packs.daily(now)))
+        ).ended;
+      } catch (e) {
+        failed++;
+        this.logger.error(`storage pack check failed for ${f.id}: ${(e as Error).message}`);
+      }
+    }
     // Trial tips after statuses are current, so a trial that just ended gets none.
     const welcome = await this.welcome.sendDue(now);
     // The guard's own failures come first: they decide the alert when retries run out.
     if (guardFailed)
       throw new GuardRunFailedError(guardFailed, failed ? ` (and ${failed} other)` : '');
     if (failed) throw new Error(`${failed} firm(s) failed; retrying`);
-    return { checked: firms.length, changed, welcomeSent: welcome.sent };
+    return { checked: firms.length, changed, packsEnded, welcomeSent: welcome.sent };
   }
 
   /** billing-guard: the second guard run of the day, at 12:15 Lagos. Same rules; idempotent. */

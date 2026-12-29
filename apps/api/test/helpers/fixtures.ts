@@ -251,6 +251,17 @@ export async function createFirmFixture(label: string, court: { id: string }) {
   await unscoped.pendingUpload.create({
     data: { firmId: firm.id, storageKey: `${firm.id}/pending/${n}`, kind: 'DOCUMENT' },
   });
+  // A storage pack (SPEC "Storage packs").
+  await unscoped.storagePack.create({
+    data: {
+      firmId: firm.id,
+      size: 'PACK_25GB',
+      interval: 'MONTHLY',
+      status: 'ACTIVE',
+      reference: `gsk_pk_fixture_${firm.id}`,
+      paidUntil: new Date(Date.now() + 20 * 86_400_000),
+    },
+  });
 
   return {
     user,

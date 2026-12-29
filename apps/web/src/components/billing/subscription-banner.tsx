@@ -39,7 +39,7 @@ export function bannerFor(firm: CurrentFirmResponse, now = Date.now()): Banner |
           tone: 'warning',
           text: `Your free trial ends on ${formatDate(firm.trialEndsAt)}. ${storageToFreeText({
             plan: t.plan,
-            storage: { usedBytes: t.usedBytes, limitBytes: t.limitBytes },
+            storage: { usedBytes: t.usedBytes, limitBytes: t.limitBytes, packBytes: 0 },
             storageToFreeBytes: t.usedBytes - t.limitBytes,
           })}`,
           action: { href: '/trash', label: 'Free space in Trash' },

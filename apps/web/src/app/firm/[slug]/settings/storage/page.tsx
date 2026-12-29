@@ -3,6 +3,7 @@ import { DOCUMENT_TYPE_LABEL, formatBytes, type StorageUsage } from '@gaskiya/sh
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { errorText } from '@/components/cases/data';
+import { StoragePacks } from '@/components/billing/storage-packs';
 import { useFirm } from '@/components/firm/firm-context';
 import { Alert } from '@/components/ui/alert';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -83,7 +84,7 @@ export default function StoragePage() {
               <Link href="/trash" className="font-medium underline">
                 Trash
               </Link>{' '}
-              (documents in Trash still count), or{' '}
+              (documents in Trash still count), add a storage pack below, or{' '}
               <Link href="/settings/billing" className="font-medium underline">
                 move to a bigger plan
               </Link>
@@ -97,6 +98,8 @@ export default function StoragePage() {
           ) : null}
         </CardContent>
       </Card>
+
+      <StoragePacks />
 
       {u.byType.length ? (
         <Card>

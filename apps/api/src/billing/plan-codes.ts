@@ -4,6 +4,8 @@ import {
   type PaidPlan,
   PLAN_LABEL,
   type PriceTier,
+  STORAGE_PACKS,
+  StoragePackSize,
 } from '@gaskiya/shared';
 
 /** One Paystack recurring plan: a Gaskiya plan, billed monthly or yearly, at one price tier. */
@@ -56,3 +58,23 @@ const LABEL_SUFFIX: Record<PriceTier, string> = {
 };
 export const planKeyLabel = (k: PlanKey) =>
   `${PLAN_LABEL[k.plan]} ${k.interval.toLowerCase()}${LABEL_SUFFIX[k.tier]}`;
+
+// ───────────── Storage packs (SPEC "Storage packs"): never discounted, so one tier ─────────────
+
+/** One Paystack recurring plan for a storage pack: a size, billed monthly or yearly. */
+export interface PackKey {
+  size: StoragePackSize;
+  interval: BillingInterval;
+}
+
+/** Every Paystack plan storage packs use: 2 sizes × 2 intervals. */
+export const ALL_PACK_KEYS: PackKey[] = StoragePackSize.options.flatMap((size) =>
+  BillingInterval.options.map((interval) => ({ size, interval })),
+);
+
+/** e.g. PAYSTACK_PACK_25GB_MONTHLY. */
+export const packEnvName = (k: PackKey) => `PAYSTACK_${k.size}_${k.interval}`;
+
+/** "Gaskiya storage +25 GB (monthly)": found by this name in Paystack when no code is set. */
+export const packName = (k: PackKey) =>
+  `Gaskiya storage ${STORAGE_PACKS[k.size].label} (${k.interval === 'MONTHLY' ? 'monthly' : 'annual'})`;

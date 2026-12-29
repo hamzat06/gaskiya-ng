@@ -13,8 +13,10 @@ import type { Request } from 'express';
 import { NoFirm, Public } from '../common/auth/decorators.js';
 import { AppError } from '../common/http/app-error.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { runAsFirm } from '../common/context/request-context.js';
 import { BillingService } from './billing.service.js';
 import { PaymentsService } from './payments.service.js';
+import { firmsOfPack, StoragePacksService } from './storage-packs.service.js';
 
 interface PaystackEvent {
   event?: string;
@@ -45,6 +47,7 @@ export class WebhookController {
     private readonly prisma: PrismaService,
     private readonly payments: PaymentsService,
     private readonly billing: BillingService,
+    private readonly packs: StoragePacksService,
   ) {}
 
   @Post('webhook')
@@ -93,6 +96,8 @@ export class WebhookController {
     event: string,
     d: NonNullable<PaystackEvent['data']>,
   ): Promise<string | null> {
+    const pack = await this.handlePack(event, d);
+    if (pack !== undefined) return pack;
     switch (event) {
       case 'charge.success': {
         if (d.reference?.startsWith('gsk_co_')) {
@@ -130,6 +135,55 @@ export class WebhookController {
       }
       default:
         return null;
+    }
+  }
+
+  /**
+   * Storage pack events (SPEC "Storage packs"). undefined = not a pack's: the plan handlers run.
+   * A pack's own subscription never touches the firm's plan status.
+   */
+  private async handlePack(
+    event: string,
+    d: NonNullable<PaystackEvent['data']>,
+  ): Promise<string | null | undefined> {
+    const each = async (
+      firms: Awaited<ReturnType<typeof firmsOfPack>>,
+      fn: () => Promise<void>,
+    ) => {
+      for (const f of firms) await runAsFirm(f, fn);
+      return firms[0]?.id ?? null;
+    };
+    switch (event) {
+      case 'charge.success': {
+        // The first charge is finished by the purchase itself (or the daily check).
+        if (d.reference?.startsWith('gsk_pk_')) return null;
+        const planCode = d.plan?.plan_code;
+        const customerCode = d.customer?.customer_code;
+        if (!planCode || !customerCode) return undefined;
+        if (!(await this.payments.driver.knownPackCodes()).has(planCode)) return undefined;
+        const firms = await firmsOfPack(this.prisma, { customerCode, planCode });
+        return each(firms, () =>
+          this.packs.renewed(planCode, {
+            reference: d.reference,
+            amountKobo: typeof d.amount === 'number' ? d.amount : undefined,
+          }),
+        );
+      }
+      case 'invoice.payment_failed': {
+        const code = d.subscription?.subscription_code;
+        if (!code) return undefined;
+        const firms = await firmsOfPack(this.prisma, { subscriptionCode: code });
+        return firms.length ? each(firms, () => this.packs.failed(code)) : undefined;
+      }
+      case 'subscription.disable':
+      case 'subscription.not_renew': {
+        const code = d.subscription_code;
+        if (!code) return undefined;
+        const firms = await firmsOfPack(this.prisma, { subscriptionCode: code });
+        return firms.length ? each(firms, () => this.packs.stopped(code)) : undefined;
+      }
+      default:
+        return undefined;
     }
   }
 }

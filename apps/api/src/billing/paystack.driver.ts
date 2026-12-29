@@ -1,5 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { type BillingInterval, planPriceKobo } from '@gaskiya/shared';
+import { type BillingInterval, packPriceKobo, planPriceKobo } from '@gaskiya/shared';
 import { AppError } from '../common/http/app-error.js';
 import type {
   PaymentsDriver,
@@ -7,8 +7,15 @@ import type {
   SavedCard,
   VerifiedCharge,
 } from './payments.types.js';
-import { planCodeOverride } from './plan-code-source.js';
-import { ALL_PLAN_KEYS, type PlanKey, planName } from './plan-codes.js';
+import { packCodeOverride, planCodeOverride } from './plan-code-source.js';
+import {
+  ALL_PACK_KEYS,
+  ALL_PLAN_KEYS,
+  type PackKey,
+  packName,
+  type PlanKey,
+  planName,
+} from './plan-codes.js';
 
 type Call = (method: 'GET' | 'POST', path: string, status: number | 'error', ms: number) => void;
 
@@ -47,9 +54,25 @@ export class PaystackDriver implements PaymentsDriver {
   }
 
   async planCode(k: PlanKey): Promise<string> {
-    const override = planCodeOverride(k);
-    if (override) return override;
-    const name = planName(k);
+    return (
+      planCodeOverride(k) ??
+      this.findOrCreate(planName(k), k.interval, planPriceKobo(k.plan, k.interval, k.tier))
+    );
+  }
+
+  async packPlanCode(k: PackKey): Promise<string> {
+    return (
+      packCodeOverride(k) ??
+      this.findOrCreate(packName(k), k.interval, packPriceKobo(k.size, k.interval))
+    );
+  }
+
+  /** The Paystack plan with this name, made (at this price) when there is none. */
+  private async findOrCreate(
+    name: string,
+    interval: BillingInterval,
+    amountKobo: number,
+  ): Promise<string> {
     const known = await (this.plans ??= this.loadPlans().catch((e: unknown) => {
       this.plans = undefined;
       throw e;
@@ -58,8 +81,8 @@ export class PaystackDriver implements PaymentsDriver {
     if (found) return found;
     const created = await this.call<{ plan_code: string }>('POST', '/plan', {
       name,
-      interval: INTERVAL[k.interval],
-      amount: planPriceKobo(k.plan, k.interval, k.tier),
+      interval: INTERVAL[interval],
+      amount: amountKobo,
       currency: 'NGN',
     });
     known.set(name, created.plan_code);
@@ -75,6 +98,20 @@ export class PaystackDriver implements PaymentsDriver {
     const codes = new Set<string>();
     for (const k of ALL_PLAN_KEYS) {
       const code = planCodeOverride(k) ?? known.get(planName(k));
+      if (code) codes.add(code);
+    }
+    return codes;
+  }
+
+  async knownPackCodes(opts: { fresh?: boolean } = {}): Promise<Set<string>> {
+    if (opts.fresh) this.plans = undefined;
+    const known = await (this.plans ??= this.loadPlans().catch((e: unknown) => {
+      this.plans = undefined;
+      throw e;
+    }));
+    const codes = new Set<string>();
+    for (const k of ALL_PACK_KEYS) {
+      const code = packCodeOverride(k) ?? known.get(packName(k));
       if (code) codes.add(code);
     }
     return codes;

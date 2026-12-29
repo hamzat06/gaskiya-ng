@@ -12,7 +12,6 @@ import {
   formatBytes,
   MAX_UPLOAD_BYTES,
   type StorageUsage,
-  storageLimit,
   type UpdateDocumentBody,
 } from '@gaskiya/shared';
 import type { z } from 'zod';
@@ -30,7 +29,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
 import { checkFile } from './file-check.js';
 import { createFileToken } from './file-links.js';
-import { usedBytes, warnLevel } from './storage-limits.js';
+import { firmStorageLimit, usedBytes, warnLevel } from './storage-limits.js';
 import { clearUpload, recordUpload } from '../storage/pending-uploads.js';
 import { VirusScanService } from './virus-scan.service.js';
 
@@ -112,7 +111,7 @@ export class DocumentsService {
       // The firm's total only (no file names or cases): shown above the upload area.
       storage: {
         usedBytes: used,
-        limitBytes: storageLimit(me.firm.plan, me.firm.subscriptionStatus),
+        limitBytes: await firmStorageLimit(this.prisma.db, me.firm),
       },
     };
   }
@@ -144,7 +143,7 @@ export class DocumentsService {
         // The lock serialises uploads, so two at once can't both squeeze under the limit.
         await lockFirm(tx, me.firmId);
         await this.findCase(tx, me, caseId);
-        const limit = storageLimit(me.firm.plan, me.firm.subscriptionStatus);
+        const limit = await firmStorageLimit(tx, me.firm);
         if (limit !== null) {
           const used = await usedBytes(tx);
           if (used + file.size > limit)
@@ -152,8 +151,8 @@ export class DocumentsService {
               'STORAGE_LIMIT',
               403,
               me.isAdmin
-                ? `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Free space by deleting documents for good in Trash, or move to a bigger plan.`
-                : `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Ask an Admin to free space (delete documents for good in Trash) or move to a bigger plan.`,
+                ? `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Free space by deleting documents for good in Trash, or add storage: a bigger plan or a storage pack.`
+                : `Your firm has used ${formatBytes(used)} of ${formatBytes(limit)}. Ask an Admin to free space (delete documents for good in Trash) or add storage.`,
             );
           warn = await this.storageWarning(tx, used + file.size, limit);
         }
@@ -350,7 +349,7 @@ export class DocumentsService {
     return {
       usedBytes: Number(all._sum.sizeBytes ?? 0n),
       trashBytes: Number(trash._sum.sizeBytes ?? 0n),
-      limitBytes: storageLimit(me.firm.plan, me.firm.subscriptionStatus),
+      limitBytes: await firmStorageLimit(this.prisma.db, me.firm),
       documents: all._count,
       byType: byType
         .map((t) => ({

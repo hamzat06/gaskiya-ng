@@ -15,6 +15,7 @@ import { HealthBadge } from '@/components/ops/firm-badges';
 import { Funnel } from '@/components/ops/funnel';
 import { KpiTile, metricText } from '@/components/ops/kpi-tile';
 import { Alert } from '@/components/ui/alert';
+import { formatAmount } from '@/lib/format';
 import { Card, CardHeader } from '@/components/ui/card';
 import { DataTable } from '@/components/ui/data-table';
 import { PageHeader } from '@/components/ui/page-header';
@@ -91,7 +92,9 @@ export default function DashboardPage() {
                   extra={
                     m.key === 'paying' && d
                       ? `Founding firms: ${d.foundingUsed} of ${MAX_FOUNDING_FIRMS} used (${d.foundingAtHalf} at 50%, ${d.foundingAtQuarter} at 25%)`
-                      : undefined
+                      : m.key === 'mrr' && d?.packMrrKobo
+                        ? `Of which storage packs: ${formatAmount(d.packMrrKobo)}`
+                        : undefined
                   }
                 />
               ))
@@ -99,7 +102,7 @@ export default function DashboardPage() {
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
           MRR counts paying firms only (yearly plans as a twelfth, founding firms at their discount
-          now: 50% or 25% off)
+          now: 50% or 25% off), plus storage packs that renew
           {d?.enterprise ? `; ${d.enterprise} Enterprise firms are left out` : ''}. At-risk MRR is
           firms in grace. Days before the first nightly figure are estimated from payments.
           {d ? ` ${d.failedPayments.failedCheckouts30d} failed checkouts in 30 days.` : ''}

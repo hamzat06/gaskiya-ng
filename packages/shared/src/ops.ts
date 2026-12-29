@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { BillingPaymentKind, StoragePackStatus } from './billing.js';
 import { BillingInterval, Plan, Role, SubscriptionStatus } from './enums.js';
+import { StoragePackSize } from './plans.js';
 
 /**
  * Operator console (decided 28 Dec 2026): Gaskiya's own staff on ops.gaskiya.ng, separate from
@@ -167,11 +169,23 @@ export const OpsFirmDetail = OpsFirmRow.extend({
       renewalSwitchInProgress: z.boolean(),
     })
     .nullable(),
+  /** Storage packs (SPEC "Storage packs"): sizes, statuses and dates only. */
+  storagePacks: z.array(
+    z.object({
+      size: StoragePackSize,
+      interval: BillingInterval,
+      status: StoragePackStatus,
+      paidUntil: z.iso.datetime().nullable(),
+      counts: z.boolean(),
+    }),
+  ),
   payments: z.array(
     z.object({
       paidAt: z.iso.datetime(),
-      kind: z.enum(['NEW_PLAN', 'UPGRADE', 'RENEWAL']),
-      plan: Plan,
+      kind: BillingPaymentKind,
+      /** null for a storage pack. */
+      plan: Plan.nullable(),
+      packSize: StoragePackSize.nullable(),
       interval: BillingInterval,
       amountKobo: z.number(),
       reference: z.string().nullable(),
@@ -358,8 +372,10 @@ export const OpsDashboard = z.object({
     cancelled: z.number(),
     closed: z.number(),
   }),
-  /** Monthly recurring revenue from ACTIVE subscriptions: annual / 12, founding firms at their tier now (50% or 25% off). */
+  /** Monthly recurring revenue from ACTIVE subscriptions: annual / 12, founding firms at their tier now (50% or 25% off). Storage packs that renew are included. */
   mrrKobo: z.number(),
+  /** Of mrrKobo, from storage packs (ACTIVE packs, annual / 12). */
+  packMrrKobo: z.number(),
   /** The same for firms in grace (a failed renewal): at risk, not counted in MRR. */
   atRiskKobo: z.number(),
   enterprise: z.number(),

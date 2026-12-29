@@ -1,6 +1,12 @@
 import 'dotenv/config';
 import { z } from 'zod';
-import { ALL_PLAN_KEYS, PLAN_CODE, planEnvName } from '../billing/plan-codes.js';
+import {
+  ALL_PACK_KEYS,
+  ALL_PLAN_KEYS,
+  packEnvName,
+  PLAN_CODE,
+  planEnvName,
+} from '../billing/plan-codes.js';
 
 /**
  * Environment, validated once at boot. Only what today's code needs is required; later rows add
@@ -13,6 +19,18 @@ import { ALL_PLAN_KEYS, PLAN_CODE, planEnvName } from '../billing/plan-codes.js'
 const PlanCodeVars = Object.fromEntries(
   ALL_PLAN_KEYS.map((k) => [
     planEnvName(k),
+    z
+      .string()
+      .regex(PLAN_CODE)
+      .optional()
+      .or(z.literal('').transform(() => undefined)),
+  ]),
+) as Record<string, z.ZodType<string | undefined>>;
+
+/** PAYSTACK_PACK_25GB_MONTHLY etc.: optional, like the plan codes (found by name when unset). */
+const PackCodeVars = Object.fromEntries(
+  ALL_PACK_KEYS.map((k) => [
+    packEnvName(k),
     z
       .string()
       .regex(PLAN_CODE)
@@ -191,6 +209,7 @@ const Env = z.object({
    */
   ALLOW_TEST_PASSWORD_ACCOUNTS: z.enum(['true', 'false']).default('false'),
   ...PlanCodeVars,
+  ...PackCodeVars,
 });
 export type Env = z.infer<typeof Env>;
 

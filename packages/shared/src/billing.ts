@@ -1,8 +1,17 @@
 import { z } from 'zod';
-import { BillingInterval, Plan, SubscriptionStatus } from './enums.js';
+import { BillingInterval, INTERVAL_LABEL, Plan, SubscriptionStatus } from './enums.js';
 import { lagosDateKey } from './dates.js';
 import { formatBytes } from './documents.js';
-import { FOUNDING_FIRST_MONTHS, PAID_PLANS, PaidPlan, PLANS, type PriceTier } from './plans.js';
+import {
+  FOUNDING_FIRST_MONTHS,
+  PAID_PLANS,
+  PaidPlan,
+  PLAN_LABEL,
+  PLANS,
+  type PriceTier,
+  STORAGE_PACKS,
+  StoragePackSize,
+} from './plans.js';
 
 /** SPEC: a failed renewal gives 7 days' grace, then read-only. */
 export const GRACE_DAYS = 7;
@@ -113,7 +122,12 @@ export const PlanQuote = z.object({
   /** How many members or invites must be picked to free up before this plan can start. */
   seatsToFree: z.number().int().nonnegative(),
   /** Documents stored now (Trash included) and the plan's storage (null: no limit). */
-  storage: z.object({ usedBytes: z.number().int(), limitBytes: z.number().int().nullable() }),
+  /** limitBytes: the plan's storage plus storage packs still paid for when it starts. */
+  storage: z.object({
+    usedBytes: z.number().int(),
+    limitBytes: z.number().int().nullable(),
+    packBytes: z.number().int(),
+  }),
   /**
    * Bytes to free before this plan can be chosen: more than 0 only when the plan's storage is
    * below what the firm stores now and below what it has now (choosing it can't make things
@@ -132,9 +146,21 @@ export function planAfterTrial(plan: Plan | null): PaidPlan | null {
   return plan ?? PAID_PLANS[0]!;
 }
 
-/** "You're using 12 GB; Chambers includes 10 GB. Free 2 GB or choose a bigger plan." */
+/**
+ * "You're using 12 GB; Chambers includes 10 GB. Free 2 GB or choose a bigger plan." With storage
+ * packs: "…; Chambers with your storage packs includes 35 GB. …".
+ */
 export function storageToFreeText(q: Pick<PlanQuote, 'plan' | 'storage' | 'storageToFreeBytes'>) {
-  return `You’re using ${formatBytes(q.storage.usedBytes)}; ${PLANS[q.plan].label} includes ${formatBytes(q.storage.limitBytes ?? 0)}. Free ${formatBytes(q.storageToFreeBytes)} or choose a bigger plan.`;
+  const packs = q.storage.packBytes > 0 ? ' with your storage packs' : '';
+  return `You’re using ${formatBytes(q.storage.usedBytes)}; ${PLANS[q.plan].label}${packs} includes ${formatBytes(q.storage.limitBytes ?? 0)}. Free ${formatBytes(q.storageToFreeBytes)} or choose a bigger plan.`;
+}
+
+/**
+ * Stopping a pack would leave less storage than the firm uses: "You're using 30 GB; without this
+ * pack your firm has 10 GB. Free 20 GB first, or keep the pack."
+ */
+export function packCancelText(usedBytes: number, limitWithoutBytes: number): string {
+  return `You’re using ${formatBytes(usedBytes)}; without this pack your firm has ${formatBytes(limitWithoutBytes)}. Free ${formatBytes(usedBytes - limitWithoutBytes)} first, or keep the pack.`;
 }
 
 export const ChoosePlanResponse = z.discriminatedUnion('kind', [
@@ -146,17 +172,38 @@ export const ChoosePlanResponse = z.discriminatedUnion('kind', [
 export type ChoosePlanResponse = z.infer<typeof ChoosePlanResponse>;
 
 /** Settings → Billing → Payments: what the firm has paid Gaskiya, newest first. */
-export const BillingPaymentKind = z.enum(['NEW_PLAN', 'UPGRADE', 'RENEWAL']);
+export const BillingPaymentKind = z.enum([
+  'NEW_PLAN',
+  'UPGRADE',
+  'RENEWAL',
+  'PACK_NEW',
+  'PACK_RENEWAL',
+]);
 export type BillingPaymentKind = z.infer<typeof BillingPaymentKind>;
 export const BILLING_PAYMENT_KIND_LABEL: Record<BillingPaymentKind, string> = {
   NEW_PLAN: 'Plan chosen',
   UPGRADE: 'Upgrade',
   RENEWAL: 'Renewal',
+  PACK_NEW: 'Storage pack bought',
+  PACK_RENEWAL: 'Storage pack renewal',
 };
+/** "Renewal · Chambers, monthly" or "Storage pack bought · +25 GB, monthly". */
+export function billingPaymentTitle(p: {
+  kind: BillingPaymentKind;
+  plan: Plan | null;
+  packSize: StoragePackSize | null;
+  interval: BillingInterval;
+}): string {
+  const what = p.packSize ? STORAGE_PACKS[p.packSize].label : p.plan ? PLAN_LABEL[p.plan] : '';
+  return `${BILLING_PAYMENT_KIND_LABEL[p.kind]} · ${what}, ${INTERVAL_LABEL[p.interval].toLowerCase()}`;
+}
 export const BillingPayment = z.object({
   id: z.string(),
   kind: BillingPaymentKind,
-  plan: PaidPlan,
+  /** The plan paid for; null for a storage pack. */
+  plan: PaidPlan.nullable(),
+  /** The pack paid for; null for a plan. */
+  packSize: StoragePackSize.nullable(),
   interval: BillingInterval,
   amountKobo: z.number().int().nonnegative(),
   reference: z.string().nullable(),
@@ -223,3 +270,52 @@ export const TestCheckoutBody = z.object({
   reference: z.string().min(6).max(100),
   outcome: z.enum(['success', 'failed']),
 });
+
+// ───────────── Storage packs (SPEC "Storage packs") ─────────────
+
+/**
+ * PENDING: being bought. ACTIVE: renews. NON_RENEWING: stopped, counts until paid-until.
+ * PAST_DUE: a renewal failed, counts until the grace ends. ENDED: no longer counts.
+ */
+export const StoragePackStatus = z.enum(['PENDING', 'ACTIVE', 'NON_RENEWING', 'PAST_DUE', 'ENDED']);
+export type StoragePackStatus = z.infer<typeof StoragePackStatus>;
+
+export const StoragePackItem = z.object({
+  id: z.string(),
+  size: StoragePackSize,
+  interval: BillingInterval,
+  status: StoragePackStatus,
+  bytes: z.number().int(),
+  priceKobo: z.number().int(),
+  /** Paid up to here. Renews then unless it's stopped. */
+  paidUntil: z.iso.datetime().nullable(),
+  /** A failed renewal: counts until here. */
+  graceUntil: z.iso.datetime().nullable(),
+  /** Counts towards the firm's storage now. */
+  counts: z.boolean(),
+  createdByName: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type StoragePackItem = z.infer<typeof StoragePackItem>;
+
+export const StoragePacksResponse = z.object({
+  packs: z.array(StoragePackItem),
+  usedBytes: z.number().int(),
+  /** The plan's own storage (null: unlimited). */
+  planBytes: z.number().int().nullable(),
+  /** Packs counting now. */
+  packBytes: z.number().int(),
+  /** Plan + packs (null: unlimited). */
+  limitBytes: z.number().int().nullable(),
+  /** Packs a firm may hold (MAX_PACK_BYTES), and how much of it is left. */
+  maxPackBytes: z.number().int(),
+  packBytesLeft: z.number().int(),
+  /** Why packs can't be bought now, in words; null when they can. */
+  cannotBuy: z.string().nullable(),
+  /** "Visa ending 4081": the plan's card, which packs are paid with. */
+  card: z.string().nullable(),
+});
+export type StoragePacksResponse = z.infer<typeof StoragePacksResponse>;
+
+export const BuyPackBody = z.object({ size: StoragePackSize, interval: BillingInterval });
+export type BuyPackBody = z.infer<typeof BuyPackBody>;

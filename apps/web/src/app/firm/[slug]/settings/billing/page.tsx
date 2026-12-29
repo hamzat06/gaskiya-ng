@@ -1,6 +1,6 @@
 'use client';
 import {
-  BILLING_PAYMENT_KIND_LABEL,
+  billingPaymentTitle,
   type BillingInterval,
   type BillingPaymentsResponse,
   type BillingSummary,
@@ -152,10 +152,7 @@ function PaymentHistory() {
                 className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 py-3.5 sm:px-6"
               >
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold">
-                    {BILLING_PAYMENT_KIND_LABEL[p.kind]} · {PLAN_LABEL[p.plan]},{' '}
-                    {INTERVAL_LABEL[p.interval].toLowerCase()}
-                  </p>
+                  <p className="text-sm font-semibold">{billingPaymentTitle(p)}</p>
                   <p className="text-[0.8125rem] text-muted-foreground">
                     {formatDate(p.paidAt)}
                     {p.card ? ` · ${p.card}` : ''}

@@ -4,6 +4,7 @@ import {
   type OpsResendResult,
   OPS_MAX_TRIAL_EXTENSION_DAYS,
   ROLE_LABEL,
+  STORAGE_PACKS,
   formatDateKey,
 } from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -31,7 +32,20 @@ function weekText(from: string, to: string): string {
   return f[2] === t[2] ? `${f[1]}–${t[1]} ${t[2]}` : `${f[1]} ${f[2]} – ${t[1]} ${t[2]}`;
 }
 
-const KIND = { NEW_PLAN: 'New plan', UPGRADE: 'Upgrade', RENEWAL: 'Renewal' } as const;
+const KIND = {
+  NEW_PLAN: 'New plan',
+  UPGRADE: 'Upgrade',
+  RENEWAL: 'Renewal',
+  PACK_NEW: 'Storage pack',
+  PACK_RENEWAL: 'Storage pack renewal',
+} as const;
+const PACK_STATUS = {
+  PENDING: 'paying',
+  ACTIVE: 'renews',
+  NON_RENEWING: 'won’t renew',
+  PAST_DUE: 'payment failed',
+  ENDED: 'ended',
+} as const;
 const ALERT_LABEL: Record<string, string> = {
   'billing.double_renewal_stopped': 'A second Paystack renewal was found and stopped',
   'billing.unclear_subscription_owner':
@@ -120,6 +134,22 @@ export default function FirmPage() {
                 <Row label="Storage">
                   {formatBytes(f.storage.usedBytes)} of {formatBytes(f.storage.limitBytes)}
                 </Row>
+                {f.storagePacks.length ? (
+                  <Row label="Storage packs">
+                    <ul className="space-y-0.5">
+                      {f.storagePacks.map((p, i) => (
+                        <li key={i}>
+                          {STORAGE_PACKS[p.size].label},{' '}
+                          {p.interval === 'ANNUAL' ? 'yearly' : 'monthly'} · {PACK_STATUS[p.status]}
+                          {p.paidUntil && p.status !== 'ENDED'
+                            ? ` · paid until ${formatDate(p.paidUntil)}`
+                            : ''}
+                          {p.counts ? '' : ' · not counted'}
+                        </li>
+                      ))}
+                    </ul>
+                  </Row>
+                ) : null}
                 <Row label="Last work">
                   {f.health.lastWorkAt ? formatDateTime(f.health.lastWorkAt) : 'None yet'}
                 </Row>
@@ -303,7 +333,11 @@ export default function FirmPage() {
                     key: 'plan',
                     header: 'Plan',
                     cell: (p) => (
-                      <span className="whitespace-nowrap">{planText(p.plan, p.interval)}</span>
+                      <span className="whitespace-nowrap">
+                        {p.packSize
+                          ? `${STORAGE_PACKS[p.packSize].label}, ${p.interval === 'ANNUAL' ? 'yearly' : 'monthly'}`
+                          : planText(p.plan, p.interval)}
+                      </span>
                     ),
                   },
                   {

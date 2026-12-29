@@ -67,6 +67,7 @@ export function auditArea(action: string): AuditArea {
       return 'members';
     case 'billing':
     case 'subscription':
+    case 'storage_pack':
       return 'billing';
     case 'import':
     case 'export':
@@ -211,6 +212,13 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'billing.unclear_subscription_owner':
     'A Paystack renewal on a shared billing email had no clear owner (not stopped)',
   'billing.unclear_subscription_owner_cleared': 'The renewal with no clear owner was resolved',
+  'billing.pack_bought': 'Added a storage pack',
+  'billing.pack_renewed': 'Storage pack renewed',
+  'billing.pack_payment_failed': 'A storage pack payment failed',
+  'billing.pack_stopped': 'Storage pack set not to renew',
+  'billing.pack_ended': 'Storage pack ended',
+  'billing.pack_renewal_adopted': 'A storage pack’s renewal was found and saved',
+  'billing.double_pack_renewal_stopped': 'An extra storage pack renewal was stopped',
   'subscription.disable': 'Subscription switched off at Paystack',
   'subscription.not_renew': 'Subscription set not to renew at Paystack',
   'import.uploaded': 'Uploaded a file to import',

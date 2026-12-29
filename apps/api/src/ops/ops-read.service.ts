@@ -26,7 +26,6 @@ import {
   OPS_FIRM_SORT_DIR,
   OPS_SIGN_IN_ACTIONS,
   seatLimit,
-  storageLimit,
 } from '@gaskiya/shared';
 import { Queue, type Job } from 'bullmq';
 import type { z } from 'zod';
@@ -37,6 +36,7 @@ import { redisConnection } from '../jobs/jobs.module.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 import { SIGN_IN_ACTION, WORK_ACTIONS, workWhere } from '../metrics/work-actions.js';
 import { GUARD_FAILED, GUARD_JOBS, guardDueAt } from '../billing/guard-schedule.js';
+import { limitWithPacks, packBytesByFirm, packCounts } from '../documents/storage-limits.js';
 import { storageUsedByFirm } from '../documents/storage-usage.js';
 import { QUEUES } from '../jobs/queues.js';
 import {
@@ -207,6 +207,7 @@ export class OpsReadService implements OnModuleDestroy {
         closed,
       },
       mrrKobo: state.mrrKobo,
+      packMrrKobo: state.packMrrKobo,
       atRiskKobo: state.atRiskKobo,
       enterprise: state.enterprise,
       trialsEnding: trials.map((t) => ({
@@ -833,7 +834,7 @@ export class OpsReadService implements OnModuleDestroy {
     const ids = firms.map((f) => f.id);
     if (!ids.length) return [];
     const now = new Date();
-    const [members, invites, activity, used] = await Promise.all([
+    const [members, invites, activity, used, packs] = await Promise.all([
       this.db.membership.groupBy({
         by: ['firmId'],
         where: { firmId: { in: ids }, status: 'ACTIVE', user: { status: 'ACTIVE' } },
@@ -855,6 +856,7 @@ export class OpsReadService implements OnModuleDestroy {
         _max: { createdAt: true },
       }),
       storage ?? storageUsedByFirm(this.db, ids),
+      packBytesByFirm(this.db, ids, now),
     ]);
     const n = (rows: { firmId: string | null; _count: { _all: number } }[], id: string) =>
       rows.find((r) => r.firmId === id)?._count._all ?? 0;
@@ -869,7 +871,7 @@ export class OpsReadService implements OnModuleDestroy {
       seats: { used: n(members, f.id) + n(invites, f.id), limit: seatLimit(f.plan, f.signupType) },
       storage: {
         usedBytes: used.get(f.id) ?? 0,
-        limitBytes: storageLimit(f.plan, f.subscriptionStatus),
+        limitBytes: limitWithPacks(f.plan, f.subscriptionStatus, packs.get(f.id) ?? 0),
       },
       founding: f.isFoundingMember,
       createdAt: f.createdAt.toISOString(),
@@ -908,43 +910,51 @@ export class OpsReadService implements OnModuleDestroy {
     });
     if (!f) throw Errors.notFound();
     const [row] = await this.rows([f], await this.health([f], now));
-    const [members, pendingInvites, payments, failed, alerts, everPaid, weeks] = await Promise.all([
-      this.db.membership.groupBy({
-        by: ['role', 'status'],
-        where: { firmId: id },
-        _count: { _all: true },
-      }),
-      this.db.invite.count({
-        where: { firmId: id, acceptedAt: null, cancelledAt: null, expiresAt: { gt: new Date() } },
-      }),
-      this.db.subscriptionPayment.findMany({
-        where: { firmId: id },
-        select: {
-          paidAt: true,
-          kind: true,
-          plan: true,
-          interval: true,
-          amountKobo: true,
-          reference: true,
-        },
-        orderBy: { paidAt: 'desc' },
-        take: 50,
-      }),
-      this.db.billingCheckout.findMany({
-        where: { firmId: id, status: 'FAILED' },
-        select: { createdAt: true, plan: true, amountKobo: true },
-        orderBy: { createdAt: 'desc' },
-        take: 10,
-      }),
-      this.db.auditLog.findMany({
-        where: { firmId: id, action: { in: FIRM_GUARD_ACTIONS } },
-        select: { action: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-        take: 20,
-      }),
-      this.db.subscriptionPayment.count({ where: { firmId: id } }),
-      this.weeks(id, now),
-    ]);
+    const [members, pendingInvites, payments, failed, alerts, everPaid, weeks, packs] =
+      await Promise.all([
+        this.db.membership.groupBy({
+          by: ['role', 'status'],
+          where: { firmId: id },
+          _count: { _all: true },
+        }),
+        this.db.invite.count({
+          where: { firmId: id, acceptedAt: null, cancelledAt: null, expiresAt: { gt: new Date() } },
+        }),
+        this.db.subscriptionPayment.findMany({
+          where: { firmId: id },
+          select: {
+            paidAt: true,
+            kind: true,
+            plan: true,
+            packSize: true,
+            interval: true,
+            amountKobo: true,
+            reference: true,
+          },
+          orderBy: { paidAt: 'desc' },
+          take: 50,
+        }),
+        this.db.billingCheckout.findMany({
+          where: { firmId: id, status: 'FAILED' },
+          select: { createdAt: true, plan: true, amountKobo: true },
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+        }),
+        this.db.auditLog.findMany({
+          where: { firmId: id, action: { in: FIRM_GUARD_ACTIONS } },
+          select: { action: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+          take: 20,
+        }),
+        this.db.subscriptionPayment.count({ where: { firmId: id } }),
+        this.weeks(id, now),
+        this.db.storagePack.findMany({
+          where: { firmId: id, status: { not: 'PENDING' } },
+          select: { size: true, interval: true, status: true, paidUntil: true, graceUntil: true },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        }),
+      ]);
     const roles = ['ADMIN', 'LAWYER', 'STAFF'] as const;
     const s = f.subscription;
     return {
@@ -975,6 +985,13 @@ export class OpsReadService implements OnModuleDestroy {
             renewalSwitchInProgress: !!s.renewalSwitchCode,
           }
         : null,
+      storagePacks: packs.map((p) => ({
+        size: p.size,
+        interval: p.interval,
+        status: p.status,
+        paidUntil: p.paidUntil?.toISOString() ?? null,
+        counts: packCounts(p, now),
+      })),
       payments: payments.map((p) => ({
         ...p,
         paidAt: p.paidAt.toISOString(),

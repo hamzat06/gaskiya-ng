@@ -6,7 +6,6 @@ import {
   formatDate,
   lagosDateKey,
   startOfWeek,
-  storageLimit,
   storageToFreeText,
   TRIAL_STORAGE_NOTICE_DAYS,
 } from '@gaskiya/shared';
@@ -17,7 +16,7 @@ import { EmailService } from '../notifications/email.service.js';
 import { LOGO_PATH, logoKey } from '../firms/firm-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
-import { trialStorageShortfall } from './storage-limits.js';
+import { limitWithPacks, packBytesByFirm, trialStorageShortfall } from './storage-limits.js';
 import { storageUsedByFirm } from './storage-usage.js';
 
 /** A stored file with no row is deleted only once it is this old (a write may be under way). */
@@ -208,10 +207,15 @@ export class StorageJobsService {
       this.prisma.unscoped,
       firms.map((f) => f.id),
     );
+    const packs = await packBytesByFirm(
+      this.prisma.unscoped,
+      firms.map((f) => f.id),
+      now,
+    );
     const week = startOfWeek(lagosDateKey(now));
     let reminded = 0;
     for (const f of firms) {
-      const limit = storageLimit(f.plan, f.subscriptionStatus);
+      const limit = limitWithPacks(f.plan, f.subscriptionStatus, packs.get(f.id) ?? 0);
       const bytes = used.get(f.id) ?? 0;
       if (limit === null || bytes < (limit * STORAGE_REMIND_PERCENT) / 100) continue;
       const percent = Math.min(100, Math.floor((bytes / limit) * 100));
@@ -289,7 +293,7 @@ export class StorageJobsService {
             endsOn: formatDate(f.trialEndsAt),
             shortfall: storageToFreeText({
               plan: short.plan,
-              storage: { usedBytes: short.usedBytes, limitBytes: short.limitBytes },
+              storage: { usedBytes: short.usedBytes, limitBytes: short.limitBytes, packBytes: 0 },
               storageToFreeBytes: short.usedBytes - short.limitBytes,
             }),
             trashUrl: firmUrl(f.slug, '/trash'),

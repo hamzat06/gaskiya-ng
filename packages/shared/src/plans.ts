@@ -174,3 +174,35 @@ export function storageLimit(plan: Plan | null, subscriptionStatus: string): num
   if (subscriptionStatus === 'TRIAL' || !plan) return TRIAL.storageBytes;
   return PLANS[plan].storageBytes;
 }
+
+/**
+ * Storage packs (SPEC "Storage packs", decided 29 Dec 2026): extra document space a paying firm
+ * adds on top of its plan. Each pack bills on its own cycle from the day it's bought, with no
+ * proration, and is never discounted (founding prices are for plans only).
+ */
+export const StoragePackSize = z.enum(['PACK_25GB', 'PACK_100GB']);
+export type StoragePackSize = z.infer<typeof StoragePackSize>;
+
+export const STORAGE_PACKS: Record<
+  StoragePackSize,
+  { label: string; bytes: number; priceKobo: Prices }
+> = {
+  PACK_25GB: {
+    label: '+25 GB',
+    bytes: 25 * GB,
+    priceKobo: { MONTHLY: 5_000_00, ANNUAL: 50_000_00 },
+  },
+  PACK_100GB: {
+    label: '+100 GB',
+    bytes: 100 * GB,
+    priceKobo: { MONTHLY: 15_000_00, ANNUAL: 150_000_00 },
+  },
+};
+
+/** At most this much storage in packs per firm ("1 TB"); beyond it, Enterprise. */
+export const MAX_PACK_BYTES = 1000 * GB;
+
+/** What a pack costs every `interval`. Always the full price. */
+export function packPriceKobo(size: StoragePackSize, interval: BillingInterval): number {
+  return STORAGE_PACKS[size].priceKobo[interval];
+}

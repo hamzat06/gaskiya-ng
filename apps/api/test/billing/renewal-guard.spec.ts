@@ -479,7 +479,7 @@ describe('Renewal guard: one billing email paying for more than one firm', () =>
     ).toBe(1);
   });
 
-  it('only plan subscriptions count: anything else on the customer (a storage pack) is never touched', async () => {
+  it('only plan subscriptions count: a storage pack on the customer is never a plan double', async () => {
     const a = await paying();
     const sub = (await firmRow(a.firm.id)).subscription!;
     const pack = await fake.createSubscription({
@@ -487,6 +487,20 @@ describe('Renewal guard: one billing email paying for more than one firm', () =>
       planCode: 'PLN_fake_PACK_25GB_MONTHLY',
       authorizationCode: sub.authorizationCode!,
       startDate: new Date(Date.now() + 6 * HOUR),
+    });
+    // The firm's pack, on record as a purchase leaves it (the pack rule is in storage-packs.spec).
+    await unscoped.storagePack.create({
+      data: {
+        firmId: a.firm.id,
+        size: 'PACK_25GB',
+        interval: 'MONTHLY',
+        status: 'ACTIVE',
+        reference: `gsk_pk_guard_${a.firm.id}`,
+        paidUntil: new Date(Date.now() + 6 * HOUR),
+        paystackSubscriptionCode: pack.code,
+        paystackEmailToken: pack.emailToken,
+        paystackPlanCode: 'PLN_fake_PACK_25GB_MONTHLY',
+      },
     });
     dueSoon(a.oldCode, 6 * HOUR);
     expect(await guard(a)).toEqual({ result: 'one renewal' });

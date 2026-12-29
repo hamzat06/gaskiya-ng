@@ -441,9 +441,65 @@ export function storageTrialTemplate(p: {
 /** How to free space or get more: the same lines in every storage email. */
 const storageWays = (p: { trashUrl: string; storageUrl: string; billingUrl: string }) => [
   `To free space, delete documents for good in Trash (Delete forever, or Empty Trash): ${p.trashUrl}. Documents moved to Trash still count until they are deleted for good.`,
-  `See what uses your storage: ${p.storageUrl}`,
-  `For more room, move to a bigger plan: ${p.billingUrl}`,
+  `See what uses your storage, or add a storage pack: ${p.storageUrl}`,
+  `Or move to a bigger plan: ${p.billingUrl}`,
 ];
+
+/** SPEC "Storage packs": to the Admins when a pack is bought. */
+export function storagePackBoughtTemplate(p: {
+  name: string;
+  firmName: string;
+  /** "+25 GB" */
+  pack: string;
+  /** "₦5,000 a month" */
+  price: string;
+  /** "Tue 14 Jan 2027" */
+  renewsOn: string;
+  byName: string;
+  storageUrl: string;
+}): RenderedEmail {
+  return notice('storage.pack-bought', `${p.pack} of storage added for ${p.firmName}`, p.name, [
+    `${p.byName} added a ${p.pack} storage pack for ${p.firmName}, at ${p.price}. It renews on ${p.renewsOn} on the plan's card; Paystack emails a receipt for each payment.`,
+    `See your storage and packs, or stop a pack renewing: ${p.storageUrl}`,
+  ]);
+}
+
+/** A pack's renewal payment failed: it keeps counting until the grace ends. */
+export function storagePackFailedTemplate(p: {
+  name: string;
+  firmName: string;
+  pack: string;
+  /** "Tue 14 Jan 2027" */
+  graceUntil: string;
+  billingUrl: string;
+  storageUrl: string;
+}): RenderedEmail {
+  return notice(
+    'storage.pack-payment-failed',
+    `Payment for ${p.firmName}'s ${p.pack} storage pack didn't go through`,
+    p.name,
+    [
+      `We couldn't take the renewal payment for ${p.firmName}'s ${p.pack} storage pack. The extra storage keeps counting until ${p.graceUntil}; after that it stops, and uploads are blocked if the firm is over its limit. Nothing is deleted.`,
+      `Update the card in Settings → Billing: ${p.billingUrl}`,
+      `Your storage and packs: ${p.storageUrl}`,
+    ],
+  );
+}
+
+/** A pack stopped counting (it was stopped, or its payment never went through). */
+export function storagePackEndedTemplate(p: {
+  name: string;
+  firmName: string;
+  pack: string;
+  used: string;
+  limit: string;
+  storageUrl: string;
+}): RenderedEmail {
+  return notice('storage.pack-ended', `${p.firmName}'s ${p.pack} storage pack has ended`, p.name, [
+    `${p.firmName}'s ${p.pack} storage pack has ended. The firm now uses ${p.used} of ${p.limit}. Nothing is deleted; if the firm is over its limit, uploads are blocked until space is freed or storage is added.`,
+    `Your storage and packs: ${p.storageUrl}`,
+  ]);
+}
 
 export function memberRemovedTemplate(p: {
   name: string;

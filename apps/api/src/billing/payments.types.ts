@@ -1,4 +1,4 @@
-import type { PlanKey } from './plan-codes.js';
+import type { PackKey, PlanKey } from './plan-codes.js';
 
 export interface SavedCard {
   /** Paystack authorization_code: charges this card again. */
@@ -57,6 +57,13 @@ export interface PaymentsDriver {
    * The renewal guard uses it to look only at plan subscriptions, never anything else.
    */
   knownPlanCodes(opts?: { fresh?: boolean }): Promise<Set<string>>;
+  /**
+   * The provider's recurring plan for a storage pack (SPEC "Storage packs"): PAYSTACK_PACK_* when
+   * set, else found by name, else created. Packs are never discounted.
+   */
+  packPlanCode(key: PackKey): Promise<string>;
+  /** Every storage pack plan code, like knownPlanCodes. Never creates a plan. */
+  knownPackCodes(opts?: { fresh?: boolean }): Promise<Set<string>>;
   /** Starts a card checkout; returns where to send the person. */
   initialize(p: {
     email: string;

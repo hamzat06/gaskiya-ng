@@ -50,6 +50,7 @@ export const FIRM_OWNED_MODELS = new Set<string>([
   'DataImport',
   'DataExport',
   'PendingUpload',
+  'StoragePack',
 ]);
 
 export const SHARED_MODELS = new Set<string>([

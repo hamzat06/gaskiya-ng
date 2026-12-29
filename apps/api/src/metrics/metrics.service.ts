@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import {
+  packPriceKobo,
   addDays,
   foundingTier,
   lagosDateKey,
@@ -9,11 +10,18 @@ import {
   type PriceTier,
 } from '@gaskiya/shared';
 import type { PrismaClient } from '../../generated/prisma/client.js';
+import { countingPacks } from '../documents/storage-limits.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
 type Db = Pick<
   PrismaClient,
-  'firm' | 'subscription' | 'subscriptionPayment' | 'auditLog' | 'metricSnapshot' | '$queryRaw'
+  | 'firm'
+  | 'subscription'
+  | 'subscriptionPayment'
+  | 'storagePack'
+  | 'auditLog'
+  | 'metricSnapshot'
+  | '$queryRaw'
 >;
 
 /** Platform state at one moment: the KPI tiles that aren't windows. */
@@ -88,8 +96,13 @@ export class MetricsService {
     return this.prisma.unscoped;
   }
 
-  /** Right now. Paying = ACTIVE; MRR from ACTIVE, at risk from GRACE; Enterprise excluded. */
-  async current(): Promise<PlatformState & { atRiskKobo: number; enterprise: number }> {
+  /**
+   * Right now. Paying = ACTIVE; MRR from ACTIVE, at risk from GRACE; Enterprise excluded.
+   * Storage packs that renew (ACTIVE, at a firm that isn't closed) are in MRR and in packMrrKobo.
+   */
+  async current(): Promise<
+    PlatformState & { atRiskKobo: number; enterprise: number; packMrrKobo: number }
+  > {
     const open = { purgedAt: null, closedAt: null };
     const [totalFirms, trials, paying, subs] = await Promise.all([
       this.db.firm.count({ where: { purgedAt: null } }),
@@ -126,7 +139,20 @@ export class MetricsService {
       if (s.firm.subscriptionStatus === 'ACTIVE') mrrKobo += m;
       else atRiskKobo += m;
     }
-    return { totalFirms, trials, paying, mrrKobo, atRiskKobo, enterprise };
+    const packs = await this.db.storagePack.findMany({
+      where: { firm: open, ...countingPacks(), status: 'ACTIVE' },
+      select: { size: true, interval: true },
+    });
+    const packMrrKobo = packs.reduce(
+      (n, p) =>
+        n +
+        (p.interval === 'ANNUAL'
+          ? Math.round(packPriceKobo(p.size, p.interval) / 12)
+          : packPriceKobo(p.size, p.interval)),
+      0,
+    );
+    mrrKobo += packMrrKobo;
+    return { totalFirms, trials, paying, mrrKobo, atRiskKobo, enterprise, packMrrKobo };
   }
 
   /**
@@ -141,7 +167,8 @@ export class MetricsService {
       this.db.firm.count({ where: { createdAt: { gte: from, lt: to } } }),
       this.db.$queryRaw<{ n: bigint }[]>`
         select count(*) as n from (
-          select min(paid_at) as first from subscription_payments group by firm_id
+          select min(paid_at) as first from subscription_payments
+          where kind in ('NEW_PLAN', 'UPGRADE', 'RENEWAL') group by firm_id
         ) t where first >= ${from} and first < ${to}`,
       this.db.auditLog.count({
         where: { action: 'billing.cancelled', createdAt: { gte: from, lt: to } },
@@ -208,7 +235,9 @@ export class MetricsService {
           foundingStepDownAt: true,
         },
       }),
+      // Plan payments only: a storage pack payment says nothing about the plan.
       this.db.subscriptionPayment.findMany({
+        where: { kind: { in: ['NEW_PLAN', 'UPGRADE', 'RENEWAL'] } },
         select: { firmId: true, plan: true, interval: true, paidAt: true },
         orderBy: { paidAt: 'asc' },
       }),

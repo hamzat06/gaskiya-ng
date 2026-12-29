@@ -27,7 +27,6 @@ import {
   lagosDateKey,
   paidSeats,
   type PriceTier,
-  storageLimit,
   storageToFreeText,
 } from '@gaskiya/shared';
 import { currentMember } from '../common/context/current-member.js';
@@ -50,7 +49,13 @@ import { QUEUES } from '../jobs/queues.js';
 import { PaymentsService } from './payments.service.js';
 import { isLive, type ProviderSubscription } from './payments.types.js';
 import { PRICE_TIERS } from './plan-codes.js';
-import { usedBytes } from '../documents/storage-limits.js';
+import {
+  countingPacks,
+  limitWithPacks,
+  packBytesWhere,
+  packsStillCounting,
+  usedBytes,
+} from '../documents/storage-limits.js';
 
 const DAY = 24 * 3600 * 1000;
 /** Renewal guard: a double this close to its payment date is stopped at once, not left to retries. */
@@ -74,7 +79,17 @@ export type GuardResult = (
 ) & {
   /** Live plan subscriptions on a shared customer that no firm has on record: alerted, untouched. */
   unclear?: number;
+  /** Storage pack subscriptions no pack has on record: stopped, or adopted by a pack missing one. */
+  packsStopped?: number;
+  packsAdopted?: number;
 };
+
+/** The storage packs' share of the renewal guard (StoragePacksService registers it). */
+export type PackGuard = (
+  firmId: string,
+  live: ProviderSubscription[],
+  shared: boolean,
+) => Promise<{ stopped: ProviderSubscription[]; adopted: number; unclear: ProviderSubscription[] }>;
 /** Losing founding status clears its dates: a firm marked again starts a new 12 months. */
 export const NO_FOUNDING_DATES = { foundingDiscountStartedAt: null, foundingStepDownAt: null };
 
@@ -107,6 +122,13 @@ export class BillingService {
     @InjectQueue(QUEUES.billing) private readonly queue: Queue,
   ) {}
 
+  private packGuard: PackGuard | null = null;
+
+  /** StoragePacksService hands in its guard, so packs are checked inside the same lease. */
+  setPackGuard(guard: PackGuard) {
+    this.packGuard = guard;
+  }
+
   private get driver() {
     return this.payments.driver;
   }
@@ -123,7 +145,8 @@ export class BillingService {
       payments: rows.map((r) => ({
         id: r.id,
         kind: r.kind,
-        plan: r.plan as PaidPlan,
+        plan: r.plan as PaidPlan | null,
+        packSize: r.packSize,
         interval: r.interval,
         amountKobo: Number(r.amountKobo),
         reference: r.reference,
@@ -201,9 +224,19 @@ export class BillingService {
     const { firm, sub } = await this.load();
     const { used } = await this.seats.seats();
     const limit = paidSeats(plan);
+    const d = this.dates(firm);
+    const kind = this.kindOf(firm.subscriptionStatus, firm.plan, sub, plan, interval);
     const stored = await usedBytes(this.prisma.db);
-    const storageNow = storageLimit(firm.plan, firm.subscriptionStatus);
-    const storageThen = PLANS[plan].storageBytes;
+    // Storage packs (SPEC "Storage packs") add to both sides: the limit now, and the limit when
+    // the new plan starts with the packs still paid for then.
+    const startsAt = kind === 'SCHEDULED' || kind === 'CURRENT' ? sub!.currentPeriodEnd! : now;
+    const [packsNow, packsThen] = await Promise.all([
+      packBytesWhere(this.prisma.db, firm.id, countingPacks(now)),
+      packBytesWhere(this.prisma.db, firm.id, packsStillCounting(startsAt, now)),
+    ]);
+    const storageNow = limitWithPacks(firm.plan, firm.subscriptionStatus, packsNow);
+    const planThen = PLANS[plan].storageBytes;
+    const storageThen = planThen === null ? null : planThen + packsThen;
     // Blocked only by a plan smaller than both what is stored and what the firm has now.
     const storageToFree =
       storageThen !== null &&
@@ -211,8 +244,6 @@ export class BillingService {
       (storageNow === null || storageThen < storageNow)
         ? stored - storageThen
         : 0;
-    const d = this.dates(firm);
-    const kind = this.kindOf(firm.subscriptionStatus, firm.plan, sub, plan, interval);
     // SPEC "Founding firms": the tier of the period this choice pays for or starts.
     const at = (tier: PriceTier, stepsDownOn: Date | null) => ({
       plan,
@@ -225,7 +256,7 @@ export class BillingService {
       stepsDownOn: tier === 'HALF' ? (stepsDownOn?.toISOString() ?? null) : null,
       seats: { used, limit },
       seatsToFree: Math.max(0, used - limit),
-      storage: { usedBytes: stored, limitBytes: storageThen },
+      storage: { usedBytes: stored, limitBytes: storageThen, packBytes: packsThen },
       storageToFreeBytes: storageToFree,
     });
     if (kind === 'CHECKOUT') {
@@ -769,7 +800,8 @@ export class BillingService {
    * once could each create a new Paystack subscription. A lease on the subscription row, so a
    * crashed holder can't block the firm for more than RENEWAL_LEASE_MS.
    */
-  private async withRenewalLock<T>(fn: () => Promise<T>): Promise<T> {
+  /** One renewal move, guard run or storage pack purchase per firm at a time (a lease). */
+  async withRenewalLock<T>(fn: () => Promise<T>): Promise<T> {
     const sub = await this.prisma.db.subscription.findFirst({ select: { id: true } });
     if (!sub) return fn();
     const claimed = await this.prisma.db.subscription.updateMany({
@@ -920,14 +952,26 @@ export class BillingService {
         data: { paystackCustomerId: customerId },
       });
     }
-    const { live, unclear } = await this.guardable(
-      firm.id,
-      sub,
-      customerId,
-      (await this.driver.subscriptionsOf(Number(customerId))).filter((x) => isLive(x.status)),
+    const all = (await this.driver.subscriptionsOf(Number(customerId))).filter((x) =>
+      isLive(x.status),
     );
+    const {
+      live,
+      unclear: planUnclear,
+      shared,
+    } = await this.guardable(firm.id, sub, customerId, all);
+    // Storage packs: their own rule (one live subscription per pack), same lease, same alert.
+    const packs = this.packGuard
+      ? await this.packGuard(firm.id, all, shared)
+      : { stopped: [], adopted: 0, unclear: [] };
+    if (packs.stopped.length) this.doubleStopped(firm.id, packs.stopped, now);
+    const unclear = [...planUnclear, ...packs.unclear];
     await this.unclearOwner(firm.id, sub, unclear);
-    const flag = unclear.length ? { unclear: unclear.length } : {};
+    const flag = {
+      ...(unclear.length ? { unclear: unclear.length } : {}),
+      ...(packs.stopped.length ? { packsStopped: packs.stopped.length } : {}),
+      ...(packs.adopted ? { packsAdopted: packs.adopted } : {}),
+    };
     if (live.length < 2) return { result: 'one renewal', ...flag };
 
     const target =
@@ -1003,7 +1047,7 @@ export class BillingService {
     },
     customerId: bigint,
     all: ProviderSubscription[],
-  ): Promise<{ live: ProviderSubscription[]; unclear: ProviderSubscription[] }> {
+  ): Promise<{ live: ProviderSubscription[]; unclear: ProviderSubscription[]; shared: boolean }> {
     let plans = await this.driver.knownPlanCodes();
     // A plan made since the list was loaded (another instance created it): look again once.
     if (all.some((x) => !plans.has(x.planCode)))
@@ -1032,9 +1076,11 @@ export class BillingService {
     );
     const recorded = onPlan.filter((x) => ours.has(x.code));
     const unrecorded = onPlan.filter((x) => !ours.has(x.code) && !theirs.has(x.code));
-    return others.length
-      ? { live: recorded, unclear: unrecorded }
-      : { live: [...recorded, ...unrecorded], unclear: [] };
+    // `shared`: the customer pays for another firm too (asked separately: codes alone miss it).
+    const shared = others.some(() => true);
+    return shared
+      ? { live: recorded, unclear: unrecorded, shared }
+      : { live: [...recorded, ...unrecorded], unclear: [], shared };
   }
 
   /**
@@ -1068,7 +1114,7 @@ export class BillingService {
 
   /** Sentry (error), the log and the inspector: once, when the alert is raised. */
   unclearOwnerFound(firmId: string, unclear: ProviderSubscription[]) {
-    const message = `renewal guard: ${unclear.length} Paystack plan subscription(s) on a customer shared by more than one firm, on no firm's record (firm ${firmId}); not stopped, needs an operator`;
+    const message = `renewal guard: ${unclear.length} Paystack subscription(s) on a customer shared by more than one firm, on no firm's record (firm ${firmId}); not stopped, needs an operator`;
     this.logger.error(message);
     this.payments.record(
       'renewal guard: unclear subscription owner',
