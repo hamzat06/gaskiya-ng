@@ -3,6 +3,9 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   devIndicators: { position: 'bottom-right' },
+  // The e2e stack (`pnpm dev:e2e`) builds into its own folder so it can run beside `pnpm dev`:
+  // `next dev` locks its folder.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@gaskiya/shared'],
   poweredByHeader: false,
   // Marketing speed (29 Dec 2026): the site's one small stylesheet goes into the page instead of

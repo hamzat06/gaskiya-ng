@@ -135,9 +135,11 @@ gaskiya-ng/
 - Test files run in parallel (4 workers locally, `TEST_WORKERS` to change; CI: 3 shards × 2). Each worker has its own
   copy of the test database (`<name>_w<N>_test`), Redis prefix and file folder (`test/helpers/workers.ts`). Wait for an
   email with `waitForEmail` (test/helpers/mail.ts), not a fixed sleep; keep a fixed wait only to show nothing was sent.
-- Browser checks run against their own database (`pnpm dev:e2e`, `gaskiya_e2e_test`), never the developer's
-  database and never the API tests' one (it is emptied on every run). `GET /health` shows `databaseName` in
-  development and test; check it before a browser run.
+- Browser checks run against their own stack and database (`pnpm dev:e2e`, `gaskiya_e2e_test`, web
+  http://gaskiya-e2e.localhost:3200, API :4200, console :3300), never the developer's database and never the API
+  tests' one (it is emptied on every run). `GET /health` shows `databaseName` in development and test; check it
+  before a browser run. Testing by hand happens on `pnpm dev` (`gaskiya`, :3000/:4000/:3100), which the checks never
+  reset; the two stacks share no ports, domain, Redis prefix, file folder or build folder, so both can run at once.
 
 ## Environment variables (names only; values live in Railway/Vercel and local `.env`)
 

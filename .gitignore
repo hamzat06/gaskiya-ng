@@ -4,6 +4,9 @@ node_modules/
 !.env.example
 dist/
 .next/
+.next-e2e/
+dist-e2e/
+e2e/.output/
 coverage/
 apps/api/generated/
 .DS_Store

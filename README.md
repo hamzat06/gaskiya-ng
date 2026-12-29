@@ -13,23 +13,42 @@ pnpm setup                                      # first time: services, install,
 pnpm dev                                        # Postgres + Redis, then shared, api and web together
 ```
 
-| What                | Where                                                                                   |
-| ------------------- | --------------------------------------------------------------------------------------- |
-| Web, main site      | http://gaskiya.localhost:3000                                                           |
-| Web, a firm         | http://myfirm.gaskiya.localhost:3000 (any slug works; `*.localhost` needs no DNS setup) |
-| API                 | http://localhost:4000 (`/health`)                                                       |
-| Postgres (pgvector) | `localhost:5433`, databases `gaskiya` and `gaskiya_test`, user/password `gaskiya`       |
-| Redis               | `localhost:6380`                                                                        |
+### Two stacks: one for you, one for the browser checks
+
+Run both at once (decided 30 Dec 2026). They share Postgres and Redis but nothing else: not the
+database, ports, domain (so not the sign-in cookies), Redis prefix, file folder or build folders.
+
+|                     | `pnpm dev`: test by hand                | `pnpm dev:e2e`: browser checks only                |
+| ------------------- | --------------------------------------- | -------------------------------------------------- |
+| Database            | `gaskiya` (`DATABASE_URL`), never reset | `gaskiya_e2e_test`, emptied before every check run |
+| Web, main site      | http://gaskiya.localhost:3000           | http://gaskiya-e2e.localhost:3200                  |
+| Web, a firm         | http://myfirm.gaskiya.localhost:3000    | http://myfirm.gaskiya-e2e.localhost:3200           |
+| API (`/health`)     | http://api.gaskiya.localhost:4000       | http://api.gaskiya-e2e.localhost:4200              |
+| Operator console    | http://localhost:3100                   | http://localhost:3300                              |
+| Redis prefix, files | `gaskiya`, `apps/api/.storage`          | `gaskiya-e2e`, `apps/api/.storage-e2e`             |
+| Build folders       | `apps/api/dist`, `.next`                | `apps/api/dist-e2e`, `.next-e2e`                   |
+
+Any slug works in a firm address; `*.localhost` needs no DNS setup. The demo firm `demo-chambers` is
+on both (`demo.admin@example.ng`, the first password in `apps/api/src/auth/test-passwords.ts`,
+refused outside development and test).
+
+**Test by hand on `pnpm dev` only.** Whatever you do on the e2e stack (a Paystack test payment, a
+new firm) is gone at the next browser run. `pnpm dev:e2e` makes `gaskiya_e2e_test` if needed (or uses
+`E2E_DATABASE_URL`, whose name must end in `_e2e_test`), migrates it, adds the courts, the demo firm
+and the test console operator, then starts the stack. Its console output also goes to
+`e2e/.output/stack.log`, where the checks read codes and links. `GET /health` shows `databaseName`
+in development and test, so each check confirms it is on the right one before it starts.
+
+|                     | Where                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------- |
+| Postgres (pgvector) | `localhost:5433`, databases `gaskiya`, `gaskiya_test` (+ workers), `gaskiya_e2e_test`; `gaskiya`/`gaskiya` |
+| Redis               | `localhost:6380`                                                                                           |
 
 Other scripts: `pnpm test:api`, `pnpm typecheck`, `pnpm lint`, `pnpm db:migrate`, `pnpm db:studio`,
 `pnpm services:down`.
 
-Tests only run against a database whose name ends in `_test`.
-
-**Browser checks** (decided 29 Dec 2026) use their own database, never your dev one: stop `pnpm dev`
-and run `pnpm dev:e2e`. It makes `gaskiya_e2e_test` if needed (or uses `E2E_DATABASE_URL`), migrates
-it, adds the courts and the demo firm, and starts the same stack on it. `GET /health` shows
-`databaseName` in development, so a browser script can refuse to run on the wrong one.
+API tests only run against a database whose name ends in `_test`; browser checks only against one
+ending in `_e2e_test`.
 
 **Clearing old test firms from a dev database:** `pnpm --filter @gaskiya/api dev:clean-firms` counts
 what would go; add `--yes` to remove every firm except the demo (`--keep slug,slug` to keep others),

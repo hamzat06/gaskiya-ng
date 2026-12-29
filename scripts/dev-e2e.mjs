@@ -3,9 +3,22 @@
 // developer's database (DATABASE_URL), and not the API tests' one either (TEST_DATABASE_URL is
 // emptied on every test run). The database is made, migrated and given the demo firm if needed.
 import { execFileSync, spawn } from 'node:child_process';
+import { createWriteStream, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { join } from 'node:path';
-import { E2E_STORAGE_DIR, api, dbName, e2eDatabaseUrl, root } from './e2e-db.mjs';
+import {
+  E2E_API,
+  E2E_OPS,
+  E2E_OUTPUT_DIR,
+  E2E_STACK,
+  E2E_STACK_LOG,
+  E2E_WEB,
+  api,
+  dbName,
+  e2eApiEnv,
+  e2eDatabaseUrl,
+  root,
+} from './e2e-db.mjs';
 
 const url = e2eDatabaseUrl();
 const name = dbName(url);
@@ -26,7 +39,7 @@ const run = (cmd, args) =>
   execFileSync(cmd, args, {
     cwd: api,
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, ...e2eApiEnv(url) },
   });
 run('npx', ['prisma', 'migrate', 'deploy']);
 const db = new Client({ connectionString: url });
@@ -39,12 +52,80 @@ if (!firms) {
   run('npx', ['tsx', 'prisma/seed-e2e-operator.ts']);
 }
 
-console.log(`\nStarting the stack on ${name}. GET /health shows "databaseName".\n`);
-const child = spawn('pnpm', ['dev'], {
-  cwd: root,
-  stdio: 'inherit',
-  // Its own file folder: the weekly storage check lists the whole folder and deletes files that
-  // have no row in its database, so sharing apps/api/.storage would delete the dev database's files.
-  env: { ...process.env, DATABASE_URL: url, STORAGE_LOCAL_DIR: E2E_STORAGE_DIR },
+// The stack runs beside `pnpm dev` (30 Dec 2026): its own ports, domain, Redis prefix and output
+// folders (E2E_STACK in e2e-db.mjs). Its own file folder too: the weekly storage check lists the
+// whole folder and deletes files that have no row in its database, so sharing apps/api/.storage
+// would delete the dev database's files.
+mkdirSync(E2E_OUTPUT_DIR, { recursive: true });
+const log = createWriteStream(E2E_STACK_LOG, { flags: 'w' });
+const apiEnv = e2eApiEnv(url);
+const parts = [
+  ['shared', ['--filter', '@gaskiya/shared', 'dev'], {}],
+  [
+    'api',
+    [
+      '--filter',
+      '@gaskiya/api',
+      'exec',
+      'nest',
+      'start',
+      '--watch',
+      '--path',
+      E2E_STACK.apiTsconfig,
+    ],
+    apiEnv,
+  ],
+  [
+    'web',
+    ['--filter', '@gaskiya/web', 'dev'],
+    {
+      WEB_PORT: String(E2E_STACK.webPort),
+      NEXT_DIST_DIR: E2E_STACK.nextDistDir,
+      NEXT_PUBLIC_API_URL: E2E_API,
+      NEXT_PUBLIC_WEB_URL: E2E_WEB,
+      NEXT_PUBLIC_BASE_DOMAIN: E2E_STACK.domain,
+    },
+  ],
+  [
+    'ops',
+    ['--filter', '@gaskiya/ops', 'dev'],
+    {
+      OPS_PORT: String(E2E_STACK.opsPort),
+      NEXT_DIST_DIR: E2E_STACK.nextDistDir,
+      OPS_API_URL: `http://localhost:${E2E_STACK.apiPort}`,
+    },
+  ],
+];
+
+console.log(`\nStarting the e2e stack on ${name}. GET ${E2E_API}/health shows "databaseName".`);
+console.log(`  web ${E2E_WEB}   api ${E2E_API}   console ${E2E_OPS}`);
+console.log(`  output also in ${E2E_STACK_LOG}\n`);
+const children = parts.map(([label, args, extra]) => {
+  const child = spawn('pnpm', args, {
+    cwd: root,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    env: { ...process.env, ...extra, FORCE_COLOR: '0' },
+  });
+  const out = (chunk) => {
+    const text = chunk
+      .toString()
+      .split('\n')
+      .map((line, i, all) => (i === all.length - 1 && line === '' ? '' : `${label} | ${line}\n`))
+      .join('');
+    process.stdout.write(text);
+    log.write(text);
+  };
+  child.stdout.on('data', out);
+  child.stderr.on('data', out);
+  child.on('exit', (code) => {
+    console.log(`${label} stopped (${code ?? 'signal'}); stopping the e2e stack.`);
+    for (const c of children) if (c !== child) c.kill();
+    process.exit(code ?? 1);
+  });
+  return child;
 });
-child.on('exit', (code) => process.exit(code ?? 0));
+for (const sig of ['SIGINT', 'SIGTERM']) {
+  process.on(sig, () => {
+    for (const c of children) c.kill(sig);
+  });
+}

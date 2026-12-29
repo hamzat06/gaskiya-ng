@@ -1,0 +1,5 @@
+{
+  "extends": "./tsconfig.build.json",
+  "compilerOptions": { "outDir": "dist-e2e" },
+  "exclude": ["node_modules", "dist", "dist-e2e", "test", "**/*.spec.ts"]
+}

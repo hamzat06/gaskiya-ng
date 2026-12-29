@@ -6,14 +6,14 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { E2E_STORAGE_DIR, api, dbName, e2eDatabaseUrl } from './e2e-db.mjs';
+import { E2E_STORAGE_DIR, api, dbName, e2eApiEnv, e2eDatabaseUrl } from './e2e-db.mjs';
 
 const url = e2eDatabaseUrl(); // throws unless the name ends in "_e2e_test"
 const run = (cmd, args) =>
   execFileSync(cmd, args, {
     cwd: api,
     stdio: 'inherit',
-    env: { ...process.env, DATABASE_URL: url },
+    env: { ...process.env, ...e2eApiEnv(url) },
   });
 
 const { Client } = createRequire(join(api, 'package.json'))('pg');

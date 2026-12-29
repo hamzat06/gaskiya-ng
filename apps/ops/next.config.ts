@@ -6,6 +6,9 @@ import type { NextConfig } from 'next';
  */
 const nextConfig: NextConfig = {
   devIndicators: false,
+  // The e2e stack (`pnpm dev:e2e`) builds into its own folder so it can run beside `pnpm dev`:
+  // `next dev` locks its folder.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   transpilePackages: ['@gaskiya/shared'],
   poweredByHeader: false,
   async headers() {
