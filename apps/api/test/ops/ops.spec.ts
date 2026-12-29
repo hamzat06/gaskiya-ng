@@ -438,12 +438,12 @@ describe('actions: reason required, audited, insert-only log', () => {
       data: { name: 'Ade', firmName: 'Big Chambers', email: 'ade@big.ng', firmSize: '50+' },
     });
     const c = await signIn();
-    expect((await c.get('/ops/enquiries')).body.map((x: { id: string }) => x.id)).toContain(e.id);
+    const ids = async (q = '') =>
+      (await c.get(`/ops/enquiries${q}`)).body.enquiries.map((x: { id: string }) => x.id);
+    expect(await ids()).toContain(e.id);
     expect((await c.put(`/ops/enquiries/${e.id}/handled`, { handled: true })).status).toBe(200);
-    expect((await c.get('/ops/enquiries')).body.map((x: { id: string }) => x.id)).not.toContain(
-      e.id,
-    );
-    const handled = (await c.get('/ops/enquiries?status=handled')).body.find(
+    expect(await ids()).not.toContain(e.id);
+    const handled = (await c.get('/ops/enquiries?status=handled')).body.enquiries.find(
       (x: { id: string }) => x.id === e.id,
     );
     expect(handled.handledByName).toBe('Precious Ops');
@@ -470,6 +470,62 @@ describe('actions: reason required, audited, insert-only log', () => {
     expect(r.body.entries.length).toBeGreaterThan(5);
     const ids = r.body.entries.map((e: { id: string }) => e.id);
     expect([...ids].sort().reverse()).toEqual(ids);
+    // Pages of 25 by default; page 2 follows page 1 with no overlap and the same total.
+    expect(r.body.pageSize).toBe(25);
+    const total = await unscoped.operatorAuditLog.count();
+    expect(r.body.total).toBe(total);
+    if (total > 25) {
+      const p2 = (await c.get('/ops/activity?kind=all&page=2')).body;
+      expect(p2.total).toBe(total);
+      expect(p2.entries[0].id < ids[ids.length - 1]).toBe(true);
+    }
+    expect((await c.get('/ops/activity?kind=all&pageSize=50')).body.entries.length).toBe(
+      Math.min(50, total),
+    );
+    expect((await c.get('/ops/activity?pageSize=30')).status).toBe(400);
+  });
+
+  it('every list pages the same way: 25, 50 or 100 rows, with a total', async () => {
+    const c = await signIn();
+    await unscoped.enterpriseEnquiry.createMany({
+      data: Array.from({ length: 27 }, (_, i) => ({
+        name: 'Ngozi',
+        firmName: `Paging Chambers ${String(i).padStart(2, '0')}`,
+        email: `paging${i}@example.ng`,
+        firmSize: '11-50',
+        createdAt: new Date(Date.UTC(2026, 0, 1 + i)),
+      })),
+    });
+    const open = await unscoped.enterpriseEnquiry.count({ where: { handledAt: null } });
+    const p1 = (await c.get('/ops/enquiries')).body;
+    expect(p1).toMatchObject({ total: open, page: 1, pageSize: 25 });
+    expect(p1.enquiries).toHaveLength(25);
+    const p2 = (await c.get('/ops/enquiries?page=2')).body;
+    expect(p2.enquiries).toHaveLength(Math.min(25, open - 25));
+    const seen = new Set([...p1.enquiries, ...p2.enquiries].map((e: { id: string }) => e.id));
+    expect(seen.size).toBe(p1.enquiries.length + p2.enquiries.length);
+    // Newest first by default; the server sorts across every page.
+    const dates = p1.enquiries.map((e: { createdAt: string }) => e.createdAt);
+    expect([...dates].sort().reverse()).toEqual(dates);
+    const byFirm = (await c.get('/ops/enquiries?sort=firm&pageSize=100')).body.enquiries.map(
+      (e: { firmName: string }) => e.firmName,
+    );
+    const paging = byFirm.filter((n: string) => n.startsWith('Paging Chambers'));
+    expect(paging).toEqual([...paging].sort());
+    const zToA = (await c.get('/ops/enquiries?sort=firm&dir=desc&pageSize=100')).body.enquiries;
+    const pagingDesc = zToA
+      .map((e: { firmName: string }) => e.firmName)
+      .filter((n: string) => n.startsWith('Paging Chambers'));
+    expect(pagingDesc).toEqual([...pagingDesc].sort().reverse());
+    expect(zToA[0].firmName >= byFirm[0]).toBe(true);
+    // Firms: the page size is honoured and past the last page is empty, not an error.
+    const firms = (await c.get('/ops/firms?pageSize=50')).body;
+    expect(firms.pageSize).toBe(50);
+    expect(firms.firms.length).toBe(Math.min(50, firms.total));
+    const past = (await c.get('/ops/firms?page=9999')).body;
+    expect(past.firms).toEqual([]);
+    expect(past.total).toBe(firms.total);
+    expect((await c.get('/ops/firms?pageSize=7')).status).toBe(400);
   });
 
   it('Activity filter: actions by default, sign-ins, or all', async () => {
@@ -488,8 +544,9 @@ describe('actions: reason required, audited, insert-only log', () => {
     const only: E[] = (await c.get('/ops/activity?kind=signins')).body.entries;
     expect(only.length).toBeGreaterThan(0);
     expect(only.every((e) => signIns.includes(e.action))).toBe(true);
-    const all: E[] = (await c.get('/ops/activity?kind=all')).body.entries;
-    expect(all.length).toBeGreaterThanOrEqual(Math.min(50, actions.length + only.length));
+    const total = async (kind: string) =>
+      (await c.get(`/ops/activity?kind=${kind}`)).body.total as number;
+    expect(await total('all')).toBe((await total('actions')) + (await total('signins')));
     expect((await c.get('/ops/activity?kind=nonsense')).status).toBe(400);
   });
 });

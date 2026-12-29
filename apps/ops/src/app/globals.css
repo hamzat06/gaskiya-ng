@@ -22,6 +22,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  /* A table row under the pointer: muted at 40% on white, solid so pinned cells stay opaque. */
+  --color-row-hover: #f9f8f5;
   --color-placeholder: var(--placeholder);
   --color-border: var(--border);
   --color-border-strong: var(--border-strong);

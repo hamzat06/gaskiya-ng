@@ -304,6 +304,8 @@ Console fixes (decided 29 Dec 2026):
 - [x] Test firms: every firm before launch is a test firm, every firm in production is real, so the console has no test-firm filter. Firms signed up on development or staging (and the demo) are marked `isTest`; production refuses to start while one exists.
 - [x] Renewal guard: customer codes made by the local fake payments driver are never sent to Paystack (dev data only; staging and production run only on Paystack).
 - [x] Backups use `pg_dump`/`pg_restore` of the database's major version, checked at start (staging and production refuse to start otherwise) and before every backup and restore check.
+- [x] Tables are never clipped: one wider than the screen scrolls sideways in its card, first column pinned, a fade on the side with more, and the arrow keys scroll it once focused.
+- [x] Every console list (Firms, Activity, Enquiries) pages the same way, sorted on the server: "Showing 26–50 of 132 firms", 25, 50 or 100 rows a page, Previous, the page, Next. The footer shows even on one page; filters, sort, page and rows a page live in the address.
 
 ### Case update link for clients (after invoicing)
 

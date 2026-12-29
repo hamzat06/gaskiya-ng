@@ -2,7 +2,6 @@
 import {
   OPS_FIRM_SORT_DIR,
   OPS_HEALTH_LABEL,
-  OPS_PAGE_SIZE,
   OpsFirmSort,
   OpsFirmStatus,
   OpsHealth,
@@ -12,19 +11,19 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Building2, Search } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useState } from 'react';
 import { FoundingBadge, HealthBadge, StatusBadge } from '@/components/ops/firm-badges';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { type Column, DataTable, type SortDir } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { PageHeader } from '@/components/ui/page-header';
+import { Pagination } from '@/components/ui/pagination';
 import { Select } from '@/components/ui/select';
 import { api, errorText } from '@/lib/api';
 import { formatBytes, formatDate, planText, STATUS } from '@/lib/format';
+import { useListParams } from '@/lib/use-list-params';
 import { cn } from '@/lib/utils';
 
 /** Saved filters (decided 29 Dec 2026): one click each, kept in the address so they can be shared. */
@@ -139,24 +138,9 @@ export default function FirmsPage() {
 }
 
 function Firms() {
-  const router = useRouter();
-  const path = usePathname();
-  const params = useSearchParams();
-  const get = (k: string) => params.get(k) ?? '';
-  const page = Math.max(1, Number(get('page')) || 1);
+  const { get, set, page, pageSize, query } = useListParams();
   const sortKey = OpsFirmSort.safeParse(get('sort')).data ?? 'created';
   const dir = (get('dir') || OPS_FIRM_SORT_DIR[sortKey]) as SortDir;
-
-  /** Changes the address; any filter change goes back to page 1. */
-  const set = (next: Record<string, string | null>) => {
-    const p = new URLSearchParams(params);
-    for (const [k, v] of Object.entries(next)) {
-      if (v) p.set(k, v);
-      else p.delete(k);
-    }
-    if (!('page' in next)) p.delete('page');
-    router.replace(`${path}${p.size ? `?${p}` : ''}`, { scroll: false });
-  };
 
   const [typed, setTyped] = useState(get('q'));
   useEffect(() => {
@@ -166,16 +150,13 @@ function Firms() {
     return () => clearTimeout(t);
   }, [typed]);
 
-  const query = new URLSearchParams();
-  for (const k of FILTER_KEYS) if (get(k)) query.set(k, get(k));
-  query.set('page', String(page));
+  const q = query(Object.fromEntries(FILTER_KEYS.map((k) => [k, get(k)])));
   const res = useQuery({
-    queryKey: ['firms', query.toString()],
-    queryFn: () => api<OpsFirmsPage>(`/firms?${query}`),
+    queryKey: ['firms', q],
+    queryFn: () => api<OpsFirmsPage>(`/firms?${q}`),
     placeholderData: keepPreviousData,
   });
   const data = res.data;
-  const pages = data ? Math.max(1, Math.ceil(data.total / OPS_PAGE_SIZE)) : 1;
   const savedActive = (s: (typeof SAVED)[number]) => {
     const want = s.params as Record<string, string>;
     return ['status', 'health', 'founding', 'trialEnds'].every((k) => (want[k] ?? '') === get(k));
@@ -295,27 +276,14 @@ function Firms() {
           />
         }
       />
-      {pages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3 text-sm">
-          <Button
-            variant="outline"
-            disabled={page <= 1}
-            onClick={() => set({ page: page - 1 > 1 ? String(page - 1) : null })}
-          >
-            Previous
-          </Button>
-          <span className="text-muted-foreground">
-            Page {page} of {pages}
-          </span>
-          <Button
-            variant="outline"
-            disabled={page >= pages}
-            onClick={() => set({ page: String(page + 1) })}
-          >
-            Next
-          </Button>
-        </div>
-      ) : null}
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={data?.total}
+        noun={['firm', 'firms']}
+        onPage={(n) => set({ page: n })}
+        onPageSize={(n) => set({ size: n })}
+      />
     </>
   );
 }

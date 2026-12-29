@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { Activity, Building2, Gauge, Inbox, LogOut, Server } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { api } from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -25,6 +26,16 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const me = useQuery({ queryKey: ['me'], queryFn: () => api<OpsMe>('/auth/me') });
   const active = (href: string) => (href === '/' ? path === '/' : path.startsWith(href));
+  // Phone: the menu strip scrolls; keep the current page's item in view.
+  const strip = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const el = strip.current?.querySelector<HTMLElement>('[aria-current="page"]');
+    const box = strip.current;
+    if (!el || !box) return;
+    const left = el.offsetLeft - box.offsetLeft;
+    if (left < box.scrollLeft || left + el.offsetWidth > box.scrollLeft + box.clientWidth)
+      box.scrollLeft = left - (box.clientWidth - el.offsetWidth) / 2;
+  }, [path]);
 
   return (
     <div className="min-h-dvh lg:flex">
@@ -84,7 +95,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
               <LogOut aria-hidden /> Sign out
             </Button>
           </div>
-          <nav aria-label="Console" className="flex gap-1 overflow-x-auto px-2 pb-2">
+          <nav ref={strip} aria-label="Console" className="flex gap-1 overflow-x-auto px-2 pb-2">
             {NAV.map(({ href, label }) => (
               <Link
                 key={href}
@@ -100,7 +111,7 @@ export function ConsoleShell({ children }: { children: React.ReactNode }) {
             ))}
           </nav>
         </header>
-        <main className="mx-auto w-full max-w-6xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
         </main>
       </div>

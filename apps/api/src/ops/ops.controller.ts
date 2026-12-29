@@ -4,7 +4,7 @@ import {
   type OpsAuditPage,
   type OpsDashboard,
   OpsEnquiriesQuery,
-  type OpsEnquiry,
+  type OpsEnquiriesPage,
   OpsEnquiryHandledBody,
   OpsExtendTrialBody,
   type OpsFirmDetail,
@@ -100,7 +100,7 @@ export class OpsMainController {
   @Get('enquiries')
   enquiries(
     @Query(new ZodPipe(OpsEnquiriesQuery)) q: z.output<typeof OpsEnquiriesQuery>,
-  ): Promise<OpsEnquiry[]> {
+  ): Promise<OpsEnquiriesPage> {
     return this.read.enquiries(q);
   }
 

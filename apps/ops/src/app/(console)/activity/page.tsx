@@ -1,20 +1,21 @@
 'use client';
 import {
   OPS_ACTION_LABEL,
-  type OpsActivityKind,
+  OpsActivityKind,
   type OpsAuditEntry,
   type OpsAuditPage,
 } from '@gaskiya/shared';
-import { useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Activity } from 'lucide-react';
 import Link from 'next/link';
-import { useState } from 'react';
+import { Suspense } from 'react';
 import { Alert } from '@/components/ui/alert';
-import { Button } from '@/components/ui/button';
 import { type Column, DataTable } from '@/components/ui/data-table';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
+import { Pagination } from '@/components/ui/pagination';
 import { api, errorText } from '@/lib/api';
+import { useListParams } from '@/lib/use-list-params';
 import { cn } from '@/lib/utils';
 
 const KINDS: { kind: OpsActivityKind; label: string }[] = [
@@ -55,24 +56,16 @@ const COLUMNS: Column<OpsAuditEntry>[] = [
   {
     key: 'when',
     header: 'When',
-    sortable: true,
-    firstDir: 'desc',
-    dirLabels: { asc: 'oldest first', desc: 'newest first' },
-    sortValue: (e) => e.createdAt,
     cell: (e) => <span className="whitespace-nowrap">{formatDateTime(e.createdAt)}</span>,
   },
   {
     key: 'operator',
     header: 'Operator',
-    sortable: true,
-    sortValue: (e) => e.operatorName.toLowerCase(),
     cell: (e) => <span className="whitespace-nowrap">{e.operatorName}</span>,
   },
   {
     key: 'firm',
     header: 'Firm',
-    sortable: true,
-    sortValue: (e) => e.firm?.name.toLowerCase() ?? null,
     cell: (e) =>
       e.firm ? (
         <Link
@@ -103,17 +96,24 @@ const COLUMNS: Column<OpsAuditEntry>[] = [
   },
 ];
 
-/** The operator audit log, read-only. Nothing here can be edited or deleted. */
 export default function ActivityPage() {
-  const [kind, setKind] = useState<OpsActivityKind>('actions');
-  const q = useInfiniteQuery({
-    queryKey: ['activity', kind],
-    queryFn: ({ pageParam }) =>
-      api<OpsAuditPage>(`/activity?kind=${kind}${pageParam ? `&before=${pageParam}` : ''}`),
-    initialPageParam: '',
-    getNextPageParam: (last) => last.nextBefore ?? undefined,
+  return (
+    <Suspense>
+      <ActivityList />
+    </Suspense>
+  );
+}
+
+/** The operator audit log, read-only and newest first. Nothing here can be edited or deleted. */
+function ActivityList() {
+  const { get, set, page, pageSize, query } = useListParams();
+  const kind = OpsActivityKind.safeParse(get('kind')).data ?? 'actions';
+  const qs = query({ kind });
+  const q = useQuery({
+    queryKey: ['activity', qs],
+    queryFn: () => api<OpsAuditPage>(`/activity?${qs}`),
+    placeholderData: keepPreviousData,
   });
-  const entries = q.data?.pages.flatMap((p) => p.entries) ?? [];
   return (
     <>
       <PageHeader
@@ -127,7 +127,7 @@ export default function ActivityPage() {
             key={k.kind}
             type="button"
             aria-pressed={kind === k.kind}
-            onClick={() => setKind(k.kind)}
+            onClick={() => set({ kind: k.kind === 'actions' ? null : k.kind })}
             className={cn(
               'min-h-10 rounded-full border px-4 text-sm font-medium focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
               kind === k.kind
@@ -143,9 +143,8 @@ export default function ActivityPage() {
       <DataTable
         caption="Operator activity"
         columns={COLUMNS}
-        rows={q.data ? entries : undefined}
+        rows={q.data?.entries}
         rowKey={(e) => e.id}
-        defaultSort={{ key: 'when', dir: 'desc' }}
         empty={
           <EmptyState
             icon={Activity}
@@ -160,17 +159,14 @@ export default function ActivityPage() {
           />
         }
       />
-      {q.hasNextPage ? (
-        <div className="mt-4 text-center">
-          <Button
-            variant="outline"
-            disabled={q.isFetchingNextPage}
-            onClick={() => void q.fetchNextPage()}
-          >
-            {q.isFetchingNextPage ? 'Loading…' : 'Older entries'}
-          </Button>
-        </div>
-      ) : null}
+      <Pagination
+        page={page}
+        pageSize={pageSize}
+        total={q.data?.total}
+        noun={['entry', 'entries']}
+        onPage={(n) => set({ page: n })}
+        onPageSize={(n) => set({ size: n })}
+      />
     </>
   );
 }

@@ -4,12 +4,11 @@ import {
   daysBetween,
   lagosDateKey,
   lagosInstant,
-  OPS_PAGE_SIZE,
   OPS_ATTENTION_MAX,
   type OpsAttentionItem,
   type OpsAuditPage,
   type OpsDashboard,
-  type OpsEnquiry,
+  type OpsEnquiriesPage,
   type OpsFirmDetail,
   type OpsFirmHealth,
   type OpsFirmRow,
@@ -23,6 +22,7 @@ import {
   type OpsOperations,
   formatDate,
   formatDateTime,
+  OPS_ENQUIRY_SORT_DIR,
   OPS_FIRM_SORT_DIR,
   OPS_SIGN_IN_ACTIONS,
   seatLimit,
@@ -642,12 +642,13 @@ export class OpsReadService implements OnModuleDestroy {
       const c = x < y ? -1 : x > y ? 1 : 0;
       return c * dir || a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
     });
-    const page = list.slice((query.page - 1) * OPS_PAGE_SIZE, query.page * OPS_PAGE_SIZE);
+    const { pageSize } = query;
+    const page = list.slice((query.page - 1) * pageSize, query.page * pageSize);
     return {
       firms: await this.rows(page, health),
       total: list.length,
       page: query.page,
-      pageSize: OPS_PAGE_SIZE,
+      pageSize,
     };
   }
 
@@ -965,17 +966,27 @@ export class OpsReadService implements OnModuleDestroy {
 
   // ───────────── Enquiries and activity ─────────────
 
-  async enquiries(query: z.output<typeof OpsEnquiriesQuery>): Promise<OpsEnquiry[]> {
-    const rows = await this.db.enterpriseEnquiry.findMany({
-      where:
-        query.status === 'open'
-          ? { handledAt: null }
-          : query.status === 'handled'
-            ? { handledAt: { not: null } }
-            : {},
-      orderBy: { createdAt: 'desc' },
-      take: 200,
-    });
+  async enquiries(query: z.output<typeof OpsEnquiriesQuery>): Promise<OpsEnquiriesPage> {
+    const where =
+      query.status === 'open'
+        ? { handledAt: null }
+        : query.status === 'handled'
+          ? { handledAt: { not: null } }
+          : {};
+    const dir = query.dir ?? OPS_ENQUIRY_SORT_DIR[query.sort];
+    const { page, pageSize } = query;
+    const [rows, total] = await Promise.all([
+      this.db.enterpriseEnquiry.findMany({
+        where,
+        orderBy:
+          query.sort === 'firm'
+            ? [{ firmName: dir }, { createdAt: 'desc' }, { id: 'asc' }]
+            : [{ createdAt: dir }, { id: dir }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.db.enterpriseEnquiry.count({ where }),
+    ]);
     const firmIds = [...new Set(rows.map((r) => r.firmId).filter((v): v is string => !!v))];
     const firms = firmIds.length
       ? await this.db.firm.findMany({
@@ -983,7 +994,7 @@ export class OpsReadService implements OnModuleDestroy {
           select: { id: true, slug: true },
         })
       : [];
-    return rows.map((r) => ({
+    const enquiries = rows.map((r) => ({
       id: r.id,
       name: r.name,
       firmName: r.firmName,
@@ -996,24 +1007,28 @@ export class OpsReadService implements OnModuleDestroy {
       handledAt: r.handledAt?.toISOString() ?? null,
       handledByName: r.handledByName,
     }));
+    return { enquiries, total, page, pageSize };
   }
 
   async activity(query: z.output<typeof OpsAuditQuery>): Promise<OpsAuditPage> {
-    const take = 50;
-    const rows = await this.db.operatorAuditLog.findMany({
-      where: {
-        ...(query.firmId ? { firmId: query.firmId } : {}),
-        ...(query.before ? { id: { lt: query.before } } : {}),
-        ...(query.kind === 'signins'
-          ? { action: { in: OPS_SIGN_IN_ACTIONS } }
-          : query.kind === 'actions'
-            ? { action: { notIn: OPS_SIGN_IN_ACTIONS } }
-            : {}),
-      },
-      orderBy: { id: 'desc' },
-      take: take + 1,
-    });
-    const page = rows.slice(0, take);
+    const where = {
+      ...(query.firmId ? { firmId: query.firmId } : {}),
+      ...(query.kind === 'signins'
+        ? { action: { in: OPS_SIGN_IN_ACTIONS } }
+        : query.kind === 'actions'
+          ? { action: { notIn: OPS_SIGN_IN_ACTIONS } }
+          : {}),
+    };
+    const { pageSize } = query;
+    const [page, total] = await Promise.all([
+      this.db.operatorAuditLog.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        skip: (query.page - 1) * pageSize,
+        take: pageSize,
+      }),
+      this.db.operatorAuditLog.count({ where }),
+    ]);
     const firmIds = [...new Set(page.map((r) => r.firmId).filter((v): v is string => !!v))];
     const firms = firmIds.length
       ? await this.db.firm.findMany({
@@ -1033,7 +1048,9 @@ export class OpsReadService implements OnModuleDestroy {
         ip: r.ip,
         createdAt: r.createdAt.toISOString(),
       })),
-      nextBefore: rows.length > take ? page[page.length - 1]!.id : null,
+      total,
+      page: query.page,
+      pageSize,
     };
   }
 }

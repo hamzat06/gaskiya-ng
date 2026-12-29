@@ -109,6 +109,19 @@ export const OPS_FIRM_SORT_DIR: Record<OpsFirmSort, 'asc' | 'desc'> = {
   storage: 'desc',
 };
 
+/** Every console list pages the same way (decided 29 Dec 2026): 25, 50 or 100 rows a page. */
+export const OPS_PAGE_SIZES = [25, 50, 100] as const;
+export const OPS_DEFAULT_PAGE_SIZE = 25;
+const opsPaging = {
+  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  pageSize: z.coerce
+    .number()
+    .int()
+    .refine((n) => (OPS_PAGE_SIZES as readonly number[]).includes(n), 'Rows a page: 25, 50 or 100')
+    .default(OPS_DEFAULT_PAGE_SIZE),
+};
+const opsPageMeta = { total: z.number(), page: z.number(), pageSize: z.number() };
+
 export const OpsFirmsQuery = z.object({
   q: z.string().trim().max(100).optional(),
   status: OpsFirmStatus.optional(),
@@ -121,18 +134,11 @@ export const OpsFirmsQuery = z.object({
   trialEnds: z.enum(['7d']).optional(),
   sort: OpsFirmSort.default('created'),
   dir: z.enum(['asc', 'desc']).optional(),
-  page: z.coerce.number().int().min(1).max(10_000).default(1),
+  ...opsPaging,
 });
 export type OpsFirmsQuery = z.input<typeof OpsFirmsQuery>;
 
-export const OPS_PAGE_SIZE = 50;
-
-export const OpsFirmsPage = z.object({
-  firms: z.array(OpsFirmRow),
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-});
+export const OpsFirmsPage = z.object({ firms: z.array(OpsFirmRow), ...opsPageMeta });
 export type OpsFirmsPage = z.infer<typeof OpsFirmsPage>;
 
 export const OpsFirmDetail = OpsFirmRow.extend({
@@ -416,10 +422,24 @@ export const OpsEnquiry = z.object({
 });
 export type OpsEnquiry = z.infer<typeof OpsEnquiry>;
 
+export const OpsEnquirySort = z.enum(['received', 'firm']);
+export type OpsEnquirySort = z.infer<typeof OpsEnquirySort>;
+/** Each sort's first direction: newest first, firm A to Z. */
+export const OPS_ENQUIRY_SORT_DIR: Record<OpsEnquirySort, 'asc' | 'desc'> = {
+  received: 'desc',
+  firm: 'asc',
+};
+
 export const OpsEnquiriesQuery = z.object({
   status: z.enum(['open', 'handled', 'all']).default('open'),
+  sort: OpsEnquirySort.default('received'),
+  dir: z.enum(['asc', 'desc']).optional(),
+  ...opsPaging,
 });
 export type OpsEnquiriesQuery = z.input<typeof OpsEnquiriesQuery>;
+
+export const OpsEnquiriesPage = z.object({ enquiries: z.array(OpsEnquiry), ...opsPageMeta });
+export type OpsEnquiriesPage = z.infer<typeof OpsEnquiriesPage>;
 
 export const OpsEnquiryHandledBody = z.object({ handled: z.boolean() });
 export type OpsEnquiryHandledBody = z.input<typeof OpsEnquiryHandledBody>;
@@ -452,16 +472,13 @@ export type OpsActivityKind = z.infer<typeof OpsActivityKind>;
 export const OpsAuditQuery = z.object({
   /** Actions (the default), sign-ins, or all. */
   kind: OpsActivityKind.default('actions'),
-  /** Entries older than this id (the next page). */
-  before: z.uuid().optional(),
   firmId: z.uuid().optional(),
+  ...opsPaging,
 });
 export type OpsAuditQuery = z.input<typeof OpsAuditQuery>;
 
-export const OpsAuditPage = z.object({
-  entries: z.array(OpsAuditEntry),
-  nextBefore: z.string().nullable(),
-});
+/** Newest first. */
+export const OpsAuditPage = z.object({ entries: z.array(OpsAuditEntry), ...opsPageMeta });
 export type OpsAuditPage = z.infer<typeof OpsAuditPage>;
 
 /** Plain words for the Activity screen. */

@@ -1,6 +1,6 @@
 'use client';
 import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
-import { type ReactNode, useId, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Card } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
 import { Select } from '@/components/ui/select';
@@ -60,10 +60,35 @@ const defaultLabels = (c: Column<unknown>): Record<SortDir, string> =>
     ? { asc: 'lowest first', desc: 'highest first' }
     : { asc: 'A to Z', desc: 'Z to A' });
 
+/** Which sides of a sideways-scrolling table have more columns past the edge. */
+function useEdges() {
+  const ref = useRef<HTMLDivElement>(null);
+  const [edges, setEdges] = useState({ left: false, right: false });
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const left = el.scrollLeft > 1;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
+    setEdges((e) => (e.left === left && e.right === right ? e : { left, right }));
+  }, []);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    if (el.firstElementChild) ro.observe(el.firstElementChild);
+    return () => ro.disconnect();
+  }, [measure]);
+  return { ref, edges, measure };
+}
+
 /**
- * The console's tables (decided 29 Dec 2026): sortable columns with aria-sort, a sticky header,
- * skeleton rows while loading, an empty state, numbers right-aligned. On a phone each row stacks
- * into a card with the column names beside the values, and sorting is a list.
+ * The console's tables (decided 29 Dec 2026): sortable columns with aria-sort, skeleton rows
+ * while loading, an empty state, numbers right-aligned. A table wider than the screen scrolls
+ * sideways in its card (never clipped), with the first column pinned and a fade at the edge that
+ * has more; the box can then be focused and scrolled with the arrow keys. On a phone each row
+ * stacks into a card with the column names beside the values, and sorting is a list.
  */
 export function DataTable<T>({
   caption,
@@ -85,6 +110,8 @@ export function DataTable<T>({
   const sort = controlled ?? local;
   const setSort = onSort ?? setLocal;
   const sortId = useId();
+  const { ref: scroller, edges, measure } = useEdges();
+  const scrolls = edges.left || edges.right;
 
   const shown = useMemo(() => {
     if (!rows || onSort || !sort) return rows;
@@ -110,103 +137,130 @@ export function DataTable<T>({
   if (shown && !shown.length) return <>{empty}</>;
   const tight = alwaysTable ? 'px-2 first:pl-0 last:pr-0 sm:px-4' : 'px-3 first:pl-4 last:pr-4';
 
+  // The first column stays put while the rest scroll under it (laptop tables only).
+  const pin = alwaysTable
+    ? ''
+    : cn(
+        'md:sticky md:left-0 md:z-[2]',
+        // Scrolled: a line and a soft shadow mark where the other columns slide under.
+        edges.left &&
+          "md:shadow-[inset_-1px_0_0_var(--color-border-strong)] md:after:pointer-events-none md:after:absolute md:after:inset-y-0 md:after:-right-3 md:after:w-3 md:after:bg-gradient-to-r md:after:from-[rgba(1,40,33,0.10)] md:after:to-transparent md:after:content-['']",
+      );
   const table = (
-    <div
-      className={cn(
-        maxHeightClass ? cn('overflow-auto', maxHeightClass) : 'overflow-x-auto lg:overflow-x-clip',
-      )}
-    >
-      <table className="w-full text-left text-sm">
-        <caption className="sr-only">
-          {caption}
-          {sort ? `, sorted by ${columns.find((c) => c.key === sort.key)?.header}` : ''}
-        </caption>
-        <thead>
-          <tr className="text-[0.75rem] text-muted-foreground">
-            {columns.map((c) => {
-              const active = sort?.key === c.key;
-              return (
-                <th
-                  key={c.key}
-                  scope="col"
-                  aria-sort={
-                    c.sortable
-                      ? active
-                        ? sort!.dir === 'asc'
-                          ? 'ascending'
-                          : 'descending'
-                        : 'none'
-                      : undefined
-                  }
-                  className={cn(
-                    'sticky top-0 z-10 border-b border-border bg-card py-2.5 font-semibold',
-                    // Small tables that stay tables on a phone may wrap their headings.
-                    alwaysTable ? 'align-bottom' : 'whitespace-nowrap',
-                    tight,
-                    c.align === 'right' && 'text-right',
-                  )}
-                >
-                  {c.sortable ? (
-                    <button
-                      type="button"
-                      onClick={() => pick(c)}
-                      className={cn(
-                        '-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                        active && 'text-foreground',
-                        c.align === 'right' && 'flex-row-reverse',
-                      )}
-                    >
-                      {c.header}
-                      {active ? (
-                        sort!.dir === 'asc' ? (
-                          <ArrowUp className="size-3.5" aria-hidden />
+    <div className="relative">
+      <div
+        ref={scroller}
+        onScroll={measure}
+        {...(scrolls
+          ? { tabIndex: 0, role: 'region', 'aria-label': `${caption}, scrolls sideways` }
+          : {})}
+        className={cn(
+          'overflow-x-auto focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none focus-visible:ring-inset',
+          maxHeightClass && cn('overflow-y-auto', maxHeightClass),
+        )}
+      >
+        <table className="w-full text-left text-sm">
+          <caption className="sr-only">
+            {caption}
+            {sort ? `, sorted by ${columns.find((c) => c.key === sort.key)?.header}` : ''}
+          </caption>
+          <thead>
+            <tr className="text-[0.75rem] text-muted-foreground">
+              {columns.map((c) => {
+                const active = sort?.key === c.key;
+                return (
+                  <th
+                    key={c.key}
+                    scope="col"
+                    aria-sort={
+                      c.sortable
+                        ? active
+                          ? sort!.dir === 'asc'
+                            ? 'ascending'
+                            : 'descending'
+                          : 'none'
+                        : undefined
+                    }
+                    className={cn(
+                      'border-b border-border bg-card py-2.5 font-semibold',
+                      maxHeightClass && 'sticky top-0 z-[3]',
+                      c === first && pin,
+                      // Small tables that stay tables on a phone may wrap their headings.
+                      alwaysTable ? 'align-bottom' : 'whitespace-nowrap',
+                      tight,
+                      c.align === 'right' && 'text-right',
+                    )}
+                  >
+                    {c.sortable ? (
+                      <button
+                        type="button"
+                        onClick={() => pick(c)}
+                        className={cn(
+                          '-mx-1 inline-flex items-center gap-1 rounded px-1 py-0.5 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                          active && 'text-foreground',
+                          c.align === 'right' && 'flex-row-reverse',
+                        )}
+                      >
+                        {c.header}
+                        {active ? (
+                          sort!.dir === 'asc' ? (
+                            <ArrowUp className="size-3.5" aria-hidden />
+                          ) : (
+                            <ArrowDown className="size-3.5" aria-hidden />
+                          )
                         ) : (
-                          <ArrowDown className="size-3.5" aria-hidden />
-                        )
-                      ) : (
-                        <ArrowUpDown className="size-3.5 opacity-40" aria-hidden />
-                      )}
-                    </button>
-                  ) : (
-                    c.header
-                  )}
-                </th>
-              );
-            })}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-border">
-          {shown
-            ? shown.map((r) => (
-                <tr key={rowKey(r)} className="align-top hover:bg-muted/40">
-                  {columns.map((c) => (
-                    <td
-                      key={c.key}
-                      className={cn(
-                        'py-3',
-                        tight,
-                        c.align === 'right' && 'text-right whitespace-nowrap tabular-nums',
-                        c.className,
-                      )}
-                    >
-                      {c.cell(r)}
-                    </td>
-                  ))}
-                </tr>
-              ))
-            : Array.from({ length: loadingRows }, (_, i) => (
-                <tr key={i} aria-hidden>
-                  {columns.map((c) => (
-                    <td key={c.key} className={cn('py-3.5', tight)}>
-                      <Skeleton
-                        className={cn('h-4', c.align === 'right' ? 'ml-auto w-10' : 'w-24')}
-                      />
-                    </td>
-                  ))}
-                </tr>
-              ))}
-        </tbody>
-      </table>
+                          <ArrowUpDown className="size-3.5 opacity-40" aria-hidden />
+                        )}
+                      </button>
+                    ) : (
+                      c.header
+                    )}
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border">
+            {shown
+              ? shown.map((r) => (
+                  <tr key={rowKey(r)} className="group align-top">
+                    {columns.map((c) => (
+                      <td
+                        key={c.key}
+                        className={cn(
+                          // Solid colours, so pinned cells hide what scrolls under them.
+                          'bg-card py-3 group-hover:bg-row-hover',
+                          c === first && pin,
+                          tight,
+                          c.align === 'right' && 'text-right whitespace-nowrap tabular-nums',
+                          c.className,
+                        )}
+                      >
+                        {c.cell(r)}
+                      </td>
+                    ))}
+                  </tr>
+                ))
+              : Array.from({ length: loadingRows }, (_, i) => (
+                  <tr key={i} aria-hidden>
+                    {columns.map((c) => (
+                      <td key={c.key} className={cn('bg-card py-3.5', c === first && pin, tight)}>
+                        <Skeleton
+                          className={cn('h-4', c.align === 'right' ? 'ml-auto w-10' : 'w-24')}
+                        />
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+          </tbody>
+        </table>
+      </div>
+      {edges.right ? (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-y-0 right-0 z-[4] w-10 bg-gradient-to-l from-card to-transparent"
+        />
+      ) : null}
     </div>
   );
 
