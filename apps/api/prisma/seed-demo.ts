@@ -531,7 +531,8 @@ async function main() {
             signupType: 'FIRM',
             isTest: true,
             subscriptionStatus: 'TRIAL',
-            trialEndsAt: new Date(Date.now() + 11 * DAY),
+            // From the moment it is seeded: a fresh reset always has the full 14-day trial left.
+            trialEndsAt: new Date(Date.now() + 14 * DAY),
             onboardingCompleted: true,
             clientUpdates: true,
             invoicePrefix: PREFIX,

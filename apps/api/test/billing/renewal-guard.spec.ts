@@ -66,6 +66,20 @@ async function pay(admin: Client, plan: 'CHAMBERS' | 'FIRM') {
   expect(
     (await admin.post('/billing/verify', { reference: chosen.body.reference })).body.result,
   ).toBe('paid');
+  await idle();
+}
+
+/**
+ * Waits until the worker has nothing waiting or running. A payment can queue a reprice job for
+ * the firm; left running, it holds the firm's renewal lock while the test calls the guard.
+ */
+async function idle() {
+  for (let i = 0; i < 100; i++) {
+    const c = await queue.getJobCounts('waiting', 'active', 'prioritized');
+    if (!c.waiting && !c.active && !c.prioritized) return;
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  throw new Error('the billing queue never went idle');
 }
 
 function webhook(body: object) {
@@ -284,9 +298,10 @@ describe('Renewal guard runs: retries, a second run at 12:15, an alert when a ru
   /** Waits for a queued job to reach one of `states`. */
   async function until(id: string, states: string[]) {
     for (let i = 0; i < 100; i++) {
-      const j = await queue.getJob(id);
-      const state = j ? await j.getState() : 'missing';
-      if (states.includes(state)) return j!;
+      // State first, then the job: read the other way round, a job fetched just before it
+      // failed comes back "delayed" with the attempt count from before (a flaky 0).
+      const state = await queue.getJobState(id);
+      if (states.includes(state)) return (await queue.getJob(id))!;
       await new Promise((r) => setTimeout(r, 100));
     }
     throw new Error(`job ${id} never reached ${states.join('/')}`);
