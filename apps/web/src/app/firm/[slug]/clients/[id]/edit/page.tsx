@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { useLeaveForm } from '@/lib/navigation';
+import { ReadOnlyGate } from '@/components/firm/read-only-gate';
 
 export default function EditClientPage() {
   const { id } = useParams<{ id: string }>();
@@ -26,22 +27,24 @@ export default function EditClientPage() {
         back={{ href: `/clients/${id}`, label: client.data?.name ?? 'Client' }}
         title="Edit client"
       />
-      {client.error ? (
-        <Alert>{errorText(client.error, 'Could not load this client.')}</Alert>
-      ) : null}
-      {client.isLoading ? <Skeleton className="h-96 w-full" /> : null}
-      {client.data ? (
-        <ClientForm
-          existing={client.data}
-          onSaved={(c) => {
-            qc.setQueryData(['client', id], c);
-            void qc.invalidateQueries({ queryKey: ['clients'] });
-            toast.success('Client saved');
-            leave(`/clients/${id}`, { backIfPossible: true });
-          }}
-          onCancel={() => router.back()}
-        />
-      ) : null}
+      <ReadOnlyGate>
+        {client.error ? (
+          <Alert>{errorText(client.error, 'Could not load this client.')}</Alert>
+        ) : null}
+        {client.isLoading ? <Skeleton className="h-96 w-full" /> : null}
+        {client.data ? (
+          <ClientForm
+            existing={client.data}
+            onSaved={(c) => {
+              qc.setQueryData(['client', id], c);
+              void qc.invalidateQueries({ queryKey: ['clients'] });
+              toast.success('Client saved');
+              leave(`/clients/${id}`, { backIfPossible: true });
+            }}
+            onCancel={() => router.back()}
+          />
+        ) : null}
+      </ReadOnlyGate>
     </div>
   );
 }

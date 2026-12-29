@@ -131,6 +131,7 @@ try {
   await admin.getByLabel('Full name').fill('Okonkwo Farms Ltd');
   await admin.getByRole('button', { name: 'Add client' }).click();
   await admin.getByRole('heading', { name: 'Okonkwo Farms Ltd' }).waitFor();
+  const clientId = admin.url().split('/').pop();
   const caseId = await addCase(admin, { title: 'Okonkwo v. Lagos Bank', client: 'Okonkwo Farms Ltd', assign: ['Bayo Lawyer'] });
   const docs = admin.getByRole('region', { name: 'Documents' });
   writeFileSync(FILES + 'ro.txt', 'Letter.');
@@ -138,6 +139,8 @@ try {
   await docs.getByLabel('Document type for ro.txt').selectOption('OTHER');
   await docs.getByRole('button', { name: /^Upload/ }).click();
   await admin.getByText('Document uploaded').first().waitFor();
+  // The client hasn't agreed to updates yet, so the client link card offers to edit the client.
+  ok('before: the client link card offers "Edit the client"', await seen(admin.getByRole('link', { name: 'Edit the client' })));
   ok('before: Add hearing, upload and note box show', await seen(admin.getByRole('button', { name: 'Add hearing' })) && await seen(admin.getByLabel('New note')) && await seen(docs.getByRole('button', { name: 'Edit ro.txt' })));
 
   sql(`UPDATE firms SET trial_ends_at = now() - interval '1 minute' WHERE slug = '${slug}'`);
@@ -153,7 +156,22 @@ try {
   ok('case: documents still open and download', await seen(docs.getByRole('button', { name: 'Download ro.txt' })));
   ok('case: no document edit or trash', await none(docs.getByRole('button', { name: 'Edit ro.txt' })) && await none(docs.getByRole('button', { name: /Move ro.txt to trash/ })));
   ok('case: assigned people not editable', await none(admin.getByRole('button', { name: /Change|Edit assigned/ })));
+  ok('case: client link card has no "Edit the client"', await seen(admin.getByText('Record on the client that they agreed to receive updates first.')) && await none(admin.getByRole('link', { name: 'Edit the client' })));
   await admin.screenshot({ path: SHOTS + 'd12-4-readonly-case.png', fullPage: true });
+
+  // An add or edit address opened directly: a notice in place of the form.
+  for (const [path, heading, field] of [
+    [`/clients/${clientId}/edit`, 'Edit client', 'Full name'],
+    ['/clients/new', 'Add client', 'Full name'],
+    [`/cases/${caseId}/edit`, 'Edit case', 'Title'],
+    ['/cases/new', 'Add case', 'Title'],
+    ['/invoices/new', 'New invoice', 'Client'],
+  ]) {
+    await admin.goto(firmUrl(path));
+    await admin.getByRole('heading', { name: heading }).first().waitFor();
+    ok(`${path}: read-only notice, no form`, await seen(admin.getByText(/is read-only because its subscription has ended/)) && await none(admin.getByLabel(field, { exact: true })));
+  }
+  await admin.screenshot({ path: SHOTS + 'd12-4b-readonly-edit-client.png' });
 
   await admin.goto(firmUrl('/cases'));
   await admin.getByRole('heading', { name: 'Cases' }).waitFor();

@@ -4,6 +4,7 @@ import { ClientForm } from '@/components/clients/client-form';
 import { PageHeader } from '@/components/ui/page-header';
 import { toast } from '@/components/ui/toaster';
 import { useLeaveForm } from '@/lib/navigation';
+import { ReadOnlyGate } from '@/components/firm/read-only-gate';
 
 export default function NewClientPage() {
   const router = useRouter();
@@ -19,13 +20,15 @@ export default function NewClientPage() {
           thenCase ? 'Then carry on adding the case.' : 'A person or a company the firm acts for.'
         }
       />
-      <ClientForm
-        onSaved={(c) => {
-          toast.success(`${c.name} added`);
-          leave(thenCase ? `/cases/new?clientId=${c.id}` : `/clients/${c.id}`);
-        }}
-        onCancel={() => router.back()}
-      />
+      <ReadOnlyGate>
+        <ClientForm
+          onSaved={(c) => {
+            toast.success(`${c.name} added`);
+            leave(thenCase ? `/cases/new?clientId=${c.id}` : `/clients/${c.id}`);
+          }}
+          onCancel={() => router.back()}
+        />
+      </ReadOnlyGate>
     </div>
   );
 }

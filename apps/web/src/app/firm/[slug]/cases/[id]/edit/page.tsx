@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { toast } from '@/components/ui/toaster';
 import { api } from '@/lib/api';
 import { useLeaveForm } from '@/lib/navigation';
+import { ReadOnlyGate } from '@/components/firm/read-only-gate';
 
 export default function EditCasePage() {
   const { id } = useParams<{ id: string }>();
@@ -23,21 +24,23 @@ export default function EditCasePage() {
         back={{ href: `/cases/${id}`, label: kase.data?.title ?? 'Case' }}
         title="Edit case"
       />
-      {kase.error ? <Alert>{errorText(kase.error, 'Could not load this case.')}</Alert> : null}
-      {kase.isLoading ? <Skeleton className="h-96 w-full" /> : null}
-      {kase.data ? (
-        <CaseForm
-          existing={kase.data}
-          onSaved={(c) => {
-            qc.setQueryData(['case', id], c);
-            void qc.invalidateQueries({ queryKey: ['cases'] });
-            void qc.invalidateQueries({ queryKey: ['client'] });
-            toast.success('Case saved');
-            leave(`/cases/${id}`, { backIfPossible: true });
-          }}
-          onCancel={() => router.back()}
-        />
-      ) : null}
+      <ReadOnlyGate>
+        {kase.error ? <Alert>{errorText(kase.error, 'Could not load this case.')}</Alert> : null}
+        {kase.isLoading ? <Skeleton className="h-96 w-full" /> : null}
+        {kase.data ? (
+          <CaseForm
+            existing={kase.data}
+            onSaved={(c) => {
+              qc.setQueryData(['case', id], c);
+              void qc.invalidateQueries({ queryKey: ['cases'] });
+              void qc.invalidateQueries({ queryKey: ['client'] });
+              toast.success('Case saved');
+              leave(`/cases/${id}`, { backIfPossible: true });
+            }}
+            onCancel={() => router.back()}
+          />
+        ) : null}
+      </ReadOnlyGate>
     </div>
   );
 }

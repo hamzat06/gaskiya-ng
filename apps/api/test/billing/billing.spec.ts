@@ -124,6 +124,28 @@ describe('Trial', () => {
     );
   });
 
+  it('read-only: editing a client is refused, whatever the web app shows, and nothing is saved', async () => {
+    const { admin, firm } = await h.newFirm();
+    const lawyer = await h.join(admin, firm.slug, 'LAWYER');
+    const made = await admin.post('/clients', { type: 'INDIVIDUAL', name: 'Musa Bello' });
+    expect(made.status).toBe(201);
+    await unscoped.firm.update({
+      where: { id: firm.id },
+      data: { trialEndsAt: new Date(Date.now() - 1000) },
+    });
+
+    // The edit the case page's "Edit the client" link leads to, and the consent a client link needs.
+    const edit = { type: 'INDIVIDUAL', name: 'Musa Bello SAN', agreedToUpdates: true };
+    for (const person of [admin, lawyer.person]) {
+      const refused = await person.put(`/clients/${made.body.id}`, edit);
+      expect(refused.status).toBe(402);
+      expect(refused.body.error.code).toBe('SUBSCRIPTION_EXPIRED');
+    }
+    const after = await admin.get(`/clients/${made.body.id}`);
+    expect(after.status).toBe(200);
+    expect(after.body).toMatchObject({ name: 'Musa Bello', updates: { agreed: false } });
+  });
+
   it('trial welcome tips go to Admins on day 1, 3 and 7, once each, only while on the trial', async () => {
     const { admin, firm, adminEmail } = await h.newFirm();
     const lawyer = await h.join(admin, firm.slug, 'LAWYER');

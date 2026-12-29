@@ -80,7 +80,8 @@ export function ClientLinkCard({
           s.blocked ? (
             <p className="text-muted-foreground">
               {CASE_LINK_BLOCK_TEXT[s.blocked]}{' '}
-              {s.blocked === 'PLAN' ? null : (
+              {/* A read-only firm can't edit clients (the API refuses too). */}
+              {s.blocked === 'PLAN' || readOnly ? null : (
                 <Link
                   href={`/clients/${clientId}/edit`}
                   className="font-medium text-emerald-strong hover:underline"
