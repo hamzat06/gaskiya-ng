@@ -98,10 +98,6 @@ export default function DashboardPage() {
 
       <OnboardingChecklist />
 
-      <div className="mb-6 empty:hidden">
-        <InstallCard dismissible />
-      </div>
-
       <div className="mb-6 grid grid-cols-3 gap-3">
         <Stat label="Today" value={week.data ? todays.length : '–'} hint={scope} href="/hearings" />
         <Stat
@@ -146,6 +142,9 @@ export default function DashboardPage() {
                   : 'Nothing in the next 7 days either.',
               }}
             />
+
+            {/* Install: on phones straight after Today in court; wider, in the side column. */}
+            <InstallCard slim className="@[52rem]:hidden" />
 
             {missing.data?.hearings.length ? (
               <HearingsCard
@@ -217,6 +216,8 @@ export default function DashboardPage() {
                 </ul>
               </Card>
             )}
+
+            <InstallCard slim className="hidden @[52rem]:block" />
 
             <Card>
               <CardHeader

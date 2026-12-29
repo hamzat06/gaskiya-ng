@@ -37,6 +37,7 @@ export const CHECKS = [
   'invoices',
   'founding',
   'layout-boxes',
+  'dashboard-install',
 ];
 
 const args = process.argv.slice(2);

@@ -6,6 +6,7 @@ import { planHas, ROLE_LABEL } from '@gaskiya/shared';
 import {
   Check,
   ChevronDown,
+  Download,
   LogOut,
   Menu,
   MonitorSmartphone,
@@ -44,6 +45,7 @@ import {
 import { FirmMenu } from './firm-menu';
 import { FOOTER_NAV, isActive, MAIN_NAV, type NavItem } from './nav';
 import { useServiceWorker } from '@/lib/pwa';
+import { installNow, IosInstallDialog, useInstallable } from '@/components/pwa/install-card';
 
 /** Kept for existing imports (`logout` from app-shell). */
 export { logout };
@@ -315,82 +317,102 @@ function AccountMenu({
   );
   // This browser is signed in to more than this firm with this account.
   const severalFirms = me.firms.filter((f) => f.signedIn).length > 1;
+  // "Install app" (29 Dec 2026): always here while this device can install, even after "Not now"
+  // on the dashboard card.
+  const installable = useInstallable();
+  const [iosSteps, setIosSteps] = useState(false);
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        aria-label="Your account"
-        className="flex min-h-10 items-center gap-2 rounded-lg border border-border-strong bg-card py-1 pr-1 pl-1 text-sm sm:pr-3 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Avatar name={me.user.fullName} size="sm" />
-        <span className="hidden max-w-32 truncate sm:inline">{first}</span>
-        <ChevronDown className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-64">
-        <DropdownMenuLabel className="flex items-center gap-3">
-          <Avatar name={me.user.fullName} />
-          <span className="min-w-0">
-            <span className="block truncate text-sm font-semibold">{me.user.fullName}</span>
-            <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
-            <span className="mt-1 inline-block rounded-full bg-muted px-2 text-[0.6875rem] font-semibold">
-              {role}
+    <>
+      {installable === 'ios' ? (
+        <IosInstallDialog open={iosSteps} onOpenChange={setIosSteps} />
+      ) : null}
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label="Your account"
+          className="flex min-h-10 items-center gap-2 rounded-lg border border-border-strong bg-card py-1 pr-1 pl-1 text-sm sm:pr-3 font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          <Avatar name={me.user.fullName} size="sm" />
+          <span className="hidden max-w-32 truncate sm:inline">{first}</span>
+          <ChevronDown className="hidden size-4 text-muted-foreground sm:block" aria-hidden />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          <DropdownMenuLabel className="flex items-center gap-3">
+            <Avatar name={me.user.fullName} />
+            <span className="min-w-0">
+              <span className="block truncate text-sm font-semibold">{me.user.fullName}</span>
+              <span className="block truncate text-xs text-muted-foreground">{me.user.email}</span>
+              <span className="mt-1 inline-block rounded-full bg-muted px-2 text-[0.6875rem] font-semibold">
+                {role}
+              </span>
             </span>
-          </span>
-        </DropdownMenuLabel>
-        {here.length > 1 ? (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
-              Use this firm as
-            </DropdownMenuLabel>
-            {here.map((a) => {
-              const inUse = a.userId === me.user.id;
-              return (
-                <DropdownMenuItem
-                  key={a.userId}
-                  role="menuitemradio"
-                  aria-checked={inUse}
-                  onSelect={() => (inUse ? undefined : openFirmAs(a.userId))}
-                  className="justify-between"
-                >
-                  <span className="min-w-0 truncate">{a.email}</span>
-                  {inUse ? <Check className="!text-emerald-strong" aria-hidden /> : null}
-                </DropdownMenuItem>
-              );
-            })}
-          </>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => router.push('/settings/account')}>
-          <UserRound aria-hidden /> Your account
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => router.push('/settings/sessions')}>
-          <MonitorSmartphone aria-hidden /> Sessions
-        </DropdownMenuItem>
-        {isAdmin ? (
-          <DropdownMenuItem onSelect={() => router.push('/settings/members')}>
-            <UsersRound aria-hidden /> Members
+          </DropdownMenuLabel>
+          {here.length > 1 ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="text-xs font-medium text-muted-foreground">
+                Use this firm as
+              </DropdownMenuLabel>
+              {here.map((a) => {
+                const inUse = a.userId === me.user.id;
+                return (
+                  <DropdownMenuItem
+                    key={a.userId}
+                    role="menuitemradio"
+                    aria-checked={inUse}
+                    onSelect={() => (inUse ? undefined : openFirmAs(a.userId))}
+                    className="justify-between"
+                  >
+                    <span className="min-w-0 truncate">{a.email}</span>
+                    {inUse ? <Check className="!text-emerald-strong" aria-hidden /> : null}
+                  </DropdownMenuItem>
+                );
+              })}
+            </>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => router.push('/settings/account')}>
+            <UserRound aria-hidden /> Your account
           </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
-          <UserPlus aria-hidden /> Sign in with another email
-        </DropdownMenuItem>
-        {severalFirms ? (
-          <DropdownMenuItem destructive onSelect={() => void logoutOfFirm(firmId)}>
-            <LogOut aria-hidden /> Log out of this firm
+          <DropdownMenuItem onSelect={() => router.push('/settings/sessions')}>
+            <MonitorSmartphone aria-hidden /> Sessions
           </DropdownMenuItem>
-        ) : null}
-        <DropdownMenuItem destructive onSelect={() => void logout()}>
-          <LogOut aria-hidden />{' '}
-          {several ? 'Log out of this account' : severalFirms ? 'Log out of everything' : 'Log out'}
-        </DropdownMenuItem>
-        {several ? (
-          <DropdownMenuItem destructive onSelect={() => void logoutAll()}>
-            <LogOut aria-hidden /> Log out of all accounts
+          {isAdmin ? (
+            <DropdownMenuItem onSelect={() => router.push('/settings/members')}>
+              <UsersRound aria-hidden /> Members
+            </DropdownMenuItem>
+          ) : null}
+          {installable ? (
+            <DropdownMenuItem
+              onSelect={() => (installable === 'prompt' ? void installNow() : setIosSteps(true))}
+            >
+              <Download aria-hidden /> Install app
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={() => window.location.assign(addAccountUrl())}>
+            <UserPlus aria-hidden /> Sign in with another email
           </DropdownMenuItem>
-        ) : null}
-      </DropdownMenuContent>
-    </DropdownMenu>
+          {severalFirms ? (
+            <DropdownMenuItem destructive onSelect={() => void logoutOfFirm(firmId)}>
+              <LogOut aria-hidden /> Log out of this firm
+            </DropdownMenuItem>
+          ) : null}
+          <DropdownMenuItem destructive onSelect={() => void logout()}>
+            <LogOut aria-hidden />{' '}
+            {several
+              ? 'Log out of this account'
+              : severalFirms
+                ? 'Log out of everything'
+                : 'Log out'}
+          </DropdownMenuItem>
+          {several ? (
+            <DropdownMenuItem destructive onSelect={() => void logoutAll()}>
+              <LogOut aria-hidden /> Log out of all accounts
+            </DropdownMenuItem>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </>
   );
 }
 
