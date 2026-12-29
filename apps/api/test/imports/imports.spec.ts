@@ -511,9 +511,9 @@ async function confirmAndSave(f: Firm, id: string) {
 }
 
 describe('confirm and save', () => {
-  // The tests run the save themselves, step by step; the queue's worker waits meanwhile.
-  beforeAll(() => app.get(ImportsProcessor).worker.pause(true));
-  afterAll(() => app.get(ImportsProcessor).worker.resume());
+  // The tests run the save themselves, step by step. The queue's worker is closed, not paused: a
+  // paused worker still takes the job its waiting fetch returns.
+  beforeAll(() => app.get(ImportsProcessor).worker.close());
 
   it('saves clients, cases, courts, judges, assignees, parties and hearings in one go', async () => {
     const f = await h.newFirm();

@@ -43,10 +43,15 @@ export function clientSearch(q: string | undefined): Prisma.ClientWhereInput {
 export class ClientsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /** The clients list's filter; exports use the same one. */
+  listWhere(query: Pick<ListQuery, 'q'>): Prisma.ClientWhereInput {
+    return { deletedAt: null, ...clientSearch(query.q) };
+  }
+
   async list(query: ListQuery): Promise<ClientsResponse> {
     const me = currentMember();
     const rows = await this.prisma.db.client.findMany({
-      where: { deletedAt: null, ...clientSearch(query.q) },
+      where: this.listWhere(query),
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       skip: (query.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE + 1,

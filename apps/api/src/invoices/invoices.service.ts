@@ -84,8 +84,16 @@ export class InvoicesService {
     return c;
   }
 
-  async list(query: ListQuery): Promise<InvoicesResponse> {
+  /**
+   * The invoices list's filter: billing access (throws without any), then the list's own filters.
+   * Exports use the same one.
+   */
+  async listWhere(query: ListQuery): Promise<Prisma.InvoiceWhereInput> {
     const { where } = await this.ctx();
+    return { AND: [where, this.filterWhere(query)] };
+  }
+
+  private filterWhere(query: ListQuery): Prisma.InvoiceWhereInput {
     const today = dateValue(lagosDateKey());
     const filter: Prisma.InvoiceWhereInput = (() => {
       switch (query.status) {
@@ -110,16 +118,21 @@ export class InvoicesService {
           ],
         }
       : {};
+    return {
+      AND: [
+        filter,
+        search,
+        query.clientId ? { clientId: query.clientId } : {},
+        query.caseId ? { caseId: query.caseId } : {},
+      ],
+    };
+  }
+
+  async list(query: ListQuery): Promise<InvoicesResponse> {
+    const { where } = await this.ctx();
+    const today = dateValue(lagosDateKey());
     const rows = await this.prisma.db.invoice.findMany({
-      where: {
-        AND: [
-          where,
-          filter,
-          search,
-          query.clientId ? { clientId: query.clientId } : {},
-          query.caseId ? { caseId: query.caseId } : {},
-        ],
-      },
+      where: { AND: [where, this.filterWhere(query)] },
       orderBy: [{ issueDate: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
       skip: (query.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE + 1,

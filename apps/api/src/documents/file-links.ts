@@ -11,6 +11,8 @@ export interface FileLink {
   e: number;
   /** inline (open) or attachment (download). */
   x: 'inline' | 'attachment';
+  /** What `d` is: a document (left out) or an Excel export. Each route accepts only its own kind. */
+  k?: 'export';
 }
 
 const sign = (payload: string) =>

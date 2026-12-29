@@ -97,3 +97,18 @@ export async function runAsFirm<T>(
     async () => await fn(),
   );
 }
+
+/**
+ * Runs `fn` as one member of one firm, outside a request: a background job acting for the person
+ * who asked for it (an export). Services see the same currentMember() as in their request, so case
+ * access and billing access apply unchanged. The caller must have checked the membership is active.
+ */
+export async function runAsMember<T>(
+  who: { firm: ContextFirm; user: ContextUser; membership: ContextMembership },
+  fn: () => T | PromiseLike<T>,
+): Promise<T> {
+  return storage.run(
+    { requestId: `job:${crypto.randomUUID()}`, actor: 'user', ...who },
+    async () => await fn(),
+  );
+}

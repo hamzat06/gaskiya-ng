@@ -22,6 +22,7 @@ import { OverdueService } from './overdue.service.js';
     OverdueService,
     InvoicesProcessor,
   ],
+  exports: [InvoicesService],
 })
 export class InvoicesModule implements OnApplicationBootstrap {
   constructor(@InjectQueue(QUEUES.invoices) private readonly queue: Queue) {}

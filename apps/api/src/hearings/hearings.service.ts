@@ -98,9 +98,15 @@ export class HearingsService {
 
   // ───────────── Reading ─────────────
 
-  async list(query: ListQuery): Promise<HearingsResponse> {
+  /** The hearings list's filter and order, case access included; exports use the same ones. */
+  listWhere(
+    query: ListQuery,
+    now = new Date(),
+  ): {
+    where: Prisma.HearingWhereInput;
+    orderBy: Prisma.HearingOrderByWithRelationInput[];
+  } {
     const me = currentMember();
-    const now = new Date();
     const today = lagosDateKey(now);
     const byView: Record<ListQuery['view'], Prisma.HearingWhereInput> = {
       upcoming: {
@@ -120,12 +126,20 @@ export class HearingsService {
         ...(query.to ? { lte: dateValue(query.to) } : {}),
       },
     };
-    const rows = await this.prisma.db.hearing.findMany({
+    return {
       where: { AND: [{ case: this.caseFilter(me, query) }, byView[query.view], range] },
       orderBy:
         query.view === 'upcoming'
           ? [{ startsAt: 'asc' }, { id: 'asc' }]
           : [{ startsAt: 'desc' }, { id: 'asc' }],
+    };
+  }
+
+  async list(query: ListQuery): Promise<HearingsResponse> {
+    const me = currentMember();
+    const now = new Date();
+    const rows = await this.prisma.db.hearing.findMany({
+      ...this.listWhere(query, now),
       skip: (query.page - 1) * PAGE_SIZE,
       take: PAGE_SIZE + 1,
       select: listSelect,

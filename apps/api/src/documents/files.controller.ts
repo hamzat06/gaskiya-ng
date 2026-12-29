@@ -23,7 +23,9 @@ export class FilesController {
   @Public()
   @Get(':token')
   async open(@Param('token') token: string, @Res() res: Response): Promise<void> {
-    const link = readFileToken(token);
+    const found = readFileToken(token);
+    // An export's token names an export, never a document.
+    const link = found && !found.k ? found : null;
     // Unscoped on purpose: there is no signed-in firm here. The token names the firm, and the row
     // must belong to it.
     const doc = link

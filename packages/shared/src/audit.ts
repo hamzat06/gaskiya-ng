@@ -14,6 +14,7 @@ export const AUDIT_AREAS = [
   'invoices',
   'members',
   'firm',
+  'data',
   'billing',
   'security',
 ] as const;
@@ -29,6 +30,7 @@ export const AUDIT_AREA_LABEL: Record<AuditArea, string> = {
   invoices: 'Invoices',
   members: 'Members and invites',
   firm: 'Firm settings and trash',
+  data: 'Imports and exports',
   billing: 'Billing',
   security: 'Sign-in and security',
 };
@@ -66,6 +68,9 @@ export function auditArea(action: string): AuditArea {
     case 'billing':
     case 'subscription':
       return 'billing';
+    case 'import':
+    case 'export':
+      return 'data';
     default:
       return 'firm';
   }
@@ -94,6 +99,8 @@ export function auditActionPrefixes(area: AuditArea): { prefixes: string[]; exac
       return { prefixes: [], exact: [...SECURITY_ACTIONS] };
     case 'firm':
       return { prefixes: ['firm.', 'trash.'], exact: [] };
+    case 'data':
+      return { prefixes: ['import.', 'export.'], exact: [] };
   }
 }
 
@@ -199,6 +206,15 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'billing.double_renewal_stopped': 'A duplicate renewal was stopped',
   'subscription.disable': 'Subscription switched off at Paystack',
   'subscription.not_renew': 'Subscription set not to renew at Paystack',
+  'import.uploaded': 'Uploaded a file to import',
+  'import.cancelled': 'Cancelled an import',
+  'import.confirmed': 'Confirmed an import',
+  'import.done': 'An import finished',
+  'import.undone': 'Undid an import',
+  'export.requested': 'Asked for an Excel export',
+  'export.downloaded': 'Downloaded an Excel export',
+  'firm.lawyers_export_clients_on': 'Let Lawyers export the client list',
+  'firm.lawyers_export_clients_off': 'Stopped Lawyers exporting the client list',
 };
 
 /** The sentence for an action; unknown ones read from their name ("case.archived" → "Case archived"). */

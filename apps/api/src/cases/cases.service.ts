@@ -42,9 +42,12 @@ const SUIT_ASK_ADMIN = 'This suit number is already in use in your firm. Ask an 
 export class CasesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(query: ListQuery): Promise<CasesResponse> {
+  /** The cases list's filter, case access included; exports use the same one. */
+  listWhere(
+    query: Pick<ListQuery, 'status' | 'courtId' | 'clientId' | 'assigneeId' | 'q'>,
+  ): Prisma.CaseWhereInput {
     const me = currentMember();
-    const where: Prisma.CaseWhereInput = {
+    return {
       AND: [
         visibleCases(me),
         query.status ? { status: query.status } : {},
@@ -54,6 +57,10 @@ export class CasesService {
         query.q ? searchWhere(query.q) : {},
       ],
     };
+  }
+
+  async list(query: ListQuery): Promise<CasesResponse> {
+    const where = this.listWhere(query);
     const skip = (query.page - 1) * PAGE_SIZE;
     const now = new Date();
 

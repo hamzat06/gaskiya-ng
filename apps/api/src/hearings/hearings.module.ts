@@ -24,6 +24,7 @@ import { RemindersService } from './reminders.service.js';
     ClientUpdatesService,
     PushRemindersService,
   ],
+  exports: [HearingsService],
 })
 export class HearingsModule implements OnApplicationBootstrap {
   constructor(@InjectQueue(QUEUES.reminders) private readonly queue: Queue) {}
