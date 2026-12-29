@@ -62,6 +62,8 @@ const RANGES: Record<HearingView, DateRange[]> = {
   upcoming: ['today', 'tomorrow', 'this-week', 'next-week', 'this-month', 'next-month'],
   missing: ['yesterday', 'this-week', 'last-week', 'this-month', 'last-month'],
   past: ['yesterday', 'this-week', 'last-week', 'this-month', 'last-month'],
+  // Opened from Analytics with its own dates.
+  all: [],
 };
 
 const EMPTY: Record<HearingView, { title: string; hint: string }> = {
@@ -74,6 +76,7 @@ const EMPTY: Record<HearingView, { title: string; hint: string }> = {
     hint: 'Past hearings with no outcome show up here.',
   },
   past: { title: 'No past hearings', hint: 'Hearings move here after their day.' },
+  all: { title: 'No hearings in these dates', hint: 'Cancelled hearings aren’t listed here.' },
 };
 
 /** "1 Jan – 15 Jan 2027", or one date. */

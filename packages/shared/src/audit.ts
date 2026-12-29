@@ -228,6 +228,7 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'import.undone': 'Undid an import',
   'export.requested': 'Asked for an Excel export',
   'export.downloaded': 'Downloaded an Excel export',
+  'export.analytics_downloaded': 'Downloaded the Analytics figures as Excel',
   'firm.lawyers_export_clients_on': 'Let Lawyers export the client list',
   'firm.lawyers_export_clients_off': 'Stopped Lawyers exporting the client list',
 };

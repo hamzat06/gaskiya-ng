@@ -242,6 +242,10 @@ export class ImportSaveService {
               caseType: c.data.caseType,
               caseTypeDetail: c.data.caseType === 'OTHER' ? c.data.caseTypeDetail : null,
               status: c.data.status,
+              // Imported already closed: the real closing date isn't known.
+              ...(c.data.status === 'CLOSED'
+                ? { closedAt: new Date(), closedAtEstimated: true }
+                : {}),
               courtId: c.courtId,
               judgeId: c.judge
                 ? 'id' in c.judge

@@ -118,6 +118,7 @@ export class HearingsService {
       },
       past: { date: { lt: dateValue(today) } },
       missing: { date: { lt: dateValue(today) }, outcomeRecordedAt: null, cancelledAt: null },
+      all: { cancelledAt: null },
     };
     // A date range narrows the view: both must hold.
     const range: Prisma.HearingWhereInput = {
@@ -127,9 +128,19 @@ export class HearingsService {
       },
     };
     return {
-      where: { AND: [{ case: this.caseFilter(me, query) }, byView[query.view], range] },
+      where: {
+        AND: [
+          { case: this.caseFilter(me, query) },
+          byView[query.view],
+          range,
+          // Adjourned: an outcome that moved the hearing to another date.
+          query.adjourned
+            ? { outcomeRecordedAt: { not: null }, adjournmentReason: { not: null } }
+            : {},
+        ],
+      },
       orderBy:
-        query.view === 'upcoming'
+        query.view === 'upcoming' || query.view === 'all'
           ? [{ startsAt: 'asc' }, { id: 'asc' }]
           : [{ startsAt: 'desc' }, { id: 'asc' }],
     };

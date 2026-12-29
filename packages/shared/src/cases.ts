@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { Email } from './auth.js';
+import { DateKey } from './dates.js';
 import { CaseStatus, CaseType, ClientType, CourtType, PartyRole, Role } from './enums.js';
 import { PhoneNumber } from './phone.js';
 
@@ -248,12 +249,31 @@ export type SetAssigneesBody = z.input<typeof SetAssigneesBody>;
 export const CaseSort = z.enum(['next-hearing', 'recent', 'needs-date']);
 export type CaseSort = z.infer<typeof CaseSort>;
 
+const Flag = z
+  .union([z.boolean(), z.enum(['true', 'false', '1', '0'])])
+  .transform((v) => v === true || v === 'true' || v === '1')
+  .default(false);
+
 export const CasesQuery = z.object({
   status: CaseStatus.optional(),
+  /** Not closed (any other status). */
+  open: Flag,
+  caseType: CaseType.optional(),
   courtId: Id.optional(),
   /** A membership id. */
   assigneeId: Id.optional(),
+  /** Only cases with no one assigned. */
+  unassigned: Flag,
   clientId: Id.optional(),
+  /** Opened in Gaskiya between these Lagos dates (imported cases left out). */
+  openedFrom: DateKey.optional(),
+  openedTo: DateKey.optional(),
+  /** Closed between these Lagos dates. */
+  closedFrom: DateKey.optional(),
+  closedTo: DateKey.optional(),
+  /** Open at any time between these Lagos dates. */
+  activeFrom: DateKey.optional(),
+  activeTo: DateKey.optional(),
   /** Title or suit number. */
   q: z.string().trim().max(100).optional(),
   sort: CaseSort.default('next-hearing'),

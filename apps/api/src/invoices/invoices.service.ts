@@ -2,6 +2,8 @@ import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable } from '@nestjs/common';
 import {
   addDays,
+  AGE_BUCKET_DAYS,
+  type AgeBucket,
   cleanUp,
   type InvoiceAccess,
   InvoiceBody,
@@ -45,6 +47,25 @@ type Body = z.output<typeof InvoiceBody>;
 type ListQuery = z.output<typeof InvoicesQuery>;
 
 /** Who is asking and what they may do. Every invoice route starts here. */
+/** Cash that came in: not reversed, and not withholding tax (which is deducted, not received). */
+export const CASH_RECEIVED = {
+  reversedAt: null,
+  method: { not: 'WITHHOLDING_TAX' },
+} satisfies Prisma.PaymentWhereInput;
+
+/** Outstanding invoices in an ageing bucket: days past the due date, today in Lagos. */
+export function ageWhere(bucket: AgeBucket, today: string): Prisma.InvoiceWhereInput {
+  const { min, max } = AGE_BUCKET_DAYS[bucket];
+  // overdue days = today − due, so due = today − days: a larger age is an earlier due date.
+  return {
+    status: { in: OPEN_STATUSES },
+    dueDate: {
+      ...(max !== null ? { gte: dateValue(addDays(today, -max)) } : {}),
+      ...(min !== null ? { lte: dateValue(addDays(today, -min)) } : {}),
+    },
+  };
+}
+
 export interface InvoiceCtx {
   me: CurrentMember;
   access: InvoiceAccess;
@@ -97,6 +118,8 @@ export class InvoicesService {
     const today = dateValue(lagosDateKey());
     const filter: Prisma.InvoiceWhereInput = (() => {
       switch (query.status) {
+        case 'ISSUED':
+          return { status: { notIn: ['DRAFT', 'CANCELLED'] } };
         case 'OUTSTANDING':
           return { status: { in: OPEN_STATUSES } };
         case 'OVERDUE':
@@ -124,6 +147,29 @@ export class InvoicesService {
         search,
         query.clientId ? { clientId: query.clientId } : {},
         query.caseId ? { caseId: query.caseId } : {},
+        // Analytics' click-throughs. Lagos calendar dates, both ends included.
+        query.issuedFrom || query.issuedTo
+          ? {
+              issueDate: {
+                ...(query.issuedFrom ? { gte: dateValue(query.issuedFrom) } : {}),
+                ...(query.issuedTo ? { lte: dateValue(query.issuedTo) } : {}),
+              },
+            }
+          : {},
+        query.paidFrom || query.paidTo
+          ? {
+              payments: {
+                some: {
+                  ...CASH_RECEIVED,
+                  paidOn: {
+                    ...(query.paidFrom ? { gte: dateValue(query.paidFrom) } : {}),
+                    ...(query.paidTo ? { lte: dateValue(query.paidTo) } : {}),
+                  },
+                },
+              },
+            }
+          : {},
+        query.age ? ageWhere(query.age, lagosDateKey()) : {},
       ],
     };
   }

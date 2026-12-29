@@ -1,10 +1,13 @@
 import { Injectable } from '@nestjs/common';
 import {
+  addDays,
   type CaseDetail,
+  type CaseStatus,
   type CasesResponse,
   cleanUp,
   CasesQuery,
   CreateCaseBody,
+  lagosInstant,
   PAGE_SIZE,
   planHas,
   UpdateCaseBody,
@@ -44,16 +47,28 @@ export class CasesService {
 
   /** The cases list's filter, case access included; exports use the same one. */
   listWhere(
-    query: Pick<ListQuery, 'status' | 'courtId' | 'clientId' | 'assigneeId' | 'q'>,
+    query: Pick<ListQuery, 'status' | 'courtId' | 'clientId' | 'assigneeId' | 'q'> &
+      Partial<ListQuery>,
   ): Prisma.CaseWhereInput {
     const me = currentMember();
     return {
       AND: [
         visibleCases(me),
         query.status ? { status: query.status } : {},
+        query.open ? { status: { not: 'CLOSED' } } : {},
+        query.caseType ? { caseType: query.caseType } : {},
         query.courtId ? { courtId: query.courtId } : {},
         query.clientId ? { clientId: query.clientId } : {},
         query.assigneeId ? { assignments: { some: { membershipId: query.assigneeId } } } : {},
+        query.unassigned ? { assignments: { none: {} } } : {},
+        // Analytics' click-throughs. Lagos calendar dates, both ends included.
+        query.openedFrom || query.openedTo
+          ? { importId: null, createdAt: lagosDays(query.openedFrom, query.openedTo) }
+          : {},
+        query.closedFrom || query.closedTo
+          ? { status: 'CLOSED', closedAt: lagosDays(query.closedFrom, query.closedTo) }
+          : {},
+        query.activeFrom || query.activeTo ? activeBetween(query.activeFrom, query.activeTo) : {},
         query.q ? searchWhere(query.q) : {},
       ],
     };
@@ -227,7 +242,13 @@ export class CasesService {
       await this.checkAssignees(tx, me, [...assignees]);
       await this.checkSuitNumber(tx, me, body.suitNumber, null);
       const row = await tx.case.create({
-        data: { ...caseData(body), firmId: me.firmId, createdById: me.userId },
+        data: {
+          ...caseData(body),
+          // Added already closed: the real closing date isn't known.
+          ...(body.status === 'CLOSED' ? { closedAt: new Date(), closedAtEstimated: true } : {}),
+          firmId: me.firmId,
+          createdById: me.userId,
+        },
         select: { id: true },
       });
       await this.writeParties(tx, me, row.id, body.parties);
@@ -262,7 +283,10 @@ export class CasesService {
         include: { parties: { select: { name: true, role: true } } },
       });
       const data = caseData(body);
-      await tx.case.update({ where: { id }, data });
+      await tx.case.update({
+        where: { id },
+        data: { ...data, ...closingChange(before.status, data.status) },
+      });
       await tx.caseParty.deleteMany({ where: { caseId: id } });
       await this.writeParties(tx, me, id, body.parties);
       const fields = changedFields(before, data).filter((f) => f !== 'suitNumberNorm');
@@ -443,6 +467,33 @@ export class CasesService {
       })),
     });
   }
+}
+
+/** Instants from the start of Lagos day `from` to the end of Lagos day `to`. */
+export function lagosDays(from?: string, to?: string): Prisma.DateTimeFilter {
+  return {
+    ...(from ? { gte: lagosInstant(from, '00:00') } : {}),
+    ...(to ? { lt: lagosInstant(addDays(to, 1), '00:00') } : {}),
+  };
+}
+
+/** Open at any time between two Lagos dates: opened by the end, not closed before the start. */
+export function activeBetween(from?: string, to?: string): Prisma.CaseWhereInput {
+  return {
+    AND: [
+      to ? { createdAt: { lt: lagosInstant(addDays(to, 1), '00:00') } } : {},
+      from ? { OR: [{ closedAt: null }, { closedAt: { gte: lagosInstant(from, '00:00') } }] } : {},
+    ],
+  };
+}
+
+/** Closing sets the closing date; reopening clears it (Analytics). */
+function closingChange(before: CaseStatus, after: CaseStatus) {
+  if (before !== 'CLOSED' && after === 'CLOSED')
+    return { closedAt: new Date(), closedAtEstimated: false };
+  if (before === 'CLOSED' && after !== 'CLOSED')
+    return { closedAt: null, closedAtEstimated: false };
+  return {};
 }
 
 function caseData(body: UpdateInput) {

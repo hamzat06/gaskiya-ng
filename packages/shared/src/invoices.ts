@@ -1,6 +1,7 @@
 import { z } from 'zod';
+import { AgeBucket } from './analytics.js';
 import { optionalText } from './cases.js';
-import { DateKey } from './hearings.js';
+import { DateKey } from './dates.js';
 
 /**
  * Invoicing the firm's clients (SPEC "Invoicing the firm's clients", 4a). Money is kept in kobo
@@ -231,6 +232,7 @@ export type ReversePaymentBody = z.input<typeof ReversePaymentBody>;
 /** "Outstanding" = sent, part-paid or overdue. */
 export const InvoiceFilter = z.enum([
   'ALL',
+  'ISSUED',
   'OUTSTANDING',
   'OVERDUE',
   'DRAFT',
@@ -242,6 +244,7 @@ export type InvoiceFilter = z.infer<typeof InvoiceFilter>;
 
 export const INVOICE_FILTER_LABEL: Record<InvoiceFilter, string> = {
   ALL: 'All',
+  ISSUED: 'Sent (not cancelled)',
   OUTSTANDING: 'Outstanding',
   OVERDUE: 'Overdue',
   DRAFT: 'Drafts',
@@ -256,6 +259,14 @@ export const InvoicesQuery = z.object({
   caseId: z.uuid().optional(),
   /** Invoice number, or part of it ("0012"). */
   q: z.string().trim().max(40).optional(),
+  /** Issued between these Lagos dates. */
+  issuedFrom: DateKey.optional(),
+  issuedTo: DateKey.optional(),
+  /** With cash received between these Lagos dates (not reversed; withholding tax left out). */
+  paidFrom: DateKey.optional(),
+  paidTo: DateKey.optional(),
+  /** Outstanding, by days past the due date today. */
+  age: AgeBucket.optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
 });
 export type InvoicesQuery = z.input<typeof InvoicesQuery>;

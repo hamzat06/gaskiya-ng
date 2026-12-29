@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { daysBetween } from './dates.js';
+import { DateKey, daysBetween } from './dates.js';
 import { PersonRef } from './cases.js';
 import { CaseStatus, HearingPurpose } from './enums.js';
 import { CLIENT_UPDATE_MAX } from './case-links.js';
@@ -22,15 +22,6 @@ export const HEARING_PURPOSE_LABEL: Record<HearingPurpose, string> = {
 export const EDIT_WINDOW_HOURS = 24;
 
 // ───────────── Field helpers ─────────────
-
-export const DateKey = z
-  .string({ error: 'Pick a date' })
-  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date')
-  .refine((v) => {
-    const d = new Date(`${v}T00:00:00Z`);
-    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
-  }, 'Pick a real date')
-  .refine((v) => v >= '2000-01-01' && v <= '2100-12-31', 'Pick a date between 2000 and 2100');
 
 const Time = z
   .string()
@@ -108,7 +99,8 @@ export const OutcomeBody = z
   });
 export type OutcomeBody = z.input<typeof OutcomeBody>;
 
-export const HearingView = z.enum(['upcoming', 'past', 'missing']);
+/** all: any date, cancelled hearings left out (Analytics opens it with a date range). */
+export const HearingView = z.enum(['upcoming', 'past', 'missing', 'all']);
 export type HearingView = z.infer<typeof HearingView>;
 
 const Flag = z
@@ -128,6 +120,8 @@ const hearingFilters = {
   courtId: z.uuid().optional(),
   /** Leave out hearings on closed cases (the dashboard). */
   openCases: Flag,
+  /** Only hearings adjourned to another date. */
+  adjourned: Flag,
 };
 
 export const HearingsQuery = z

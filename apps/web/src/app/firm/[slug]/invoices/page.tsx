@@ -127,11 +127,14 @@ export default function InvoicesPage() {
           value={status}
           onChange={(e) => set({ status: e.target.value === 'ALL' ? null : e.target.value })}
         >
-          {InvoiceFilter.options.map((f) => (
-            <option key={f} value={f}>
-              {f === 'ALL' ? 'All statuses' : INVOICE_FILTER_LABEL[f]}
-            </option>
-          ))}
+          {/* "Sent (not cancelled)" is only reached from Analytics. */}
+          {InvoiceFilter.options
+            .filter((f) => f !== 'ISSUED' || status === 'ISSUED')
+            .map((f) => (
+              <option key={f} value={f}>
+                {f === 'ALL' ? 'All statuses' : INVOICE_FILTER_LABEL[f]}
+              </option>
+            ))}
         </Select>
       </div>
       {clientId || get('caseId') ? (

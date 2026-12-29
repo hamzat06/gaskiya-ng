@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 /** Display dates (CLAUDE.md: "Tue 14 Jan 2027", in Lagos time). Stored values are always UTC. */
 const TZ = 'Africa/Lagos';
 
@@ -203,3 +205,13 @@ export const NIGERIA_FIXED_HOLIDAYS: Readonly<Record<string, string>> = {
 export function publicHolidayName(key: string): string | null {
   return NIGERIA_FIXED_HOLIDAYS[key.slice(5, 10)] ?? null;
 }
+
+/** A calendar date, "2027-01-14". */
+export const DateKey = z
+  .string({ error: 'Pick a date' })
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'Pick a date')
+  .refine((v) => {
+    const d = new Date(`${v}T00:00:00Z`);
+    return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(v);
+  }, 'Pick a real date')
+  .refine((v) => v >= '2000-01-01' && v <= '2100-12-31', 'Pick a date between 2000 and 2100');
