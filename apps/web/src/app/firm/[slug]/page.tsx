@@ -1,12 +1,15 @@
 'use client';
 import {
+  addDays,
+  type CaseCounts,
   type CasesResponse,
+  formatBytes,
   formatDateKey,
-  type HearingListItem,
+  type HearingCounts,
   type HearingsResponse,
   lagosDateKey,
-  PLAN_LABEL,
   relativeDay,
+  type StorageUsage,
   type SubscriptionStatus,
 } from '@gaskiya/shared';
 import { useQuery, type UseQueryResult } from '@tanstack/react-query';
@@ -15,15 +18,15 @@ import {
   Briefcase,
   CalendarCheck2,
   CalendarClock,
+  CalendarDays,
   CalendarPlus,
-  FolderOpen,
   type LucideIcon,
   Sun,
   UserPlus,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
-import { CaseRow } from '@/components/cases/case-row';
+import { useId } from 'react';
 import { errorText } from '@/components/cases/data';
 import { useFirm, useReadOnly } from '@/components/firm/firm-context';
 import { HearingRow } from '@/components/hearings/hearing-row';
@@ -31,7 +34,7 @@ import { OnboardingChecklist } from '@/components/onboarding/onboarding-checklis
 import { Alert } from '@/components/ui/alert';
 import { Badge, type BadgeTone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, Eyebrow } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { ListCard } from '@/components/ui/list';
 import { PageHeader } from '@/components/ui/page-header';
 import { ListSkeleton } from '@/components/ui/skeleton';
@@ -65,22 +68,35 @@ export default function DashboardPage() {
   const isAdmin = firm.membership.role === 'ADMIN';
   const readOnly = useReadOnly();
   const checklist = isAdmin && !firm.onboardingCompleted && !readOnly;
-  const week = useQuery({
-    queryKey: ['hearings', 'upcoming', 'days=7&openCases=true'],
-    queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=7&openCases=true'),
+  const today = lagosDateKey();
+  const tomorrow = addDays(today, 1);
+  const weekEnd = addDays(today, 6);
+  // Counts for the tiles and "See all (N)"; the lists load their first few. The API applies
+  // case access to both, so Lawyers and Staff count and see only their own cases.
+  const counts = useQuery({
+    queryKey: ['hearings', 'counts'],
+    queryFn: () => api<HearingCounts>('/hearings/counts'),
+  });
+  const todays = useQuery({
+    queryKey: ['hearings', 'upcoming', 'days=1&openCases=true'],
+    queryFn: () => api<HearingsResponse>('/hearings?view=upcoming&days=1&openCases=true'),
+  });
+  const next = useQuery({
+    queryKey: ['hearings', 'upcoming', `from=${tomorrow}&to=${weekEnd}&openCases=true`],
+    queryFn: () =>
+      api<HearingsResponse>(
+        `/hearings?view=upcoming&from=${tomorrow}&to=${weekEnd}&openCases=true`,
+      ),
   });
   const missing = useQuery({
     queryKey: ['hearings', 'missing', 'dashboard'],
     queryFn: () => api<HearingsResponse>('/hearings?view=missing&openCases=true'),
   });
-  const today = lagosDateKey();
-  const todays = week.data?.hearings.filter((h) => h.date === today) ?? [];
-  const later = week.data?.hearings.filter((h) => h.date !== today) ?? [];
-  const missingCount = missing.data
-    ? `${missing.data.hearings.length}${missing.data.hasMore ? '+' : ''}`
-    : '–';
-  const status = STATUS[firm.subscriptionStatus];
-  const scope = isAdmin ? 'In the firm' : 'On your cases';
+  const c = counts.data;
+  const laterCount = c ? c.next7Days - c.today : 0;
+  const nextOne = next.data?.hearings[0];
+  const scope = isAdmin ? 'In the firm' : 'Yours';
+  const weekHref = (from: string) => `/hearings?range=custom&from=${from}&to=${weekEnd}`;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -99,13 +115,8 @@ export default function DashboardPage() {
       <OnboardingChecklist />
 
       <div className="mb-6 grid grid-cols-3 gap-3">
-        <Stat label="Today" value={week.data ? todays.length : '–'} hint={scope} href="/hearings" />
-        <Stat
-          label="Next 7 days"
-          value={week.data ? week.data.hearings.length : '–'}
-          hint={scope}
-          href="/hearings"
-        />
+        <Stat label="Today" value={c?.today ?? '–'} hint={scope} href="/hearings?range=today" />
+        <Stat label="Next 7 days" value={c?.next7Days ?? '–'} hint={scope} href={weekHref(today)} />
         <Stat
           label={
             <>
@@ -113,32 +124,41 @@ export default function DashboardPage() {
               <span className="hidden sm:inline">Outcome missing</span>
             </>
           }
-          value={missingCount}
+          value={c?.missing ?? '–'}
           hint="Past hearings"
           href="/hearings?view=missing"
-          alert={!!missing.data?.hearings.length}
+          alert={!!c?.missing}
         />
       </div>
 
       {/* Two columns by the page's own width (52rem), not the window's: beside the sidebar on
-          a 1024px screen the side column would be too narrow to read. */}
+          a 1024px screen the side column would be too narrow to read. Cards that sit in the side
+          column on wide pages but elsewhere in the single column are placed twice, each shown
+          at one width (the data is fetched once). Phone order: tiles, Today in court, install,
+          Outcome missing, Next 7 days, Needs a date, Quick actions. */}
       <div className="@container">
         <div className="grid grid-cols-1 gap-6 @[52rem]:grid-cols-3">
           <div className="space-y-6 @[52rem]:col-span-2">
+            {isAdmin ? <SubscriptionCard className="@[52rem]:hidden" /> : null}
+
             <HearingsCard
               id="today-heading"
               title="Today in court"
               description={
-                todays.length ? 'Record each outcome when you’re back from court.' : undefined
+                todays.data?.hearings.length
+                  ? 'Record each outcome when you’re back from court.'
+                  : undefined
               }
-              query={week}
-              items={todays}
+              query={todays}
+              more={
+                c && c.today > SHOWN ? { href: '/hearings?range=today', count: c.today } : undefined
+              }
               showDate={false}
               empty={{
                 icon: Sun,
                 title: 'No hearings today',
-                hint: later.length
-                  ? `Next: ${relativeDay(later[0]!.date)}.`
+                hint: nextOne
+                  ? `Next: ${relativeDay(nextOne.date)}.`
                   : 'Nothing in the next 7 days either.',
               }}
             />
@@ -146,16 +166,15 @@ export default function DashboardPage() {
             {/* Install: on phones straight after Today in court; wider, in the side column. */}
             <InstallCard slim className="@[52rem]:hidden" />
 
-            {missing.data?.hearings.length ? (
+            {c?.missing ? (
               <HearingsCard
                 id="missing-heading"
                 title="Outcome missing"
                 description="These hearings have passed with nothing recorded."
                 query={missing}
-                items={missing.data.hearings.slice(0, 5)}
                 more={
-                  missing.data.hearings.length > 5 || missing.data.hasMore
-                    ? '/hearings?view=missing'
+                  c.missing > SHOWN
+                    ? { href: '/hearings?view=missing', count: c.missing }
                     : undefined
                 }
                 tone="danger"
@@ -164,23 +183,24 @@ export default function DashboardPage() {
 
             <HearingsCard
               id="week-heading"
-              title="Later this week"
-              query={week}
-              items={later.slice(0, 8)}
-              more={later.length > 8 ? '/hearings' : undefined}
+              title="Next 7 days"
+              query={next}
+              more={
+                laterCount > SHOWN ? { href: weekHref(tomorrow), count: laterCount } : undefined
+              }
               empty={{
                 icon: CalendarCheck2,
-                title: 'Nothing else this week',
+                title: 'Nothing else in the next 7 days',
                 hint: readOnly ? '' : 'Add hearings from a case page.',
               }}
             />
 
-            <NeedsDate />
-
-            <RecentCases />
+            <NeedsDate className="@[52rem]:hidden" />
           </div>
 
           <div className="space-y-6">
+            {isAdmin ? <SubscriptionCard className="hidden @[52rem]:block" /> : null}
+
             {/* The setup checklist covers the same actions while it shows. */}
             {checklist || readOnly ? null : (
               <Card>
@@ -208,7 +228,7 @@ export default function DashboardPage() {
                   ) : (
                     <QuickAction
                       href="/cases"
-                      icon={FolderOpen}
+                      icon={Briefcase}
                       title="Your cases"
                       hint="Soonest hearing first"
                     />
@@ -217,32 +237,88 @@ export default function DashboardPage() {
               </Card>
             )}
 
-            <InstallCard slim className="hidden @[52rem]:block" />
+            <NeedsDate className="hidden @[52rem]:block" />
 
-            <Card>
-              <CardHeader
-                title="Subscription"
-                action={<Badge tone={status.tone}>{status.label}</Badge>}
-              />
-              <CardContent className="space-y-3 text-sm">
-                <div>
-                  <Eyebrow>Plan</Eyebrow>
-                  <p className="mt-1 font-medium">
-                    {firm.plan ? PLAN_LABEL[firm.plan] : 'Not chosen yet'}
-                  </p>
-                </div>
-                {firm.subscriptionStatus === 'TRIAL' ? (
-                  <div>
-                    <Eyebrow>Trial ends</Eyebrow>
-                    <p className="mt-1 font-medium">{formatDate(firm.trialEndsAt)}</p>
-                  </div>
-                ) : null}
-              </CardContent>
-            </Card>
+            <InstallCard slim className="hidden @[52rem]:block" />
           </div>
         </div>
       </div>
     </div>
+  );
+}
+
+/** Each dashboard list shows at most this many, then "See all (N)". */
+const SHOWN = 5;
+
+/**
+ * Admins only, and only when something needs doing (30 Dec 2026): the trial ends within 7 days,
+ * a payment failed (grace), the firm is read-only, or storage is over 80% full. Otherwise hidden.
+ */
+function SubscriptionCard({ className }: { className?: string }) {
+  const { firm } = useFirm();
+  const id = useId();
+  const storage = useQuery({
+    queryKey: ['storage'],
+    queryFn: () => api<StorageUsage>('/storage'),
+  });
+  const items: { title: string; text: string; href: string; action: string }[] = [];
+  if (firm.subscriptionStatus === 'EXPIRED')
+    items.push({
+      title: 'Read-only',
+      text: 'The subscription has ended: everyone can still see everything, but nothing can be added or changed.',
+      href: '/settings/billing',
+      action: 'Choose a plan',
+    });
+  if (firm.subscriptionStatus === 'GRACE')
+    items.push({
+      title: 'Payment failed',
+      text: firm.graceUntil
+        ? `Update your card by ${formatDate(firm.graceUntil)} to keep everything working.`
+        : 'Update your card to keep everything working.',
+      href: '/settings/billing',
+      action: 'Update payment',
+    });
+  if (
+    firm.subscriptionStatus === 'TRIAL' &&
+    new Date(firm.trialEndsAt).getTime() - Date.now() <= 7 * 86_400_000
+  )
+    items.push({
+      title: `Trial ends ${formatDate(firm.trialEndsAt)}`,
+      text: 'Choose a plan to keep going. The days left on your trial are kept.',
+      href: '/settings/billing',
+      action: 'Choose a plan',
+    });
+  const s = storage.data;
+  if (s?.limitBytes && s.usedBytes / s.limitBytes > 0.8)
+    items.push({
+      title: `Storage ${Math.min(100, Math.round((s.usedBytes / s.limitBytes) * 100))}% full`,
+      text: `${formatBytes(s.usedBytes)} of ${formatBytes(s.limitBytes)} used, Trash included.`,
+      href: '/settings/storage',
+      action: 'See what uses storage',
+    });
+  if (!items.length) return null;
+  const status = STATUS[firm.subscriptionStatus];
+  return (
+    <section aria-labelledby={id} className={className}>
+      <Card className="border-[#f1b8b2]">
+        <CardHeader
+          id={id}
+          title="Subscription"
+          action={<Badge tone={status.tone}>{status.label}</Badge>}
+        />
+        <CardContent className="space-y-4 text-sm">
+          {items.map((i) => (
+            <div key={i.title}>
+              <p className="font-semibold">{i.title}</p>
+              <p className="mt-0.5 text-muted-foreground">{i.text}</p>
+              <Button asChild size="sm" className="mt-2">
+                <Link href={i.href}>{i.action}</Link>
+              </Button>
+            </div>
+          ))}
+        </CardContent>
+      </Card>
+    </section>
   );
 }
 
@@ -288,7 +364,6 @@ function HearingsCard({
   title,
   description,
   query,
-  items,
   showDate = true,
   more,
   empty,
@@ -298,12 +373,12 @@ function HearingsCard({
   title: string;
   description?: string;
   query: UseQueryResult<HearingsResponse>;
-  items: HearingListItem[];
   showDate?: boolean;
-  more?: string;
+  more?: { href: string; count: number };
   empty?: { icon: LucideIcon; title: string; hint: string };
   tone?: 'danger';
 }) {
+  const items = query.data?.hearings.slice(0, SHOWN) ?? [];
   return (
     <section aria-labelledby={id}>
       <Card className={cn('overflow-hidden', tone === 'danger' && 'border-[#f1b8b2]')}>
@@ -311,15 +386,7 @@ function HearingsCard({
           id={id}
           title={title}
           description={description}
-          action={
-            more ? (
-              <Button asChild variant="link" size="sm">
-                <Link href={more}>
-                  See all <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-            ) : null
-          }
+          action={more ? <SeeAll href={more.href} count={more.count} /> : null}
         />
         {query.error ? (
           <CardContent>
@@ -387,96 +454,42 @@ function QuickAction({
   );
 }
 
-/** The five cases touched most recently: a new note, hearing, outcome or document bumps a case. */
-function RecentCases() {
-  const q = useQuery({
-    queryKey: ['cases', 'list', 'sort=recent'],
-    queryFn: () => api<CasesResponse>('/cases?sort=recent'),
-  });
-  const cases = q.data?.cases.slice(0, 5) ?? [];
+/** "See all (N)": N is the whole list's count, not just the rows shown. */
+function SeeAll({ href, count }: { href: string; count: number }) {
   return (
-    <section aria-labelledby="recent-heading">
-      <Card className="overflow-hidden">
-        <CardHeader
-          id="recent-heading"
-          title="Recently updated cases"
-          action={
-            cases.length ? (
-              <Button asChild variant="link" size="sm">
-                <Link href="/cases?sort=recent">
-                  See all <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-            ) : null
-          }
-        />
-        {q.error ? (
-          <CardContent>
-            <Alert>{errorText(q.error, 'Could not load cases.')}</Alert>
-          </CardContent>
-        ) : null}
-        {q.isLoading ? (
-          <CardContent>
-            <ListSkeleton rows={2} />
-          </CardContent>
-        ) : null}
-        {q.data && !cases.length ? (
-          <div className="flex items-center gap-3 px-5 py-5 sm:px-6">
-            <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-full bg-success-bg text-emerald-strong">
-              <Briefcase className="size-4" aria-hidden />
-            </span>
-            <div>
-              <p className="text-sm font-semibold">No cases yet</p>
-              <p className="text-[0.8125rem] text-muted-foreground">
-                Cases you can see show up here.
-              </p>
-            </div>
-          </div>
-        ) : null}
-        {cases.length ? (
-          <ListCard
-            aria-label="Recently updated cases"
-            className="rounded-none border-0 shadow-none"
-          >
-            {cases.map((c) => (
-              <CaseRow key={c.id} c={c} />
-            ))}
-          </ListCard>
-        ) : null}
-      </Card>
-    </section>
+    <Button asChild variant="link" size="sm">
+      <Link href={href}>
+        See all ({count}) <ArrowRight aria-hidden />
+      </Link>
+    </Button>
   );
 }
 
 /**
- * Open cases with no hearing from today on, longest waiting first (decided 29 Dec 2026). Lawyers
- * and Staff see only their cases: the API applies case access.
+ * Open cases with no hearing from today on, longest waiting first (decided 29 Dec 2026), in
+ * compact rows for the side column. Lawyers and Staff see only their cases: the API applies case
+ * access to the list and the count.
  */
-function NeedsDate() {
+function NeedsDate({ className }: { className?: string }) {
+  const id = useId();
   const q = useQuery({
     queryKey: ['cases', 'list', 'sort=needs-date'],
     queryFn: () => api<CasesResponse>('/cases?sort=needs-date'),
   });
-  const cases = q.data?.cases.slice(0, 5) ?? [];
-  const more = (q.data?.cases.length ?? 0) > 5 || q.data?.hasMore;
+  const counts = useQuery({
+    queryKey: ['cases', 'counts'],
+    queryFn: () => api<CaseCounts>('/cases/counts'),
+  });
+  const cases = q.data?.cases.slice(0, SHOWN) ?? [];
+  const total = counts.data?.needsDate ?? 0;
   return (
-    <section aria-labelledby="needs-date-heading">
+    <section aria-labelledby={id} className={className}>
       <Card className="overflow-hidden">
         <CardHeader
-          id="needs-date-heading"
+          id={id}
           title="Needs a date"
-          description={
-            cases.length ? 'Open cases with no hearing fixed. Longest waiting first.' : undefined
-          }
-          action={
-            more ? (
-              <Button asChild variant="link" size="sm">
-                <Link href="/cases?sort=needs-date">
-                  See all <ArrowRight aria-hidden />
-                </Link>
-              </Button>
-            ) : null
-          }
+          description={cases.length ? 'Open cases with no hearing fixed.' : undefined}
+          action={total > SHOWN ? <SeeAll href="/cases?sort=needs-date" count={total} /> : null}
         />
         {q.error ? (
           <CardContent>
@@ -502,22 +515,31 @@ function NeedsDate() {
           </div>
         ) : null}
         {cases.length ? (
-          <ListCard
-            aria-label="Cases that need a date"
-            className="rounded-none border-0 shadow-none"
-          >
+          <ul aria-label="Cases that need a date" className="divide-y divide-border">
             {cases.map((c) => (
-              <CaseRow
-                key={c.id}
-                c={c}
-                detail={
-                  c.lastHearingAt
-                    ? `No date fixed · last hearing ${formatDate(c.lastHearingAt)}`
-                    : 'No date fixed · no hearings yet'
-                }
-              />
+              <li key={c.id}>
+                <Link
+                  href={`/cases/${c.id}`}
+                  className="flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none sm:px-6"
+                >
+                  <span
+                    aria-hidden
+                    className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg border border-dashed border-border-strong text-muted-foreground"
+                  >
+                    <CalendarDays className="size-4" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold">{c.title}</span>
+                    <span className="block truncate text-xs text-muted-foreground">
+                      {c.lastHearingAt
+                        ? `Last hearing ${formatDate(c.lastHearingAt)}`
+                        : 'No hearings yet'}
+                    </span>
+                  </span>
+                </Link>
+              </li>
             ))}
-          </ListCard>
+          </ul>
         ) : null}
       </Card>
     </section>

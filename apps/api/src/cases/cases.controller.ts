@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   AddJudgeBody,
+  type CaseCounts,
   type CaseDetail,
   CasesQuery,
   type CasesResponse,
@@ -48,6 +49,12 @@ export class CasesController {
     @Body(new ZodPipe(CreateCaseBody)) body: z.output<typeof CreateCaseBody>,
   ): Promise<CaseDetail> {
     return this.cases.create(body);
+  }
+
+  /** Before ':id', which would take "counts" for an id. */
+  @Get('counts')
+  counts(): Promise<CaseCounts> {
+    return this.cases.counts();
   }
 
   @Get(':id')

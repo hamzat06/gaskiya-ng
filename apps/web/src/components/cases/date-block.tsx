@@ -1,10 +1,13 @@
-import { CalendarDays } from 'lucide-react';
+import { Briefcase } from 'lucide-react';
 import { cn } from '@/lib/utils';
 
 const part = (iso: string, opts: Intl.DateTimeFormatOptions) =>
   new Intl.DateTimeFormat('en-GB', { timeZone: 'Africa/Lagos', ...opts }).format(new Date(iso));
 
-/** A small calendar tile: month over day, in Lagos time. Empty tile when there is no date. */
+/**
+ * A case row's tile: the next hearing's month over day, in Lagos time. With no date, the cases
+ * icon in a dashed tile (30 Dec 2026: rows that list cases show the cases icon).
+ */
 export function DateBlock({ iso, className }: { iso: string | null; className?: string }) {
   if (!iso)
     return (
@@ -15,7 +18,7 @@ export function DateBlock({ iso, className }: { iso: string | null; className?: 
           className,
         )}
       >
-        <CalendarDays className="size-4" />
+        <Briefcase className="size-4" />
       </span>
     );
   return (

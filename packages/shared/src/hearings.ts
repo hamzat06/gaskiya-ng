@@ -239,6 +239,17 @@ export const HearingsResponse = z.object({
 });
 export type HearingsResponse = z.infer<typeof HearingsResponse>;
 
+/**
+ * The dashboard's hearing counts (30 Dec 2026), on open cases I can see: today, the next 7 days
+ * (today included) and past hearings with no outcome. The same filters as the lists they count.
+ */
+export const HearingCounts = z.object({
+  today: z.number().int(),
+  next7Days: z.number().int(),
+  missing: z.number().int(),
+});
+export type HearingCounts = z.infer<typeof HearingCounts>;
+
 /** The month view: every hearing in a month, whatever its state. */
 export const HearingsCalendarQuery = z.object({
   /** "2027-01". */

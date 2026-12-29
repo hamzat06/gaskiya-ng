@@ -305,6 +305,10 @@ export const CasesResponse = z.object({
 });
 export type CasesResponse = z.infer<typeof CasesResponse>;
 
+/** The dashboard's case counts (30 Dec 2026), on cases I can see: open cases with no date fixed. */
+export const CaseCounts = z.object({ needsDate: z.number().int() });
+export type CaseCounts = z.infer<typeof CaseCounts>;
+
 export const CaseDetail = CaseSummary.extend({
   caseTypeDetail: z.string().nullable(),
   court: CourtInfo.nullable(),

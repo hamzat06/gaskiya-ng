@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import {
   addDays,
+  type CaseCounts,
   type CaseDetail,
   type CaseStatus,
   type CasesResponse,
@@ -139,6 +140,15 @@ export class CasesService {
    * "Needs a date". Longest waiting first: by the last hearing's date, or when the case was added
    * if it never had one.
    */
+  /** The dashboard's counts (30 Dec 2026), with the same filter as the list they stand for. */
+  async counts(): Promise<CaseCounts> {
+    const now = new Date();
+    const where = this.listWhere(CasesQuery.parse({ sort: 'needs-date' }));
+    return {
+      needsDate: await this.prisma.db.case.count({ where: needsDateWhere(where, now) }),
+    };
+  }
+
   private async needsDate(
     where: Prisma.CaseWhereInput,
     page: number,
@@ -146,17 +156,7 @@ export class CasesService {
   ): Promise<CasesResponse> {
     const today = startOfLagosToday(now);
     const order = await this.prisma.db.case.findMany({
-      where: {
-        AND: [
-          where,
-          { status: { in: ['ACTIVE', 'ADJOURNED', 'PENDING'] } },
-          {
-            hearings: {
-              none: { startsAt: { gte: today }, outcomeRecordedAt: null, cancelledAt: null },
-            },
-          },
-        ],
-      },
+      where: needsDateWhere(where, now),
       select: {
         id: true,
         createdAt: true,
@@ -517,4 +517,23 @@ export function searchWhere(q: string): Prisma.CaseWhereInput {
   const norm = cleanUp(q);
   if (norm) or.push({ suitNumberNorm: { contains: norm } });
   return { OR: or };
+}
+
+/** "Needs a date": open cases (active, adjourned, pending) with no hearing from today on. */
+function needsDateWhere(where: Prisma.CaseWhereInput, now: Date): Prisma.CaseWhereInput {
+  return {
+    AND: [
+      where,
+      { status: { in: ['ACTIVE', 'ADJOURNED', 'PENDING'] } },
+      {
+        hearings: {
+          none: {
+            startsAt: { gte: startOfLagosToday(now) },
+            outcomeRecordedAt: null,
+            cancelledAt: null,
+          },
+        },
+      },
+    ],
+  };
 }

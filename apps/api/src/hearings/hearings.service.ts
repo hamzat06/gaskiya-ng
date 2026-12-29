@@ -15,6 +15,7 @@ import {
   type HearingListItem,
   HearingsCalendarQuery,
   type HearingsCalendarResponse,
+  type HearingCounts,
   HearingsQuery,
   type HearingsResponse,
   monthRange,
@@ -161,6 +162,24 @@ export class HearingsService {
       page: query.page,
       hasMore: rows.length > PAGE_SIZE,
     };
+  }
+
+  /**
+   * The dashboard's counts (30 Dec 2026): the same filters as the lists they stand for, so a
+   * Lawyer or Staff member counts only hearings on their own cases.
+   */
+  async counts(): Promise<HearingCounts> {
+    const now = new Date();
+    const count = (over: Record<string, string>) =>
+      this.prisma.db.hearing.count({
+        where: this.listWhere(HearingsQuery.parse({ openCases: 'true', ...over }), now).where,
+      });
+    const [today, next7Days, missing] = await Promise.all([
+      count({ view: 'upcoming', days: '1' }),
+      count({ view: 'upcoming', days: '7' }),
+      count({ view: 'missing' }),
+    ]);
+    return { today, next7Days, missing };
   }
 
   /** The month view: every hearing in the month on cases I can see, whatever its state. */

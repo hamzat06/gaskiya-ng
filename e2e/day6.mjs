@@ -217,10 +217,14 @@ try {
   ok('a table row opens the case', admin.url().endsWith(caseA));
   await lawyer.goto(firmUrl('/cases'));
   ok('phones keep the case rows', await seen(lawyer.locator('ul[aria-label="Cases"] > li a').first()) && !(await lawyer.getByRole('table', { name: 'Cases' }).isVisible()));
+  // Recently updated cases moved from the dashboard to the Cases page's sort (30 Dec 2026).
+  await admin.goto(firmUrl('/cases?sort=recent'));
+  const recentRows = admin.getByRole('table', { name: 'Cases' }).getByRole('row');
+  await recentRows.nth(1).waitFor();
+  ok('cases sorted by recently updated: the case with new documents is first', (await recentRows.nth(1).textContent()).includes('Bello v. Lagos State'));
   await admin.goto(firmUrl('/'));
-  const recent = admin.getByRole('list', { name: 'Recently updated cases' });
-  ok('the dashboard lists recently updated cases', await seen(recent));
-  ok('the case with new documents is first', (await recent.getByRole('listitem').first().textContent()).includes('Bello v. Lagos State'));
+  await admin.getByRole('region', { name: 'Today in court' }).waitFor();
+  ok('the dashboard no longer lists recently updated cases', !(await seen(admin.getByText('Recently updated cases'), 1500)));
   await admin.screenshot({ path: SHOTS + 'd6-4-dashboard.png', fullPage: true });
 
   // Settings → Storage (Admin).

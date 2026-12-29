@@ -85,6 +85,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - After testers start (5 Jan), note where they get stuck. If a pattern shows, add a small "What's this?" hint on that screen, or a short first-visit tip that can be dismissed for good. Not a step-by-step tour.
 - Built 28 Dec: a Help menu in the top bar (setup checklist, keyboard shortcuts, email support, privacy and terms) and trial welcome emails to Admins on day 1, 3 and 7 with one tip each.
 - Still to do before public launch: a "Show me how" link on each onboarding step (60-second video or short guide). Guides in the Help menu once they exist. An optional 5-step tour only if those aren't enough.
+- Decided 30 Dec: help guides with screenshots, before testers start (5 Jan), queued after the dashboard work. Six short guides at gaskiya.ng/help: add a case and assign people; hearings and reminders; documents; invite your team; the client update link; plans and billing. Each linked from its onboarding step and the Help menu. Screenshots live in `apps/web/public/help/<guide>/` (WebP, cropped, phone and desktop, alt text) and are made by a browser check from the demo firm on the e2e stack only (`E2E_SCREENS=1`), so they are retaken in one run when screens change. No real firm data, ever. Narrated videos (the owner records them) only if testers show a need; no silent browser recordings for customers.
 
 ## From 3 Jan (subscriptions)
 

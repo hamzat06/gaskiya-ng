@@ -11,6 +11,7 @@ import {
   Query,
 } from '@nestjs/common';
 import {
+  type HearingCounts,
   CancelHearingBody,
   type ClientUpdateStatus,
   type TellClientResponse,
@@ -57,6 +58,11 @@ export class HearingsController {
     @Query(new ZodPipe(HearingsQuery)) query: z.output<typeof HearingsQuery>,
   ): Promise<HearingsResponse> {
     return this.hearings.list(query);
+  }
+
+  @Get('hearings/counts')
+  counts(): Promise<HearingCounts> {
+    return this.hearings.counts();
   }
 
   @Get('hearings/calendar')
