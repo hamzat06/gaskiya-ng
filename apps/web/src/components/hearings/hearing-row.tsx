@@ -20,7 +20,9 @@ import { OutcomeDialog } from './hearing-dialogs';
 export function HearingRow({ h, showDate = true }: { h: HearingListItem; showDate?: boolean }) {
   const meta = [h.case.suitNumber, h.case.court].filter(Boolean).join(' · ');
   return (
-    <li className="relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/50 sm:px-6">
+    // Sized by the row's own width: in the dashboard's narrow column the avatars go and the
+    // button keeps only its icon, so the case title keeps its room.
+    <li className="@container relative flex items-center gap-4 px-4 py-3.5 transition-colors hover:bg-muted/50 sm:px-6">
       {showDate ? (
         <HearingTile h={h} />
       ) : (
@@ -54,7 +56,7 @@ export function HearingRow({ h, showDate = true }: { h: HearingListItem; showDat
         ) : null}
       </div>
       <div className="relative z-10 flex shrink-0 items-center gap-3">
-        <div className="hidden items-center -space-x-1 md:flex" aria-hidden>
+        <div className="hidden items-center -space-x-1 @[40rem]:flex" aria-hidden>
           {h.case.assignees.slice(0, 3).map((a) => (
             <span key={a.membershipId} title={a.name} className="rounded-full ring-2 ring-card">
               <Avatar name={a.name} size="sm" />
@@ -71,7 +73,7 @@ export function HearingRow({ h, showDate = true }: { h: HearingListItem; showDat
                 aria-label={`Record outcome: ${h.case.title}`}
               >
                 <ClipboardCheck aria-hidden />
-                <span className="sr-only sm:not-sr-only">Record outcome</span>
+                <span className="sr-only @[34rem]:not-sr-only">Record outcome</span>
               </Button>
             }
           />

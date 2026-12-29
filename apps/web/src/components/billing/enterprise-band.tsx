@@ -34,10 +34,11 @@ export function EnterpriseBand({
   return (
     <section
       aria-labelledby="enterprise-heading"
-      className="relative overflow-hidden rounded-xl bg-evergreen text-ivory"
+      className="@container relative overflow-hidden rounded-xl bg-evergreen text-ivory"
     >
       <div aria-hidden className="h-1 bg-champagne" />
-      <div className="grid gap-6 p-6 sm:p-8 lg:grid-cols-[1fr_auto_auto] lg:items-center lg:gap-10">
+      {/* Three columns only when the band itself is wide (Settings puts it in a narrow column). */}
+      <div className="grid gap-6 p-6 sm:p-8 @4xl:grid-cols-[minmax(16rem,1fr)_auto_auto] @4xl:items-center @4xl:gap-10">
         <div>
           <p className="text-xs font-semibold tracking-[0.12em] text-champagne uppercase">
             For larger firms
@@ -49,7 +50,7 @@ export function EnterpriseBand({
             Priced for your firm. Tell us about your firm and we’ll put a plan together with you.
           </p>
         </div>
-        <ul className="grid gap-2.5 text-sm sm:grid-cols-2 lg:grid-cols-1">
+        <ul className="grid gap-2.5 text-sm @lg:grid-cols-2 @4xl:grid-cols-1">
           {LINES.map((line) => (
             <li key={line} className="flex gap-2.5">
               <Check aria-hidden className="mt-0.5 size-4 shrink-0 text-champagne" />
@@ -57,7 +58,7 @@ export function EnterpriseBand({
             </li>
           ))}
         </ul>
-        <div className="flex flex-col gap-2 lg:items-end">
+        <div className="flex flex-col items-start gap-2 @4xl:items-end">
           <TalkToUsButton prefill={prefill} />
           <p className="text-sm text-ivory/80">
             or email{' '}

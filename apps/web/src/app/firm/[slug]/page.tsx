@@ -124,117 +124,121 @@ export default function DashboardPage() {
         />
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <HearingsCard
-            id="today-heading"
-            title="Today in court"
-            description={
-              todays.length ? 'Record each outcome when you’re back from court.' : undefined
-            }
-            query={week}
-            items={todays}
-            showDate={false}
-            empty={{
-              icon: Sun,
-              title: 'No hearings today',
-              hint: later.length
-                ? `Next: ${relativeDay(later[0]!.date)}.`
-                : 'Nothing in the next 7 days either.',
-            }}
-          />
-
-          {missing.data?.hearings.length ? (
+      {/* Two columns by the page's own width (52rem), not the window's: beside the sidebar on
+          a 1024px screen the side column would be too narrow to read. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-6 @[52rem]:grid-cols-3">
+          <div className="space-y-6 @[52rem]:col-span-2">
             <HearingsCard
-              id="missing-heading"
-              title="Outcome missing"
-              description="These hearings have passed with nothing recorded."
-              query={missing}
-              items={missing.data.hearings.slice(0, 5)}
-              more={
-                missing.data.hearings.length > 5 || missing.data.hasMore
-                  ? '/hearings?view=missing'
-                  : undefined
+              id="today-heading"
+              title="Today in court"
+              description={
+                todays.length ? 'Record each outcome when you’re back from court.' : undefined
               }
-              tone="danger"
+              query={week}
+              items={todays}
+              showDate={false}
+              empty={{
+                icon: Sun,
+                title: 'No hearings today',
+                hint: later.length
+                  ? `Next: ${relativeDay(later[0]!.date)}.`
+                  : 'Nothing in the next 7 days either.',
+              }}
             />
-          ) : null}
 
-          <HearingsCard
-            id="week-heading"
-            title="Later this week"
-            query={week}
-            items={later.slice(0, 8)}
-            more={later.length > 8 ? '/hearings' : undefined}
-            empty={{
-              icon: CalendarCheck2,
-              title: 'Nothing else this week',
-              hint: readOnly ? '' : 'Add hearings from a case page.',
-            }}
-          />
+            {missing.data?.hearings.length ? (
+              <HearingsCard
+                id="missing-heading"
+                title="Outcome missing"
+                description="These hearings have passed with nothing recorded."
+                query={missing}
+                items={missing.data.hearings.slice(0, 5)}
+                more={
+                  missing.data.hearings.length > 5 || missing.data.hasMore
+                    ? '/hearings?view=missing'
+                    : undefined
+                }
+                tone="danger"
+              />
+            ) : null}
 
-          <NeedsDate />
+            <HearingsCard
+              id="week-heading"
+              title="Later this week"
+              query={week}
+              items={later.slice(0, 8)}
+              more={later.length > 8 ? '/hearings' : undefined}
+              empty={{
+                icon: CalendarCheck2,
+                title: 'Nothing else this week',
+                hint: readOnly ? '' : 'Add hearings from a case page.',
+              }}
+            />
 
-          <RecentCases />
-        </div>
+            <NeedsDate />
 
-        <div className="space-y-6">
-          {/* The setup checklist covers the same actions while it shows. */}
-          {checklist || readOnly ? null : (
+            <RecentCases />
+          </div>
+
+          <div className="space-y-6">
+            {/* The setup checklist covers the same actions while it shows. */}
+            {checklist || readOnly ? null : (
+              <Card>
+                <CardHeader title="Quick actions" />
+                <ul className="divide-y divide-border">
+                  <QuickAction
+                    href="/cases/new"
+                    icon={Briefcase}
+                    title="Add a case"
+                    hint="Open a new matter"
+                  />
+                  <QuickAction
+                    href="/clients/new"
+                    icon={Users}
+                    title="Add a client"
+                    hint="A person or a company"
+                  />
+                  {isAdmin ? (
+                    <QuickAction
+                      href="/settings/members"
+                      icon={UserPlus}
+                      title="Invite a colleague"
+                      hint="Lawyers and staff"
+                    />
+                  ) : (
+                    <QuickAction
+                      href="/cases"
+                      icon={FolderOpen}
+                      title="Your cases"
+                      hint="Soonest hearing first"
+                    />
+                  )}
+                </ul>
+              </Card>
+            )}
+
             <Card>
-              <CardHeader title="Quick actions" />
-              <ul className="divide-y divide-border">
-                <QuickAction
-                  href="/cases/new"
-                  icon={Briefcase}
-                  title="Add a case"
-                  hint="Open a new matter"
-                />
-                <QuickAction
-                  href="/clients/new"
-                  icon={Users}
-                  title="Add a client"
-                  hint="A person or a company"
-                />
-                {isAdmin ? (
-                  <QuickAction
-                    href="/settings/members"
-                    icon={UserPlus}
-                    title="Invite a colleague"
-                    hint="Lawyers and staff"
-                  />
-                ) : (
-                  <QuickAction
-                    href="/cases"
-                    icon={FolderOpen}
-                    title="Your cases"
-                    hint="Soonest hearing first"
-                  />
-                )}
-              </ul>
-            </Card>
-          )}
-
-          <Card>
-            <CardHeader
-              title="Subscription"
-              action={<Badge tone={status.tone}>{status.label}</Badge>}
-            />
-            <CardContent className="space-y-3 text-sm">
-              <div>
-                <Eyebrow>Plan</Eyebrow>
-                <p className="mt-1 font-medium">
-                  {firm.plan ? PLAN_LABEL[firm.plan] : 'Not chosen yet'}
-                </p>
-              </div>
-              {firm.subscriptionStatus === 'TRIAL' ? (
+              <CardHeader
+                title="Subscription"
+                action={<Badge tone={status.tone}>{status.label}</Badge>}
+              />
+              <CardContent className="space-y-3 text-sm">
                 <div>
-                  <Eyebrow>Trial ends</Eyebrow>
-                  <p className="mt-1 font-medium">{formatDate(firm.trialEndsAt)}</p>
+                  <Eyebrow>Plan</Eyebrow>
+                  <p className="mt-1 font-medium">
+                    {firm.plan ? PLAN_LABEL[firm.plan] : 'Not chosen yet'}
+                  </p>
                 </div>
-              ) : null}
-            </CardContent>
-          </Card>
+                {firm.subscriptionStatus === 'TRIAL' ? (
+                  <div>
+                    <Eyebrow>Trial ends</Eyebrow>
+                    <p className="mt-1 font-medium">{formatDate(firm.trialEndsAt)}</p>
+                  </div>
+                ) : null}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>

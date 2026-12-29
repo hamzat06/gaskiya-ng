@@ -137,73 +137,77 @@ export default function CasePage() {
         }
       />
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="space-y-6 lg:col-span-2">
-          <CaseHearings caseId={c.id} />
-          <CaseDocuments caseId={c.id} />
-          <CaseNotes caseId={c.id} />
-          <InvoicesSection clientId={c.client.id} caseId={c.id} />
-        </div>
+      {/* Two columns by the page's own width (52rem), not the window's: beside the sidebar on
+          a 1024px screen the side column would be too narrow to read. */}
+      <div className="@container">
+        <div className="grid grid-cols-1 gap-6 @[52rem]:grid-cols-3">
+          <div className="space-y-6 @[52rem]:col-span-2">
+            <CaseHearings caseId={c.id} />
+            <CaseDocuments caseId={c.id} />
+            <CaseNotes caseId={c.id} />
+            <InvoicesSection clientId={c.client.id} caseId={c.id} />
+          </div>
 
-        <div className="space-y-6">
-          <Card>
-            <CardHeader title="Details" />
-            <CardContent>
-              <dl className="grid gap-y-5 text-sm">
-                <Detail icon={User} label="Client">
-                  <Link
-                    href={`/clients/${c.client.id}`}
-                    className="font-medium text-emerald-strong hover:underline"
-                  >
-                    {c.client.name}
-                  </Link>
-                </Detail>
-                <Detail icon={Scale} label="Case type">
-                  {CASE_TYPE_LABEL[c.caseType]}
-                  {c.caseTypeDetail ? `: ${c.caseTypeDetail}` : ''}
-                </Detail>
-                <Detail icon={Landmark} label="Court">
-                  {c.court ? (
-                    `${COURT_TYPE_LABEL[c.court.courtType]}, ${c.court.division} (${c.court.state})`
-                  ) : (
-                    <Muted>Not chosen yet</Muted>
-                  )}
-                </Detail>
-                <Detail icon={Gavel} label="Judge">
-                  {c.judge?.name ?? <Muted>Not chosen yet</Muted>}
-                </Detail>
-                <Detail icon={CalendarDays} label="Opened">
-                  {formatDate(c.createdAt)}
-                  {c.createdByName ? <Muted> by {c.createdByName}</Muted> : null}
-                </Detail>
-              </dl>
-            </CardContent>
-          </Card>
-
-          <Assignees c={c} canEdit={role !== 'STAFF' && !readOnly} />
-
-          <ClientLinkCard caseId={c.id} clientId={c.client.id} readOnly={readOnly} />
-
-          <Card>
-            <CardHeader id="parties-heading" title="Parties" />
-            {c.parties.length ? (
-              <ul aria-labelledby="parties-heading" className="divide-y divide-border">
-                {c.parties.map((p) => (
-                  <li
-                    key={p.id}
-                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm sm:px-6"
-                  >
-                    <span className="font-medium">{p.name}</span>
-                    <span className="text-muted-foreground">{PARTY_ROLE_LABEL[p.role]}</span>
-                  </li>
-                ))}
-              </ul>
-            ) : (
+          <div className="space-y-6">
+            <Card>
+              <CardHeader title="Details" />
               <CardContent>
-                <p className="text-sm text-muted-foreground">No parties added yet.</p>
+                <dl className="grid gap-y-5 text-sm">
+                  <Detail icon={User} label="Client">
+                    <Link
+                      href={`/clients/${c.client.id}`}
+                      className="font-medium text-emerald-strong hover:underline"
+                    >
+                      {c.client.name}
+                    </Link>
+                  </Detail>
+                  <Detail icon={Scale} label="Case type">
+                    {CASE_TYPE_LABEL[c.caseType]}
+                    {c.caseTypeDetail ? `: ${c.caseTypeDetail}` : ''}
+                  </Detail>
+                  <Detail icon={Landmark} label="Court">
+                    {c.court ? (
+                      `${COURT_TYPE_LABEL[c.court.courtType]}, ${c.court.division} (${c.court.state})`
+                    ) : (
+                      <Muted>Not chosen yet</Muted>
+                    )}
+                  </Detail>
+                  <Detail icon={Gavel} label="Judge">
+                    {c.judge?.name ?? <Muted>Not chosen yet</Muted>}
+                  </Detail>
+                  <Detail icon={CalendarDays} label="Opened">
+                    {formatDate(c.createdAt)}
+                    {c.createdByName ? <Muted> by {c.createdByName}</Muted> : null}
+                  </Detail>
+                </dl>
               </CardContent>
-            )}
-          </Card>
+            </Card>
+
+            <Assignees c={c} canEdit={role !== 'STAFF' && !readOnly} />
+
+            <ClientLinkCard caseId={c.id} clientId={c.client.id} readOnly={readOnly} />
+
+            <Card>
+              <CardHeader id="parties-heading" title="Parties" />
+              {c.parties.length ? (
+                <ul aria-labelledby="parties-heading" className="divide-y divide-border">
+                  {c.parties.map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-sm sm:px-6"
+                    >
+                      <span className="font-medium">{p.name}</span>
+                      <span className="text-muted-foreground">{PARTY_ROLE_LABEL[p.role]}</span>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <CardContent>
+                  <p className="text-sm text-muted-foreground">No parties added yet.</p>
+                </CardContent>
+              )}
+            </Card>
+          </div>
         </div>
       </div>
     </div>

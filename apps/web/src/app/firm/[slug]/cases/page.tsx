@@ -242,18 +242,19 @@ export default function CasesPage() {
         )
       ) : null}
       {cases.data?.cases.length ? (
-        <>
-          <div className="hidden lg:block">
+        // The table needs about 52rem for case titles to stay readable; narrower, the rows.
+        <div className="@container">
+          <div className="hidden @[52rem]:block">
             <CaseTable cases={cases.data.cases} label="Cases" busy={cases.isFetching} />
           </div>
-          <div className="lg:hidden">
+          <div className="@[52rem]:hidden">
             <ListCard aria-busy={cases.isFetching} aria-label="Cases">
               {cases.data.cases.map((c) => (
                 <CaseRow key={c.id} c={c} />
               ))}
             </ListCard>
           </div>
-        </>
+        </div>
       ) : null}
       <div className="mt-4">
         <Pager

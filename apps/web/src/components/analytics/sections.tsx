@@ -156,7 +156,7 @@ function Section({
   );
 }
 
-const tiles = 'grid grid-cols-2 gap-3 lg:grid-cols-4';
+const tiles = 'grid grid-cols-2 gap-3 xl:grid-cols-4';
 const vsPrevious = (n: string) => <> vs previous period ({n})</>;
 
 /** "7.4 months" or "45 days". */
@@ -271,7 +271,7 @@ export function CasesSection({ data, linked = true }: { data: CasesAnalytics; li
         />
       </ChartCard>
 
-      <div className="grid gap-3 lg:grid-cols-3">
+      <div className="grid gap-3 xl:grid-cols-3">
         <ChartCard title="By case type" hint="Open at any time in the period">
           <RankList
             label="Cases by type"
