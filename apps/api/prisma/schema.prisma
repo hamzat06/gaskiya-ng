@@ -307,7 +307,6 @@ model Firm {
   staffInvoices             Boolean            @default(false) @map("staff_invoices")
   /// "Lawyers can export the client list" (decided 29 Dec 2026). Off: only Admins export clients.
   lawyersExportClients      Boolean            @default(false) @map("lawyers_export_clients")
-  storageUsedBytes          BigInt             @default(0) @map("storage_used_bytes")
   /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
   storageWarnLevel          Int                @default(0) @map("storage_warn_level")
   /// An Admin closed the firm (or its last member left). Only reopening works until purgeAfter.

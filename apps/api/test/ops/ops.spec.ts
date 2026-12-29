@@ -110,6 +110,43 @@ async function everyRead(c: Client, firmIds: string[]): Promise<string> {
   return out.join('\n');
 }
 
+/** Stored files for a firm adding up to `bytes`: one on a case, the rest in Trash (both count). */
+async function storedFiles(firmId: string, bytes: number) {
+  const court = await createCourt();
+  const client = await unscoped.client.create({
+    data: { firmId, type: 'INDIVIDUAL', name: 'Storage client', nameNorm: 'STORAGECLIENT' },
+  });
+  const kase = await unscoped.case.create({
+    data: {
+      firmId,
+      clientId: client.id,
+      title: 'Storage v State',
+      suitNumber: `ST/${firmId.slice(0, 8)}`,
+      suitNumberNorm: `ST${firmId.slice(0, 8)}`,
+      caseType: 'CIVIL',
+      courtId: court.id,
+    },
+  });
+  const half = Math.floor(bytes / 2);
+  for (const [size, deletedAt] of [
+    [half, null],
+    [bytes - half, new Date()],
+  ] as const)
+    await unscoped.document.create({
+      data: {
+        firmId,
+        caseId: kase.id,
+        docType: 'OTHER',
+        storageKey: `${firmId}/${kase.id}/${size}-${deletedAt ? 't' : 'a'}`,
+        fileName: 'file.pdf',
+        mimeType: 'application/pdf',
+        sizeBytes: BigInt(size),
+        uploadedByName: 'Test',
+        deletedAt,
+      },
+    });
+}
+
 describe('console-only', () => {
   it('/ops answers 404 without the console’s proxy secret, and with a wrong one', async () => {
     const plain = new Client(app);
@@ -965,10 +1002,8 @@ describe('insights', () => {
       ['Srt c', null, 20],
     ] as const) {
       const { firm } = await h.newFirm();
-      await unscoped.firm.update({
-        where: { id: firm.id },
-        data: { name, storageUsedBytes: BigInt(bytes) },
-      });
+      await unscoped.firm.update({ where: { id: firm.id }, data: { name } });
+      await storedFiles(firm.id, bytes);
       if (workAgo !== null)
         await entry(firm.id, 'client.created', new Date(now - workAgo), await adminId(firm.id));
       made[name] = firm.id;
@@ -981,6 +1016,17 @@ describe('insights', () => {
     expect(await names('sort=lastWork')).toEqual(['Srt a', 'Srt b', 'Srt c']);
     expect(await names('sort=lastWork&dir=asc')).toEqual(['Srt b', 'Srt a', 'Srt c']);
     expect(await names('sort=storage')).toEqual(['Srt a', 'Srt c', 'Srt b']);
+    // The same live sum as Settings → Storage: every document, Trash included.
+    const rows = (await c.get('/ops/firms?q=Srt&sort=storage')).body.firms as {
+      name: string;
+      storage: { usedBytes: number };
+    }[];
+    expect(rows.map((r) => [r.name, r.storage.usedBytes])).toEqual([
+      ['Srt a', 30],
+      ['Srt c', 20],
+      ['Srt b', 10],
+    ]);
+    expect((await c.get(`/ops/firms/${made['Srt a']}`)).body.storage.usedBytes).toBe(30);
     expect((await c.get('/ops/firms?sort=nonsense')).status).toBe(400);
 
     // Saved filters: founding firms; trials ending this week.

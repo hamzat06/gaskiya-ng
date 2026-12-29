@@ -37,6 +37,7 @@ import { redisConnection } from '../jobs/jobs.module.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 import { SIGN_IN_ACTION, WORK_ACTIONS, workWhere } from '../metrics/work-actions.js';
 import { GUARD_FAILED, GUARD_JOBS, guardDueAt } from '../billing/guard-schedule.js';
+import { storageUsedByFirm } from '../documents/storage-usage.js';
 import { QUEUES } from '../jobs/queues.js';
 import {
   COUNTED_EMAIL,
@@ -87,7 +88,6 @@ const firmSelect = {
   subscriptionStatus: true,
   trialEndsAt: true,
   signupType: true,
-  storageUsedBytes: true,
   isFoundingMember: true,
   closedAt: true,
   createdAt: true,
@@ -671,6 +671,14 @@ export class OpsReadService implements OnModuleDestroy {
     const all = await this.db.firm.findMany({ where, select: firmSelect });
     const health = await this.health(all, now);
     let list = query.health ? all.filter((f) => health.get(f.id)!.status === query.health) : all;
+    // Sorting by storage needs every matching firm's use; otherwise only the page's (in rows).
+    const used =
+      query.sort === 'storage'
+        ? await storageUsedByFirm(
+            this.db,
+            list.map((f) => f.id),
+          )
+        : undefined;
 
     const dir = (query.dir ?? OPS_FIRM_SORT_DIR[query.sort]) === 'asc' ? 1 : -1;
     const key = (f: FirmLite): number | string | null => {
@@ -682,7 +690,7 @@ export class OpsReadService implements OnModuleDestroy {
         case 'lastWork':
           return health.get(f.id)!.lastWorkAt?.getTime() ?? null;
         case 'storage':
-          return Number(f.storageUsedBytes);
+          return used!.get(f.id) ?? 0;
         default:
           return f.createdAt.getTime();
       }
@@ -698,7 +706,7 @@ export class OpsReadService implements OnModuleDestroy {
     const { pageSize } = query;
     const page = list.slice((query.page - 1) * pageSize, query.page * pageSize);
     return {
-      firms: await this.rows(page, health),
+      firms: await this.rows(page, health, used),
       total: list.length,
       page: query.page,
       pageSize,
@@ -797,11 +805,12 @@ export class OpsReadService implements OnModuleDestroy {
   private async rows(
     firms: FirmLite[],
     health: Awaited<ReturnType<OpsReadService['health']>>,
+    storage?: Map<string, number>,
   ): Promise<OpsFirmRow[]> {
     const ids = firms.map((f) => f.id);
     if (!ids.length) return [];
     const now = new Date();
-    const [members, invites, activity] = await Promise.all([
+    const [members, invites, activity, used] = await Promise.all([
       this.db.membership.groupBy({
         by: ['firmId'],
         where: { firmId: { in: ids }, status: 'ACTIVE', user: { status: 'ACTIVE' } },
@@ -822,6 +831,7 @@ export class OpsReadService implements OnModuleDestroy {
         where: { firmId: { in: ids } },
         _max: { createdAt: true },
       }),
+      storage ?? storageUsedByFirm(this.db, ids),
     ]);
     const n = (rows: { firmId: string | null; _count: { _all: number } }[], id: string) =>
       rows.find((r) => r.firmId === id)?._count._all ?? 0;
@@ -835,7 +845,7 @@ export class OpsReadService implements OnModuleDestroy {
       trialEndsAt: f.trialEndsAt.toISOString(),
       seats: { used: n(members, f.id) + n(invites, f.id), limit: seatLimit(f.plan, f.signupType) },
       storage: {
-        usedBytes: Number(f.storageUsedBytes),
+        usedBytes: used.get(f.id) ?? 0,
         limitBytes: storageLimit(f.plan, f.subscriptionStatus),
       },
       founding: f.isFoundingMember,
