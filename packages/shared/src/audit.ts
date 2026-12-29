@@ -142,6 +142,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'document.downloaded': 'Downloaded a document',
   'document.trashed': 'Moved a document to trash',
   'document.restored': 'Restored a document from trash',
+  'document.deleted_forever': 'Deleted a document for good from Trash',
+  'trash.emptied': 'Emptied the documents in Trash',
   'member.role_changed': 'Changed a member’s role',
   'member.billing_access_on': 'Gave a member Billing access',
   'member.billing_access_off': 'Took away a member’s Billing access',

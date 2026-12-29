@@ -4,13 +4,14 @@ import {
   DOCUMENT_TYPE_LABEL,
   formatAmount,
   TRASH_DAYS,
+  type TrashDeleteResult,
   type TrashItem,
   type TrashResponse,
 } from '@gaskiya/shared';
 import { auditFirm } from '../audit/audit.js';
 import { runAsFirm } from '../common/context/request-context.js';
 import { currentMember } from '../common/context/current-member.js';
-import { Errors } from '../common/http/app-error.js';
+import { AppError, Errors } from '../common/http/app-error.js';
 import { lockFirm } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { StorageService } from '../storage/storage.service.js';
@@ -52,6 +53,7 @@ export class TrashService {
           id: true,
           fileName: true,
           docType: true,
+          sizeBytes: true,
           deletedAt: true,
           deletedById: true,
           case: { select: { title: true } },
@@ -72,12 +74,24 @@ export class TrashService {
     const names = await this.names(
       [...clients, ...cases, ...documents, ...invoices].map((r) => r.deletedById),
     );
+    // Each trashed case's files (every one of its documents, trashed on their own or not).
+    const caseFiles = new Map(
+      (cases.length
+        ? await this.prisma.db.document.groupBy({
+            by: ['caseId'],
+            where: { caseId: { in: cases.map((c) => c.id) } },
+            _sum: { sizeBytes: true },
+          })
+        : []
+      ).map((r) => [r.caseId, Number(r._sum.sizeBytes ?? 0n)]),
+    );
     const item = (
       id: string,
       name: string,
       detail: string | null,
       deletedAt: Date,
       by: string | null,
+      sizeBytes: number | null = null,
     ): TrashItem => ({
       id,
       name,
@@ -85,12 +99,15 @@ export class TrashService {
       deletedAt: deletedAt.toISOString(),
       deletedByName: by ? (names.get(by) ?? null) : null,
       purgeOn: purgeOn(deletedAt),
+      sizeBytes,
     });
     return {
       clients: clients.map((c) =>
         item(c.id, c.name, CLIENT_TYPE_LABEL[c.type], c.deletedAt!, c.deletedById),
       ),
-      cases: cases.map((c) => item(c.id, c.title, c.suitNumber, c.deletedAt!, c.deletedById)),
+      cases: cases.map((c) =>
+        item(c.id, c.title, c.suitNumber, c.deletedAt!, c.deletedById, caseFiles.get(c.id) ?? 0),
+      ),
       documents: documents.map((d) =>
         item(
           d.id,
@@ -98,6 +115,7 @@ export class TrashService {
           `${DOCUMENT_TYPE_LABEL[d.docType]} · ${d.case.title}`,
           d.deletedAt!,
           d.deletedById,
+          Number(d.sizeBytes),
         ),
       ),
       invoices: invoices.map((i) =>
@@ -109,7 +127,65 @@ export class TrashService {
           i.deletedById,
         ),
       ),
+      documentBytes: documents.reduce((t, d) => t + Number(d.sizeBytes), 0),
+      caseFileBytes: [...caseFiles.values()].reduce((t, b) => t + b, 0),
     };
+  }
+
+  /** "Delete forever": one document in Trash (trashed on its own), now. Admins (route guard). */
+  async deleteDocument(id: string): Promise<TrashDeleteResult> {
+    const result = await this.deleteDocuments({ id });
+    if (!result.documents) throw Errors.notFound();
+    return result;
+  }
+
+  /**
+   * "Empty Trash": every document in Trash, now. Documents only: cases, clients and draft
+   * invoices stay for their 30 days. A trashed case's files aren't listed on their own (they
+   * come back with the case), so they stay too.
+   */
+  emptyDocuments(): Promise<TrashDeleteResult> {
+    return this.deleteDocuments({});
+  }
+
+  /**
+   * Files first, then rows (as the purge): if storage fails, nothing is deleted from the
+   * database and the person can try again; a file already gone counts as deleted. Audited with
+   * counts and sizes only, never file names.
+   */
+  private async deleteDocuments(where: { id?: string }): Promise<TrashDeleteResult> {
+    const me = currentMember();
+    const inTrash = { ...where, deletedAt: { not: null }, case: { deletedAt: null } };
+    const docs = await this.prisma.db.document.findMany({
+      where: inTrash,
+      select: { id: true, storageKey: true, sizeBytes: true },
+    });
+    if (!docs.length) return { documents: 0, bytes: 0 };
+    try {
+      for (const d of docs) await this.storage.delete(d.storageKey);
+    } catch (e) {
+      this.logger.error(`delete forever: storage failed: ${(e as Error).message}`);
+      throw new AppError(
+        'INTERNAL',
+        503,
+        'Could not delete the files just now. Nothing was deleted: try again in a minute.',
+      );
+    }
+    return this.prisma.db.$transaction(async (tx) => {
+      await lockFirm(tx, me.firmId);
+      // Only what is still in Trash: a document restored meanwhile is kept (its file is gone,
+      // so it's deleted too rather than left pointing at nothing).
+      const ids = docs.map((d) => d.id);
+      const { count } = await tx.document.deleteMany({ where: { id: { in: ids } } });
+      const bytes = docs.reduce((t, d) => t + Number(d.sizeBytes), 0);
+      await auditFirm(tx, {
+        action: where.id ? 'document.deleted_forever' : 'trash.emptied',
+        entity: where.id ? 'document' : 'trash',
+        ...(where.id ? { entityId: where.id } : {}),
+        changes: { documents: count, bytes },
+      });
+      return { documents: count, bytes };
+    });
   }
 
   async restoreInvoice(id: string): Promise<void> {

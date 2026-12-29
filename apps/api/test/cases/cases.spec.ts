@@ -911,6 +911,8 @@ describe('Trash', () => {
       cases: [],
       documents: [],
       invoices: [],
+      documentBytes: 0,
+      caseFileBytes: 0,
     });
     expect((await admin.post(`/trash/cases/${kase.id}/restore`)).status).toBe(404);
 

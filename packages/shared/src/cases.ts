@@ -332,6 +332,8 @@ export const TrashItem = z.object({
   deletedByName: z.string().nullable(),
   /** When the daily job deletes it for good. */
   purgeOn: z.iso.datetime(),
+  /** Storage it holds: a document's file, or a case's files. Null for clients and invoices. */
+  sizeBytes: z.number().int().nullable(),
 });
 export type TrashItem = z.infer<typeof TrashItem>;
 
@@ -341,5 +343,16 @@ export const TrashResponse = z.object({
   documents: z.array(TrashItem),
   /** Draft invoices (sent ones are cancelled, never trashed). */
   invoices: z.array(TrashItem),
+  /** Storage held by the documents listed (what "Empty Trash" frees). */
+  documentBytes: z.number().int(),
+  /** Storage held by the files of cases in Trash (freed when the case is deleted for good). */
+  caseFileBytes: z.number().int(),
 });
 export type TrashResponse = z.infer<typeof TrashResponse>;
+
+/** "Delete forever" (one document) or "Empty Trash" (every document in Trash). Admins. */
+export const TrashDeleteResult = z.object({
+  documents: z.number().int(),
+  bytes: z.number().int(),
+});
+export type TrashDeleteResult = z.infer<typeof TrashDeleteResult>;

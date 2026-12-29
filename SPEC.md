@@ -424,6 +424,7 @@ These are Phase 1 requirements: cheap to build now, expensive to add once firms 
 - [x] **Private documents.** Files live in a private Bunny Storage zone, never on a public CDN path. Downloads go through the API, which checks membership and case access, then returns a signed link that expires in 5 minutes.
 - [x] **Firm isolation.** Every Prisma query on firm data includes `firm_id` from the active membership (a Prisma extension or repository layer adds it). Automated tests prove firm A cannot read or change firm B’s records.
 - [x] **Soft delete.** Cases, clients, documents and invoices go to a trash for 30 days; Admins can restore; a daily job deletes them for good after 30 days.
+- [x] **Delete for good from Trash** (decided 29 Dec 2026): Trash shows each document's size, each case's files and the total. Admins can "Delete forever" one document or "Empty Trash" (every document in Trash; cases, clients and draft invoices stay for their 30 days, and a trashed case keeps its files). Both ask first ("This can't be undone"), delete the stored file and then the row, and are audited with counts and sizes only.
 - [ ] **Backups.** Railway database backups switched on, plus a nightly pg\_dump job that copies the dump to a separate private Bunny zone, kept 14 days; one restore tested before 5 Jan.
 - [x] **Time.** All timestamps stored in UTC; shown and scheduled in Africa/Lagos time.
 - [x] **Author snapshots.** Notes, hearings, documents, invoices and audit entries store the author’s name at the time, alongside the user ID.

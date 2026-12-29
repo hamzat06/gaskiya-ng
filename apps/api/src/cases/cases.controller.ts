@@ -20,6 +20,7 @@ import {
   type JudgeInfo,
   type JudgesResponse,
   SetAssigneesBody,
+  type TrashDeleteResult,
   type TrashResponse,
   UpdateCaseBody,
 } from '@gaskiya/shared';
@@ -136,5 +137,17 @@ export class TrashController {
   @HttpCode(204)
   restoreInvoice(@Param('id', uuid) id: string): Promise<void> {
     return this.trash.restoreInvoice(id);
+  }
+
+  /** "Empty Trash": every document in Trash, for good. Cases, clients and invoices stay. */
+  @Delete('documents')
+  emptyDocuments(): Promise<TrashDeleteResult> {
+    return this.trash.emptyDocuments();
+  }
+
+  /** "Delete forever": one document in Trash, now. */
+  @Delete('documents/:id')
+  deleteDocument(@Param('id', uuid) id: string): Promise<TrashDeleteResult> {
+    return this.trash.deleteDocument(id);
   }
 }

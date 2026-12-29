@@ -1,5 +1,12 @@
 'use client';
-import { formatDate, TRASH_DAYS, type TrashItem, type TrashResponse } from '@gaskiya/shared';
+import {
+  formatBytes,
+  formatDate,
+  TRASH_DAYS,
+  type TrashDeleteResult,
+  type TrashItem,
+  type TrashResponse,
+} from '@gaskiya/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Briefcase, FileText, ReceiptText, RotateCcw, Trash2, User } from 'lucide-react';
 import { errorText } from '@/components/cases/data';
@@ -8,6 +15,7 @@ import { Alert } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardHeader } from '@/components/ui/card';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { ListSkeleton } from '@/components/ui/skeleton';
@@ -32,6 +40,12 @@ export default function TrashPage() {
       {!isAdmin ? <Alert>Only Admins can see the trash.</Alert> : null}
       {trash.error ? <Alert>{errorText(trash.error, 'Could not load the trash.')}</Alert> : null}
       {trash.isLoading && isAdmin ? <ListSkeleton rows={3} /> : null}
+      {trash.data && trash.data.documentBytes + trash.data.caseFileBytes ? (
+        <p className="mb-4 text-sm text-muted-foreground">
+          Files in Trash use {formatBytes(trash.data.documentBytes + trash.data.caseFileBytes)} of
+          your firm’s storage until they are deleted for good.
+        </p>
+      ) : null}
       {trash.data ? (
         trash.data.cases.length +
           trash.data.clients.length +
@@ -46,7 +60,12 @@ export default function TrashPage() {
         ) : (
           <div className="space-y-6">
             <Section title="Cases" kind="cases" items={trash.data.cases} />
-            <Section title="Documents" kind="documents" items={trash.data.documents} />
+            <Section
+              title="Documents"
+              kind="documents"
+              items={trash.data.documents}
+              bytes={trash.data.documentBytes}
+            />
             <Section title="Clients" kind="clients" items={trash.data.clients} />
             {trash.data.invoices.length ? (
               <Section title="Draft invoices" kind="invoices" items={trash.data.invoices} />
@@ -60,7 +79,23 @@ export default function TrashPage() {
 
 type Kind = 'cases' | 'clients' | 'documents' | 'invoices';
 
-function Section({ title, kind, items }: { title: string; kind: Kind; items: TrashItem[] }) {
+/** Everything a permanent delete changes: Trash, storage, and the case's documents. */
+const AFTER_DELETE = ['trash', 'storage', 'documents'];
+
+function Section({
+  title,
+  kind,
+  items,
+  bytes,
+}: {
+  title: string;
+  kind: Kind;
+  items: TrashItem[];
+  bytes?: number;
+}) {
+  const readOnly = useReadOnly();
+  const qc = useQueryClient();
+  const emptyable = kind === 'documents' && items.length > 0 && !readOnly;
   return (
     <section aria-labelledby={`${kind}-heading`}>
       <Card>
@@ -76,7 +111,38 @@ function Section({ title, kind, items }: { title: string; kind: Kind; items: Tra
                   ? 'Only drafts are deleted. Sent invoices are cancelled instead.'
                   : undefined
           }
-          action={<Badge tone="neutral">{items.length}</Badge>}
+          action={
+            <span className="flex items-center gap-2">
+              {emptyable ? (
+                <ConfirmDialog
+                  trigger={
+                    <Button variant="outline" size="sm">
+                      <Trash2 aria-hidden className="text-destructive" />
+                      Empty Trash
+                    </Button>
+                  }
+                  title={`Delete ${items.length} document${items.length === 1 ? '' : 's'} for good?`}
+                  description={`This can’t be undone. Every document in Trash is deleted now and frees ${formatBytes(bytes ?? 0)}. Cases, clients and draft invoices in Trash stay for their ${TRASH_DAYS} days.`}
+                  confirmLabel="Delete for good"
+                  pendingLabel="Deleting…"
+                  destructive
+                  onConfirm={async () => {
+                    const r = await api<TrashDeleteResult>('/trash/documents', {
+                      method: 'DELETE',
+                    });
+                    await Promise.all(
+                      AFTER_DELETE.map((k) => qc.invalidateQueries({ queryKey: [k] })),
+                    );
+                    toast.success(
+                      `${r.documents} document${r.documents === 1 ? '' : 's'} deleted for good`,
+                      { description: `${formatBytes(r.bytes)} of storage freed.` },
+                    );
+                  }}
+                />
+              ) : null}
+              <Badge tone="neutral">{items.length}</Badge>
+            </span>
+          }
         />
         {items.length ? (
           <ul className="divide-y divide-border">
@@ -127,6 +193,9 @@ function Row({ item, kind }: { item: TrashItem; kind: Kind }) {
           <p className="text-[0.8125rem] text-muted-foreground">{item.detail}</p>
         ) : null}
         <p className="mt-0.5 text-xs text-muted-foreground">
+          {item.sizeBytes !== null && (kind === 'documents' || item.sizeBytes > 0)
+            ? `${kind === 'cases' ? 'Files: ' : ''}${formatBytes(item.sizeBytes)} · `
+            : ''}
           Moved {formatDate(item.deletedAt)}
           {item.deletedByName ? ` by ${item.deletedByName}` : ''} · Deleted for good on{' '}
           {formatDate(item.purgeOn)}
@@ -138,15 +207,39 @@ function Row({ item, kind }: { item: TrashItem; kind: Kind }) {
         ) : null}
       </div>
       {readOnly ? null : (
-        <Button
-          variant="outline"
-          size="sm"
-          disabled={restore.isPending}
-          onClick={() => restore.mutate()}
-        >
-          <RotateCcw aria-hidden />
-          {restore.isPending ? 'Restoring…' : 'Restore'}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={restore.isPending}
+            onClick={() => restore.mutate()}
+          >
+            <RotateCcw aria-hidden />
+            {restore.isPending ? 'Restoring…' : 'Restore'}
+          </Button>
+          {kind === 'documents' ? (
+            <ConfirmDialog
+              trigger={
+                <Button variant="ghost" size="sm" aria-label={`Delete ${item.name} forever`}>
+                  <Trash2 aria-hidden className="text-destructive" />
+                  Delete forever
+                </Button>
+              }
+              title="Delete this document for good?"
+              description={`This can’t be undone. ${item.name} is deleted now and frees ${formatBytes(item.sizeBytes ?? 0)}.`}
+              confirmLabel="Delete for good"
+              pendingLabel="Deleting…"
+              destructive
+              onConfirm={async () => {
+                await api(`/trash/documents/${item.id}`, { method: 'DELETE' });
+                await Promise.all(AFTER_DELETE.map((k) => qc.invalidateQueries({ queryKey: [k] })));
+                toast.success(`${item.name} deleted for good`, {
+                  description: `${formatBytes(item.sizeBytes ?? 0)} of storage freed.`,
+                });
+              }}
+            />
+          ) : null}
+        </div>
       )}
     </li>
   );
