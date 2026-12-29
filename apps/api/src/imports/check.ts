@@ -530,7 +530,8 @@ function checkCases(rows: SheetRow[], clients: CheckedClient[], f: CheckFacts): 
       const purpose = purposeText ? matchLabel(HEARING_PURPOSE_LABEL, purposeText) : null;
       if (!date.ok) problems.push(`Next hearing date: ${date.error}`);
       if (time && !time.ok) problems.push(`Next hearing time: ${time.error}`);
-      if (!purposeText) problems.push('Next hearing purpose: pick one from the list');
+      if (!purposeText)
+        problems.push('Next hearing purpose: needed with a hearing date (pick one from the list)');
       else if (!purpose) problems.push(`Next hearing purpose: “${purposeText}” isn’t on the list`);
       if (date.ok && purpose && (!time || time.ok)) {
         const h = HearingBody.safeParse({
