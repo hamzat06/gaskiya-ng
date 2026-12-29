@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   CASE_STATUS_LABEL,
   CASE_TYPE_LABEL,
@@ -259,3 +260,153 @@ export function matchLabel<K extends string>(labels: Record<K, string>, typed: s
   }
   return null;
 }
+
+// ───────────── Import API shapes ─────────────
+
+export const ImportStatus = z.enum([
+  'CHECKING',
+  'READY',
+  'IMPORTING',
+  'DONE',
+  'FAILED',
+  'CANCELLED',
+  'EXPIRED',
+  'UNDONE',
+]);
+export type ImportStatus = z.infer<typeof ImportStatus>;
+
+/** What happens to a row: added, matched to one already in Gaskiya, waiting for a choice, or left out. */
+export const ImportRowState = z.enum(['NEW', 'EXISTING', 'CHOICE', 'PROBLEM']);
+export type ImportRowState = z.infer<typeof ImportRowState>;
+
+export const ImportOption = z.object({ value: z.string(), label: z.string() });
+export type ImportOption = z.infer<typeof ImportOption>;
+
+/** A question the Admin answers in the preview. `defaultValue` null: they must pick. */
+export const ImportChoice = z.object({
+  key: z.string(),
+  question: z.string(),
+  options: z.array(ImportOption),
+  defaultValue: z.string().nullable(),
+});
+export type ImportChoice = z.infer<typeof ImportChoice>;
+
+const rowBase = {
+  /** The row number in Excel. */
+  row: z.number().int(),
+  state: ImportRowState,
+  /** Why the row is left out, in plain words. */
+  problems: z.array(z.string()),
+  /** Worth knowing, but the row is imported. */
+  warnings: z.array(z.string()),
+  choice: ImportChoice.nullable(),
+};
+
+export const ImportClientRow = z.object({
+  ...rowBase,
+  name: z.string(),
+  type: z.string().nullable(),
+  phone: z.string().nullable(),
+  email: z.string().nullable(),
+  /** Already in Gaskiya: cases are added to this client and its details stay as they are. */
+  existing: z.object({ id: z.string(), name: z.string() }).nullable(),
+  /** The same name higher up the sheet: counted once. */
+  sameAsRow: z.number().int().nullable(),
+});
+export type ImportClientRow = z.infer<typeof ImportClientRow>;
+
+export const ImportCaseRow = z.object({
+  ...rowBase,
+  title: z.string(),
+  suitNumber: z.string().nullable(),
+  clientName: z.string(),
+  caseType: z.string().nullable(),
+  status: z.string(),
+  court: z.string().nullable(),
+  judge: z.string().nullable(),
+  assignedTo: z.array(z.string()),
+  /** "Tue 14 Jan 2027, 9:30 am · Mention". */
+  hearing: z.string().nullable(),
+  parties: z.number().int(),
+});
+export type ImportCaseRow = z.infer<typeof ImportCaseRow>;
+
+export const ImportPartyRow = z.object({
+  ...rowBase,
+  case: z.string(),
+  name: z.string(),
+  role: z.string().nullable(),
+});
+export type ImportPartyRow = z.infer<typeof ImportPartyRow>;
+
+export const ImportPreview = z.object({
+  clients: z.array(ImportClientRow),
+  cases: z.array(ImportCaseRow),
+  parties: z.array(ImportPartyRow),
+});
+export type ImportPreview = z.infer<typeof ImportPreview>;
+
+const sheetCount = z.object({
+  rows: z.number().int(),
+  new: z.number().int(),
+  existing: z.number().int(),
+  choices: z.number().int(),
+  problems: z.number().int(),
+});
+
+/** Counts only: kept after the rows are deleted. */
+export const ImportCounts = z.object({
+  clients: sheetCount,
+  cases: sheetCount,
+  parties: sheetCount,
+  hearings: z.number().int(),
+  /** Once done: what was saved. */
+  saved: z
+    .object({
+      clients: z.number().int(),
+      cases: z.number().int(),
+      parties: z.number().int(),
+      hearings: z.number().int(),
+      judges: z.number().int(),
+    })
+    .nullable(),
+});
+export type ImportCounts = z.infer<typeof ImportCounts>;
+
+export const ImportSummary = z.object({
+  id: z.string(),
+  status: ImportStatus,
+  fileName: z.string(),
+  progress: z.number().int(),
+  stage: z.string().nullable(),
+  counts: ImportCounts.nullable(),
+  error: z.string().nullable(),
+  createdByName: z.string(),
+  createdAt: z.iso.datetime(),
+  confirmedAt: z.iso.datetime().nullable(),
+  finishedAt: z.iso.datetime().nullable(),
+  undoneAt: z.iso.datetime().nullable(),
+  undoneByName: z.string().nullable(),
+  /** Until when "Undo this import" works (DONE only). */
+  undoUntil: z.iso.datetime().nullable(),
+  expiresAt: z.iso.datetime(),
+});
+export type ImportSummary = z.infer<typeof ImportSummary>;
+
+export const ImportsResponse = z.object({ imports: z.array(ImportSummary) });
+export type ImportsResponse = z.infer<typeof ImportsResponse>;
+
+export const ImportPreviewResponse = z.object({
+  import: ImportSummary,
+  preview: ImportPreview,
+  choices: z.record(z.string(), z.string()),
+});
+export type ImportPreviewResponse = z.infer<typeof ImportPreviewResponse>;
+
+/** The Admin's answers, by choice key. Saved as they go; read again at Confirm. */
+export const ImportChoicesBody = z.object({
+  choices: z
+    .record(z.string().max(80), z.string().max(80))
+    .refine((c) => Object.keys(c).length <= 20_000),
+});
+export type ImportChoicesBody = z.input<typeof ImportChoicesBody>;

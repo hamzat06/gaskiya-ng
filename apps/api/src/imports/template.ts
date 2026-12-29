@@ -29,6 +29,11 @@ const TEXT_COLUMNS = new Set(['phone', 'suitNumber', 'hearingTime']);
  * sheet holding the lists. Built for one firm (its members' names), at request time.
  */
 export async function buildTemplate(f: TemplateFacts): Promise<Buffer> {
+  return Buffer.from(await templateWorkbook(f).xlsx.writeBuffer());
+}
+
+/** The template as a workbook, for adding rows to (Download problem rows). */
+export function templateWorkbook(f: TemplateFacts): ExcelJS.Workbook {
   const wb = new ExcelJS.Workbook();
   wb.creator = 'Gaskiya';
   wb.created = new Date();
@@ -69,7 +74,7 @@ export async function buildTemplate(f: TemplateFacts): Promise<Buffer> {
     });
   }
 
-  return Buffer.from(await wb.xlsx.writeBuffer());
+  return wb;
 }
 
 /** exceljs has range validations (one rule for a whole column) but its types leave them out. */

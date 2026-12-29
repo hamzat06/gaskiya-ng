@@ -4,7 +4,11 @@ import type { NextFunction, Request, Response } from 'express';
 const SAFE = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export const UPLOAD_HEADER = 'x-gaskiya-upload';
-const UPLOAD_PATHS = [/^\/cases\/[0-9a-f-]{36}\/documents\/?$/i, /^\/firm\/logo\/?$/];
+const UPLOAD_PATHS = [
+  /^\/cases\/[0-9a-f-]{36}\/documents\/?$/i,
+  /^\/firm\/logo\/?$/,
+  /^\/imports\/?$/,
+];
 
 /**
  * State-changing requests must be JSON (or empty with no form content type). Plain HTML forms
@@ -19,7 +23,7 @@ export class JsonOnlyMiddleware implements NestMiddleware {
     const hasBody =
       Number(req.header('content-length') ?? 0) > 0 || req.header('transfer-encoding');
     if (type.startsWith('application/json') || (!type && !hasBody)) return next();
-    // Document and logo uploads are multipart. They must also carry a custom header, which no plain HTML
+    // Document, logo and import uploads are multipart. They must also carry a custom header, which no plain HTML
     // form can send and which a browser only sends cross-site after a CORS preflight that only
     // Gaskiya's own sites pass.
     if (
