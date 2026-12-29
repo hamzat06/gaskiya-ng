@@ -15,8 +15,8 @@ export interface FoundingResult {
 }
 
 /**
- * Marks a firm as a founding firm: 50% off every self-serve plan while its subscription stays
- * active (SPEC "Founding firms"). At most MAX_FOUNDING_FIRMS at once. Unscoped on purpose: an
+ * Marks a firm as a founding firm (SPEC "Founding firms"): 50% off every self-serve plan for 12
+ * months from its first period paid at the founding price, then 25% off while it stays subscribed. At most MAX_FOUNDING_FIRMS at once. Unscoped on purpose: an
  * operator command, not a firm request.
  */
 /** Runs inside the same transaction once the flag changed (the console's own audit entry). */
@@ -58,7 +58,13 @@ export async function unmarkFounding(
     if (!firm.isFoundingMember) return { firmId: firm.id, firmName: firm.name, changed: false };
     await tx.firm.update({
       where: { id: firm.id },
-      data: { isFoundingMember: false, foundingMarkedAt: null },
+      // A firm marked again later starts a new 12 months at 50% from its next payment.
+      data: {
+        isFoundingMember: false,
+        foundingMarkedAt: null,
+        foundingDiscountStartedAt: null,
+        foundingStepDownAt: null,
+      },
     });
     await auditUnscoped(tx, firm.id, GASKIYA, { action: 'firm.founding_unmarked', entity: 'firm' });
     await after?.(tx, firm.id);

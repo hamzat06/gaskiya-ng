@@ -59,7 +59,7 @@ export class PaystackDriver implements PaymentsDriver {
     const created = await this.call<{ plan_code: string }>('POST', '/plan', {
       name,
       interval: INTERVAL[k.interval],
-      amount: planPriceKobo(k.plan, k.interval, k.founding),
+      amount: planPriceKobo(k.plan, k.interval, k.tier),
       currency: 'NGN',
     });
     known.set(name, created.plan_code);

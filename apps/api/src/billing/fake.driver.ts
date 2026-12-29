@@ -45,7 +45,8 @@ export class FakePaymentsDriver implements PaymentsDriver {
 
   planCode(k: PlanKey): Promise<string> {
     return Promise.resolve(
-      planCodeOverride(k) ?? `PLN_fake_${k.plan}_${k.interval}${k.founding ? '_FOUNDING' : ''}`,
+      planCodeOverride(k) ??
+        `PLN_fake_${k.plan}_${k.interval}${{ FULL: '', HALF: '_FOUNDING', QUARTER: '_FOUNDING_25' }[k.tier]}`,
     );
   }
 

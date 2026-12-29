@@ -31,9 +31,16 @@ interface PlanBase {
   badge?: string;
 }
 
+/**
+ * What a firm is charged for a period (SPEC "Founding firms"): FULL, or a founding firm's HALF
+ * (50% off, the first 12 months) or QUARTER (25% off, for life after that).
+ */
+export type PriceTier = 'FULL' | 'HALF' | 'QUARTER';
+export type FoundingTier = Exclude<PriceTier, 'FULL'>;
+
 export interface PlanConfig extends PlanBase {
-  /** Founding firms pay half, on every self-serve plan and interval. Derived, never typed. */
-  foundingPriceKobo: Prices | null;
+  /** A founding firm's prices, at 50% and at 25% off, every interval. Derived, never typed. */
+  foundingPriceKobo: Record<FoundingTier, Prices> | null;
 }
 
 const BASE: Record<Plan, PlanBase> = {
@@ -91,20 +98,29 @@ const BASE: Record<Plan, PlanBase> = {
   },
 };
 
-/** SPEC "Founding firms": 50% off. */
-export const FOUNDING_DISCOUNT = 0.5;
+/** SPEC "Founding firms": 50% off for the first 12 months, then 25% off for life. */
+export const FOUNDING_DISCOUNT: Record<FoundingTier, number> = { HALF: 0.5, QUARTER: 0.25 };
+/** SPEC "Founding firms": months at 50% off, from the first period paid at the founding price. */
+export const FOUNDING_FIRST_MONTHS = 12;
+/** SPEC "Founding firms": the Admins are told this many days before the price steps down. */
+export const FOUNDING_NOTICE_DAYS = [30, 7] as const;
 /** SPEC "Founding firms": at most this many firms are marked at once. */
 export const MAX_FOUNDING_FIRMS = 10;
 /** SPEC "Founding firms": expired this many days without paying ends the founding price. */
 export const FOUNDING_LAPSE_DAYS = 30;
 
-const half = (p: Prices | null): Prices | null =>
-  p && {
-    MONTHLY: Math.round(p.MONTHLY * (1 - FOUNDING_DISCOUNT)),
-    ANNUAL: Math.round(p.ANNUAL * (1 - FOUNDING_DISCOUNT)),
-  };
+const off = (p: Prices, tier: FoundingTier): Prices => ({
+  MONTHLY: Math.round(p.MONTHLY * (1 - FOUNDING_DISCOUNT[tier])),
+  ANNUAL: Math.round(p.ANNUAL * (1 - FOUNDING_DISCOUNT[tier])),
+});
 
-const withFounding = (b: PlanBase): PlanConfig => ({ ...b, foundingPriceKobo: half(b.priceKobo) });
+const withFounding = (b: PlanBase): PlanConfig => ({
+  ...b,
+  foundingPriceKobo: b.priceKobo && {
+    HALF: off(b.priceKobo, 'HALF'),
+    QUARTER: off(b.priceKobo, 'QUARTER'),
+  },
+});
 
 export const PLANS: Record<Plan, PlanConfig> = {
   SOLO: withFounding(BASE.SOLO),
@@ -123,14 +139,10 @@ export const PaidPlan = z.enum(['SOLO', 'CHAMBERS', 'FIRM', 'PRO']);
 export type PaidPlan = z.infer<typeof PaidPlan>;
 export const PAID_PLANS = PaidPlan.options;
 
-/** What a firm pays for `plan` every `interval`: half for a founding firm. */
-export function planPriceKobo(
-  plan: PaidPlan,
-  interval: BillingInterval,
-  founding: boolean,
-): number {
+/** What a firm pays for `plan` every `interval` at `tier` (see foundingTier in billing.ts). */
+export function planPriceKobo(plan: PaidPlan, interval: BillingInterval, tier: PriceTier): number {
   const p = PLANS[plan];
-  return (founding ? p.foundingPriceKobo : p.priceKobo)![interval];
+  return (tier === 'FULL' ? p.priceKobo : p.foundingPriceKobo![tier])![interval];
 }
 
 /** Trial rules: every feature, 25 GB, seats by how the firm signed up (SPEC "Trial"). */

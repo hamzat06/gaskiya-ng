@@ -145,6 +145,12 @@ export const OpsFirmDetail = OpsFirmRow.extend({
   firmEmail: z.string(),
   signupType: z.enum(['SOLO', 'FIRM']),
   foundingMarkedAt: z.iso.datetime().nullable(),
+  /** A founding firm's discount now: HALF (50% off, first 12 months) or QUARTER (25%, for life). */
+  foundingTier: z.enum(['HALF', 'QUARTER']).nullable(),
+  /** Start of its first period paid at the founding price; null until it pays. */
+  foundingDiscountStartedAt: z.iso.datetime().nullable(),
+  /** 12 months later: renewals from then on are at 25% off. */
+  foundingStepDownAt: z.iso.datetime().nullable(),
   closedAt: z.iso.datetime().nullable(),
   /** Counts only, by role. */
   members: z.array(z.object({ role: Role, active: z.number(), deactivated: z.number() })),
@@ -346,7 +352,7 @@ export const OpsDashboard = z.object({
     cancelled: z.number(),
     closed: z.number(),
   }),
-  /** Monthly recurring revenue from ACTIVE subscriptions: annual / 12, founding at half price. */
+  /** Monthly recurring revenue from ACTIVE subscriptions: annual / 12, founding firms at their tier now (50% or 25% off). */
   mrrKobo: z.number(),
   /** The same for firms in grace (a failed renewal): at risk, not counted in MRR. */
   atRiskKobo: z.number(),
@@ -363,6 +369,9 @@ export const OpsDashboard = z.object({
   ),
   /** Founding firms marked, of MAX_FOUNDING_FIRMS. */
   foundingUsed: z.number(),
+  /** Of those, at 50% off now (including marked firms that haven't paid yet) and at 25%. */
+  foundingAtHalf: z.number(),
+  foundingAtQuarter: z.number(),
   /** Open firms by health. */
   health: z.object({ healthy: z.number(), quiet: z.number(), atRisk: z.number() }),
   failedPayments: z.object({ inGrace: z.number(), failedCheckouts30d: z.number() }),

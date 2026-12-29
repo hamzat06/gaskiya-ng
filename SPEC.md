@@ -139,17 +139,23 @@ Enterprise is shown as a band under the four plans (pricing table and Settings �
 - [x] Cancellation keeps access until the end of the paid period.
 - [x] Plan limits (seats, storage, plan-only features) are enforced in the API, not only by hiding buttons.
 
-**Founding firms** (added 28 Dec 2026):
+**Founding firms** (added 28 Dec 2026; 50% for 12 months, then 25% for life, decided 29 Dec 2026):
 
 - [x] Up to 10 firms are marked by hand with `pnpm --filter api founding:mark <slug>` (and `founding:unmark`), or from the operator console (same rules, reason required, audited). Both refuse an 11th.
-- [x] 50% off every self-serve plan (Solo, Chambers, Firm, Pro), monthly and annual alike. The founding price is derived from the plan price (`PLANS[plan].foundingPriceKobo`), never typed separately.
-- [x] Charged through half-price Paystack plans ("Gaskiya Chambers (monthly, founding)" and so on), found or created by name like the full-price ones, or taken from `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` when set. Marking or unmarking a paying firm moves its next renewal to the matching plan.
-- [x] Lasts while the subscription stays active, through upgrades and downgrades. The flag is cleared only when (a) a cancelled subscription's paid period ends, or (b) the firm has been EXPIRED for 30 days without paying. Grace running out or a trial ending doesn't clear it, and a firm that pays within the 30 days keeps the founding price. Once cleared, a returning firm pays full price.
+- [x] 50% off every self-serve plan (Solo, Chambers, Firm, Pro) for the first 12 months, then 25% off for as long as the subscription stays active. Both founding prices are derived from the plan price (`PLANS[plan].foundingPriceKobo.HALF` / `.QUARTER`), never typed separately. Storage packs are never discounted.
+- [x] The 12 months start at the firm's first paid period at the founding price: the trial's end for a firm that pays during its trial, the day it pays after the trial, or the next renewal for a firm marked while paying. Not when it is marked, and never during the trial. Stored as `foundingDiscountStartedAt` and `foundingStepDownAt` (= start + 12 months); both are cleared when founding status is lost or unmarked, so a firm marked again starts a new 12 months.
+- [x] Monthly: renewals before `foundingStepDownAt` are at 50%; from the first renewal on or after it (compared as Lagos dates), 25%. Annual: the year chosen at the firm's first founding-price payment is at 50% and the next annual renewal at 25%. Any later switch to annual is at 25%, and before the Admin confirms it the dialog says: "Switching to annual now is charged at your 25% founding price (₦187,500 a year). Annual at 50% is only available at your first payment."
+- [x] Upgrades and downgrades keep the tier of the period they fall in (50% or 25% of the new plan's price); an upgrade charges the current tier on the price difference.
+- [x] Charged through Paystack plans at each price: full, 50% ("Gaskiya Chambers (monthly, founding)") and 25% ("Gaskiya Chambers (monthly, founding 25%)"), found or created by name like the full-price ones, or taken from `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` / `_FOUNDING_25` when set. Marking or unmarking a paying firm moves its next renewal to the matching plan.
+- [x] The step-down is an ordinary renewal move: after each renewal of a founding firm, and in the daily job as a catch-all, the renewal is moved to the plan and tier of the next period. For a monthly firm that happens right after its 11th renewal at 50%, a whole month before the step-down; for an annual firm the 25% renewal is set up at the first payment. The renewal guard treats it like any other switch.
+- [x] The firm's Admins are emailed 30 and 7 days before the price changes: "Your founding price changes from ₦12,500 to ₦18,750 a month on {date}. You keep 25% off for as long as you stay subscribed." Once each (a missed day is caught up inside the window), not to a firm that has cancelled. Logged in NotificationLog; the audit entry holds counts only.
+- [x] Billing page, plan cards and the plan dialog: "Founding price ₦12,500 until {date}, then ₦18,750 (25% off for life)"; before the first payment "… for your first 12 months, then …"; at 25% "Founding price ₦18,750 (25% off for life)".
+- [x] Founding status lasts while the subscription stays active, through upgrades and downgrades. The flag is cleared only when (a) a cancelled subscription's paid period ends, or (b) the firm has been EXPIRED for 30 days without paying. Grace running out or a trial ending doesn't clear it, and a firm that pays within the 30 days keeps the founding price. Once cleared, a returning firm pays full price.
 - [x] Moving a renewal to another Paystack plan (after founding:mark/unmark, an upgrade or a scheduled change) never edits a Paystack subscription: a new one is created on the saved card starting on the old one's next payment date (nothing charged now), recorded as a switch in progress, then the old one is disabled. The old one covers the firm until then, so there is no gap and only one renewal on the date. A failure at any step keeps the change the firm paid for or chose, is logged, sent to Sentry and shown in the inspector, and the `billing-reprice` job retries from the step that failed.
 - [x] **Renewal guard** (added 28 Dec 2026): a daily job, and the first step of every `billing-reprice` retry, lists each paying firm's subscriptions on Paystack (by its numeric customer id, `GET /subscription?customer=`, every page), including any we never recorded. "active" and "attention" count as able to charge; "non-renewing", "complete" and "cancelled" don't. More than one that can charge: keep the newest on the plan the firm should renew on. If any of them charges within 48 hours, the others are disabled at once, the keeper becomes the firm's renewal, and it is reported in Sentry, the inspector and the audit log; otherwise it is reported as a warning and the switch is retried. Access is never changed. The daily run goes one firm at a time with a pause, backs off when Paystack says "too many requests", and logs one line: firms checked, doubles found, resolved, warnings.
-- [x] The Plans page shows the founding price, the full price struck through, and a "Founding firm" label.
+- [x] The Plans page shows the founding price at the firm's tier, the full price struck through, and a "Founding firm" label.
 
-**Paystack plan codes:** `PAYSTACK_PLAN_<PLAN>_<INTERVAL>` and `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` (for example `PAYSTACK_PLAN_CHAMBERS_MONTHLY`) are used when set; otherwise the plan is found or created by name. The API logs at startup how many come from each source.
+**Paystack plan codes:** `PAYSTACK_PLAN_<PLAN>_<INTERVAL>`, `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING` (50% off) and `PAYSTACK_PLAN_<PLAN>_<INTERVAL>_FOUNDING_25` (25% off) (for example `PAYSTACK_PLAN_CHAMBERS_MONTHLY`) are used when set; otherwise the plan is found or created by name. The API logs at startup how many come from each source.
 
 The prices are the first build’s. Ask the 6 testers whether ₦15k / ₦45k feel right before the trial ends.
 
@@ -275,8 +281,8 @@ For Gaskiya staff, not firms. A separate Next.js app (`apps/ops`) on `ops.gaskiy
 - [x] **Operator accounts:** `OperatorUser` table, own login and `OPS_JWT_SECRET`. Two-step is mandatory (set up on first sign-in). Host-only cookies `gsk_ops_access` / `gsk_ops_refresh` (httpOnly, SameSite=Strict). 15-minute access, 12-hour sessions, refresh rotated with reuse detection. Firm tokens are ignored on `/ops`; operator tokens are refused on firm routes. Generic login error; 5 wrong tries lock for 15 minutes.
 - [x] CLI: `pnpm --filter api ops:create-operator` (first operator; password typed, never echoed, at least 14 characters; production refuses the test passwords) and `ops:reset-two-step <email> --reason "…"` (no backup codes). Both audited.
 - [x] **No client data, ever:** no case titles, client names, notes, documents, invoice lines, member names or emails. Firms appear with counts and statuses only.
-- [x] **Dashboard:** firms total, on trial, paying, MRR in ₦ (ACTIVE only; annual ÷ 12; founding at half price; GRACE shown "at risk"; Enterprise counted but excluded), trials ending in 7 days, failed payments, sign-ups in 30 days, emails today.
-- [x] **Firms:** search and status filter; plan, status, trial end, seats, storage, founding, created, last activity (newest firm audit entry). **Firm detail:** members by role (counts), subscription and payment history, renewal-guard alerts, last activity.
+- [x] **Dashboard:** firms total, on trial, paying, MRR in ₦ (ACTIVE only; annual ÷ 12; founding firms at their tier now, 50% or 25% off; GRACE shown "at risk"; Enterprise counted but excluded), "Founding firms: N of 10 used (X at 50%, Y at 25%)", trials ending in 7 days, failed payments, sign-ups in 30 days, emails today.
+- [x] **Firms:** search and status filter; plan, status, trial end, seats, storage, founding, created, last activity (newest firm audit entry). **Firm detail:** founding status, discount (50% or 25%), discount start and step-down date; members by role (counts), subscription and payment history, renewal-guard alerts, last activity.
 - [x] **Operations:** emails per day for 30 days against `EMAIL_DAILY_LIMIT`, failed jobs per queue (first line, redacted: emails, tokens, URL queries, long digit runs hidden), last backups (`BackupRun`).
 - [x] Only emails really sent through Resend (`EMAIL_DRIVER=resend`) count toward `EMAIL_DAILY_LIMIT`; the `log` driver sends nothing and never counts.
 - [x] **Email limit alerts** at 70% and 90% of today's sends: Sentry message (once per level per day), console Operations and a dashboard banner.
@@ -436,7 +442,7 @@ The main change from the first build: `User` is global (email unique across Gask
 | Model | Key fields | Notes |
 | --- | --- | --- |
 | `User` | id, email (unique), password\_hash, full\_name, phone, email\_verified\_at, totp\_secret, status | status: active, closed |
-| `Firm` | id, name, slug (unique), email, phone, nba\_number, address, city, state, logo\_url, brand\_colour, plan, subscription\_status, trial\_ends\_at, signup\_type, onboarding\_completed, is\_founding\_member, founding\_marked\_at | signup\_type: solo, firm; plan: solo, chambers, firm, pro, enterprise |
+| `Firm` | id, name, slug (unique), email, phone, nba\_number, address, city, state, logo\_url, brand\_colour, plan, subscription\_status, trial\_ends\_at, signup\_type, onboarding\_completed, is\_founding\_member, founding\_marked\_at, founding\_discount\_started\_at, founding\_step\_down\_at | signup\_type: solo, firm; plan: solo, chambers, firm, pro, enterprise |
 | `Membership` | id, user\_id, firm\_id, role, status, deactivated\_at, deactivated\_by | unique (user\_id, firm\_id); role: admin, lawyer, staff |
 | `Invite` | id, firm\_id, email, role, token\_hash, invited\_by, expires\_at, accepted\_at, cancelled\_at | 7-day expiry |
 | `RefreshToken` | id, user\_id, token\_hash, family\_id, expires\_at, revoked\_at, user\_agent, ip | rotation and reuse detection |
@@ -451,7 +457,7 @@ The main change from the first build: `User` is global (email unique across Gask
 | `CaseNote` | id, firm\_id, case\_id, author\_id, author\_name, body, is\_system |  |
 | `Document` | id, firm\_id, case\_id, doc\_type, storage\_key, file\_name, size\_bytes, uploaded\_by, uploaded\_by\_name, deleted\_at | storage\_key is private |
 | `Invoice`, `InvoiceItem`, `Payment` | firm\_id, client\_id, case\_id, number, status, items, totals, paystack\_reference, method | Phase 2 |
-| `Subscription` | firm\_id, paystack\_customer\_code, paystack\_subscription\_code, plan, interval, status, current\_period\_end, grace\_until |  |
+| `Subscription` | firm\_id, paystack\_customer\_code, paystack\_subscription\_code, plan, interval, status, current\_period\_start, current\_period\_end, grace\_until |  |
 | `CaseShareLink` | id, case\_id, firm\_id, token\_hash, created\_by, expires\_at, revoked\_at, last\_viewed\_at | Phase 2 case update link; 90-day expiry |
 | `NotificationPreference` | membership\_id, channels, timing | Phase 2 |
 | `NotificationLog` | firm\_id, channel, recipient, template, status, provider\_ref |  |
@@ -497,7 +503,7 @@ These depend on other companies and take days regardless of how fast the code mo
 - [ ] **Resend:** `gaskiya.ng` domain verified (SPF, DKIM) so codes and reminders don’t land in spam.
 - [ ] **Termii:** SMS sender ID “Gaskiya” registered.
 - [ ] **Termii / WhatsApp:** business account and message templates submitted for approval (hearing reminder, client update, invoice reminder).
-- [ ] **Paystack:** business verification for live mode; recurring plans for Solo, Chambers, Firm and Pro, monthly and annual, plus the half-price founding plans (found or created by name on first use, or set with `PAYSTACK_PLAN_*`).
+- [ ] **Paystack:** business verification for live mode; recurring plans for Solo, Chambers, Firm and Pro, monthly and annual, plus the founding plans at 50% and 25% off (found or created by name on first use, or set with `PAYSTACK_PLAN_*`).
 - [ ] **Bunny:** private storage zone and token authentication set up.
 - [ ] **Legal pages:** terms of service and privacy policy reviewed by one of your tester lawyers before live payments.
 

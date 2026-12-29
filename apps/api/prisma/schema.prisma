@@ -255,67 +255,71 @@ model TrustedDevice {
 }
 
 model Firm {
-  id                   String             @id @default(uuid(7)) @db.Uuid
-  name                 String
-  slug                 String             @unique
-  email                String
-  phone                String?
-  nbaNumber            String?            @map("nba_number")
-  address              String?
-  city                 String?
-  state                String?
-  logoUrl              String?            @map("logo_url")
-  brandColour          String?            @map("brand_colour")
-  plan                 Plan? // null while on trial (no plan picked at sign-up)
-  subscriptionStatus   SubscriptionStatus @default(TRIAL) @map("subscription_status")
-  trialEndsAt          DateTime           @map("trial_ends_at") @db.Timestamptz(3)
-  signupType           SignupType         @map("signup_type")
+  id                        String             @id @default(uuid(7)) @db.Uuid
+  name                      String
+  slug                      String             @unique
+  email                     String
+  phone                     String?
+  nbaNumber                 String?            @map("nba_number")
+  address                   String?
+  city                      String?
+  state                     String?
+  logoUrl                   String?            @map("logo_url")
+  brandColour               String?            @map("brand_colour")
+  plan                      Plan? // null while on trial (no plan picked at sign-up)
+  subscriptionStatus        SubscriptionStatus @default(TRIAL) @map("subscription_status")
+  trialEndsAt               DateTime           @map("trial_ends_at") @db.Timestamptz(3)
+  signupType                SignupType         @map("signup_type")
   /// Founding firm: 50% off every self-serve plan while its subscription stays active. Marked by
   /// hand (`founding:mark`, at most 10); cleared when a paid period ends after cancelling.
-  isFoundingMember     Boolean            @default(false) @map("is_founding_member")
+  isFoundingMember          Boolean            @default(false) @map("is_founding_member")
   /// A firm made before launch: the demo, or signed up on development or staging (decided 29 Dec
   /// 2026). Every firm in production is real: signup never sets it there, and production refuses
   /// to start while one exists, so dev data copied in by mistake is caught (config/test-firm-check.ts).
-  isTest               Boolean            @default(false) @map("is_test")
-  foundingMarkedAt     DateTime?          @map("founding_marked_at") @db.Timestamptz(3)
+  isTest                    Boolean            @default(false) @map("is_test")
+  foundingMarkedAt          DateTime?          @map("founding_marked_at") @db.Timestamptz(3)
+  /// SPEC "Founding firms": start of the first period paid at the founding price (50% for 12 months).
+  foundingDiscountStartedAt DateTime?          @map("founding_discount_started_at") @db.Timestamptz(3)
+  /// foundingDiscountStartedAt + 12 months: renewals from then on are at 25% off.
+  foundingStepDownAt        DateTime?          @map("founding_step_down_at") @db.Timestamptz(3)
   /// When the firm last became EXPIRED (null while not expired). A founding firm expired for 30
   /// days without paying loses the founding price.
-  expiredAt            DateTime?          @map("expired_at") @db.Timestamptz(3)
-  onboardingCompleted  Boolean            @default(false) @map("onboarding_completed")
-  requireTwoStep       Boolean            @default(false) @map("require_two_step")
+  expiredAt                 DateTime?          @map("expired_at") @db.Timestamptz(3)
+  onboardingCompleted       Boolean            @default(false) @map("onboarding_completed")
+  requireTwoStep            Boolean            @default(false) @map("require_two_step")
   /// "Send updates to clients" (Admin, 28 Dec 2026). Off by default.
-  clientUpdates        Boolean            @default(false) @map("client_updates")
+  clientUpdates             Boolean            @default(false) @map("client_updates")
   /// "Staff assigned to the case can send updates". Off by default; Admins and assigned Lawyers always can.
-  staffClientUpdates   Boolean            @default(false) @map("staff_client_updates")
+  staffClientUpdates        Boolean            @default(false) @map("staff_client_updates")
   /// Settings → Invoices (Admins). Printed on every invoice.
-  invoicePrefix        String             @default("INV") @map("invoice_prefix")
-  bankName             String?            @map("bank_name")
-  bankAccountName      String?            @map("bank_account_name")
-  bankAccountNumber    String?            @map("bank_account_number")
+  invoicePrefix             String             @default("INV") @map("invoice_prefix")
+  bankName                  String?            @map("bank_name")
+  bankAccountName           String?            @map("bank_account_name")
+  bankAccountNumber         String?            @map("bank_account_number")
   /// TIN / VAT number.
-  taxId                String?            @map("tax_id")
-  invoiceDueDays       Int                @default(14) @map("invoice_due_days")
-  invoiceVatDefault    Boolean            @default(false) @map("invoice_vat_default")
-  invoiceFooter        String?            @map("invoice_footer")
+  taxId                     String?            @map("tax_id")
+  invoiceDueDays            Int                @default(14) @map("invoice_due_days")
+  invoiceVatDefault         Boolean            @default(false) @map("invoice_vat_default")
+  invoiceFooter             String?            @map("invoice_footer")
   /// Overdue reminders to clients. On by default; each invoice can also stop its own.
-  invoiceReminders     Boolean            @default(true) @map("invoice_reminders")
+  invoiceReminders          Boolean            @default(true) @map("invoice_reminders")
   /// "Staff can view invoices and record payments" (on cases they're assigned to). Off by default.
-  staffInvoices        Boolean            @default(false) @map("staff_invoices")
+  staffInvoices             Boolean            @default(false) @map("staff_invoices")
   /// "Lawyers can export the client list" (decided 29 Dec 2026). Off: only Admins export clients.
-  lawyersExportClients Boolean            @default(false) @map("lawyers_export_clients")
-  storageUsedBytes     BigInt             @default(0) @map("storage_used_bytes")
+  lawyersExportClients      Boolean            @default(false) @map("lawyers_export_clients")
+  storageUsedBytes          BigInt             @default(0) @map("storage_used_bytes")
   /// Highest storage warning sent (0, 80 or 95 %). Lowered again when use drops, so a new rise warns again.
-  storageWarnLevel     Int                @default(0) @map("storage_warn_level")
+  storageWarnLevel          Int                @default(0) @map("storage_warn_level")
   /// An Admin closed the firm (or its last member left). Only reopening works until purgeAfter.
-  closedAt             DateTime?          @map("closed_at") @db.Timestamptz(3)
-  closedById           String?            @map("closed_by_id") @db.Uuid
-  closedByName         String?            @map("closed_by_name")
+  closedAt                  DateTime?          @map("closed_at") @db.Timestamptz(3)
+  closedById                String?            @map("closed_by_id") @db.Uuid
+  closedByName              String?            @map("closed_by_name")
   /// When the daily job deletes the firm's records and files for good.
-  purgeAfter           DateTime?          @map("purge_after") @db.Timestamptz(3)
+  purgeAfter                DateTime?          @map("purge_after") @db.Timestamptz(3)
   /// Set once deleted: the row stays as a stub so the audit log and Gaskiya's billing records keep their firm.
-  purgedAt             DateTime?          @map("purged_at") @db.Timestamptz(3)
-  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  purgedAt                  DateTime?          @map("purged_at") @db.Timestamptz(3)
+  createdAt                 DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                 DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   memberships          Membership[]
   sessionFirms         SessionFirm[]
@@ -759,6 +763,8 @@ model Subscription {
   plan                     Plan
   interval                 BillingInterval
   status                   SubscriptionStatus
+  /// Start of the period paid for now (checkout's covers-from, or the renewal's date).
+  currentPeriodStart       DateTime?          @map("current_period_start") @db.Timestamptz(3)
   currentPeriodEnd         DateTime?          @map("current_period_end") @db.Timestamptz(3)
   graceUntil               DateTime?          @map("grace_until") @db.Timestamptz(3)
   pendingPlan              Plan?              @map("pending_plan") // downgrade at next billing date

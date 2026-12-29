@@ -18,8 +18,15 @@ import {
   type SeatPick,
   type SubscriptionStatus,
   FOUNDING_LAPSE_DAYS,
+  daysBetween,
+  FOUNDING_NOTICE_DAYS,
+  type FoundingDates,
+  foundingStepDown,
+  foundingTier,
   formatNaira,
+  lagosDateKey,
   paidSeats,
+  type PriceTier,
 } from '@gaskiya/shared';
 import { currentMember } from '../common/context/current-member.js';
 import { RequestContextStore, runAsFirm } from '../common/context/request-context.js';
@@ -32,6 +39,7 @@ import {
   paymentFailedTemplate,
   seatsOverTemplate,
   subscriptionEndedTemplate,
+  foundingStepDownTemplate,
 } from '../notifications/email.templates.js';
 import { lockFirm, type ScopedTx } from '../prisma/prisma.factory.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -39,6 +47,7 @@ import { addInterval, effectiveStatus, prorate } from './billing-state.js';
 import { QUEUES } from '../jobs/queues.js';
 import { PaymentsService } from './payments.service.js';
 import { isLive, type ProviderSubscription } from './payments.types.js';
+import { PRICE_TIERS } from './plan-codes.js';
 
 const DAY = 24 * 3600 * 1000;
 /** Renewal guard: a double this close to its payment date is stopped at once, not left to retries. */
@@ -59,9 +68,13 @@ export type GuardResult =
   | { result: 'nothing to check' | 'one renewal' }
   | { result: 'resolved'; stopped: number }
   | { result: 'warned'; live: number; dueAt: Date | null };
+/** Losing founding status clears its dates: a firm marked again starts a new 12 months. */
+export const NO_FOUNDING_DATES = { foundingDiscountStartedAt: null, foundingStepDownAt: null };
+
 const newReference = (kind: 'co' | 'up') => `gsk_${kind}_${randomBytes(10).toString('hex')}`;
 
 type Sub = NonNullable<Awaited<ReturnType<BillingService['load']>>['sub']>;
+type LoadedFirm = Awaited<ReturnType<BillingService['load']>>['firm'];
 
 /**
  * Firm subscriptions (SPEC "Plans, trial and subscriptions").
@@ -139,9 +152,18 @@ export class BillingService {
         ...invites.map((i) => `${i.email} (invite)`),
       ];
     }
+    const now = new Date();
     return {
       status: firm.subscriptionStatus,
       foundingMember: firm.isFoundingMember,
+      founding: firm.isFoundingMember
+        ? {
+            tier: this.currentTier(firm, sub, now) === 'QUARTER' ? 'QUARTER' : 'HALF',
+            startedAt: firm.foundingDiscountStartedAt?.toISOString() ?? null,
+            stepDownAt: firm.foundingStepDownAt?.toISOString() ?? null,
+            stepsDownOn: this.stepsDownOn(firm, sub, now)?.toISOString() ?? null,
+          }
+        : null,
       plan: firm.plan,
       interval: sub?.interval ?? null,
       trialEndsAt: firm.trialEndsAt.toISOString(),
@@ -172,24 +194,30 @@ export class BillingService {
     const { firm, sub } = await this.load();
     const { used } = await this.seats.seats();
     const limit = paidSeats(plan);
-    const founding = firm.isFoundingMember;
-    const price = planPriceKobo(plan, interval, founding);
-    const base = {
+    const d = this.dates(firm);
+    const kind = this.kindOf(firm.subscriptionStatus, firm.plan, sub, plan, interval);
+    // SPEC "Founding firms": the tier of the period this choice pays for or starts.
+    const at = (tier: PriceTier, stepsDownOn: Date | null) => ({
       plan,
       interval,
-      priceKobo: price,
-      fullPriceKobo: planPriceKobo(plan, interval, false),
-      founding,
+      priceKobo: planPriceKobo(plan, interval, tier),
+      fullPriceKobo: planPriceKobo(plan, interval, 'FULL'),
+      founding: firm.isFoundingMember,
+      tier,
+      laterPriceKobo: tier === 'HALF' ? planPriceKobo(plan, interval, 'QUARTER') : null,
+      stepsDownOn: tier === 'HALF' ? (stepsDownOn?.toISOString() ?? null) : null,
       seats: { used, limit },
       seatsToFree: Math.max(0, used - limit),
-    };
-    const kind = this.kindOf(firm.subscriptionStatus, firm.plan, sub, plan, interval);
+    });
     if (kind === 'CHECKOUT') {
       const start = this.checkoutStart(firm, now);
+      const tier = foundingTier(d, start, interval);
+      // The first payment at the founding price starts the 12 months.
+      const base = at(tier, firm.foundingStepDownAt ?? foundingStepDown(start));
       return {
         ...base,
         kind,
-        dueNowKobo: price,
+        dueNowKobo: base.priceKobo,
         startsOn: now.toISOString(),
         coversFrom: start.toISOString(),
         renewsOn: addInterval(start, interval).toISOString(),
@@ -198,12 +226,14 @@ export class BillingService {
     const end = sub!.currentPeriodEnd!;
     if (kind === 'UPGRADE') {
       const current = firm.plan as PaidPlan;
-      // Both at the firm's own price: a founding firm pays half the difference too.
+      // The difference at the tier of the period being paid for now (50% or 25% for a founding
+      // firm); renewals then follow the tier of each period.
+      const nowTier = this.currentTier(firm, sub, now);
       const diff =
-        planPriceKobo(plan, sub!.interval, founding) -
-        planPriceKobo(current, sub!.interval, founding);
+        planPriceKobo(plan, sub!.interval, nowTier) -
+        planPriceKobo(current, sub!.interval, nowTier);
       return {
-        ...base,
+        ...at(foundingTier(d, end, interval), this.stepsDownOn(firm, sub, now)),
         kind,
         dueNowKobo: prorate(diff, end, sub!.interval, now),
         startsOn: now.toISOString(),
@@ -211,6 +241,10 @@ export class BillingService {
         renewsOn: end.toISOString(),
       };
     }
+    const base =
+      kind === 'CURRENT'
+        ? at(this.currentTier(firm, sub, now), this.stepsDownOn(firm, sub, now))
+        : at(foundingTier(d, end, interval), this.stepsDownOn(firm, sub, now));
     return {
       ...base,
       kind,
@@ -380,12 +414,23 @@ export class BillingService {
 
     const now = new Date();
     const { firm, sub } = await this.load();
-    const periodEnd = addInterval(this.checkoutStart(firm, now), checkout.interval);
+    const periodStart = this.checkoutStart(firm, now);
+    const periodEnd = addInterval(periodStart, checkout.interval);
+    // SPEC "Founding firms": the first period paid at the founding price starts the 12 months.
+    const startsFounding = firm.isFoundingMember && !firm.foundingDiscountStartedAt;
+    const founding = startsFounding
+      ? { startedAt: periodStart, stepDownAt: foundingStepDown(periodStart) }
+      : null;
     let renewal: { code: string; emailToken: string } | null = null;
+    // Renewals start at the next period's tier (for an annual founding year: already 25%).
     const renewalPlan = await this.driver.planCode({
       plan: checkout.plan as PaidPlan,
       interval: checkout.interval,
-      founding: firm.isFoundingMember,
+      tier: foundingTier(
+        { ...this.dates(firm), ...(founding ?? {}) },
+        periodEnd,
+        checkout.interval,
+      ),
     });
     if (charge.card?.reusable) {
       try {
@@ -416,6 +461,7 @@ export class BillingService {
       plan: checkout.plan,
       interval: checkout.interval,
       status,
+      currentPeriodStart: periodStart,
       currentPeriodEnd: periodEnd,
       graceUntil: null,
       pendingPlan: null,
@@ -445,8 +491,19 @@ export class BillingService {
       else await tx.subscription.create({ data: { ...data, firmId: firm.id } });
       await tx.firm.update({
         where: { id: firm.id },
-        data: { plan: checkout.plan, subscriptionStatus: status, expiredAt: null },
+        data: {
+          plan: checkout.plan,
+          subscriptionStatus: status,
+          expiredAt: null,
+          ...(founding
+            ? {
+                foundingDiscountStartedAt: founding.startedAt,
+                foundingStepDownAt: founding.stepDownAt,
+              }
+            : {}),
+        },
       });
+      if (founding) await this.foundingStarted(tx, founding);
       await tx.subscriptionPayment.create({
         data: {
           firmId: firm.id,
@@ -721,10 +778,11 @@ export class BillingService {
       firm.plan === 'ENTERPRISE'
     )
       return 'nothing to move';
+    // The plan, interval and price tier of the next period (50% → 25% is a switch like any other).
     const target = await this.driver.planCode({
       plan: (sub.pendingPlan ?? firm.plan) as PaidPlan,
       interval: sub.pendingInterval ?? sub.interval,
-      founding: firm.isFoundingMember,
+      tier: this.nextTier(firm, sub),
     });
     if (!sub.renewalSwitchCode && sub.paystackSubscriptionCode && sub.paystackPlanCode === target)
       return 'up to date';
@@ -849,7 +907,7 @@ export class BillingService {
         ? await this.driver.planCode({
             plan: (sub.pendingPlan ?? firm.plan) as PaidPlan,
             interval: sub.pendingInterval ?? sub.interval,
-            founding: firm.isFoundingMember,
+            tier: sub.currentPeriodEnd ? this.nextTier(firm, sub) : 'FULL',
           })
         : null;
     const newestFirst = [...live].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
@@ -949,13 +1007,93 @@ export class BillingService {
         return false;
       await tx.firm.update({
         where: { id: f.id },
-        data: { isFoundingMember: false, foundingMarkedAt: null },
+        data: { isFoundingMember: false, foundingMarkedAt: null, ...NO_FOUNDING_DATES },
       });
       await this.audit(tx, 'billing.founding_ended', {
         because: `expired ${FOUNDING_LAPSE_DAYS} days without paying`,
       });
       return true;
     });
+  }
+
+  /**
+   * SPEC "Founding firms", daily for each founding firm that's paying:
+   * - catch-all: when the renewal isn't on the plan and tier of the next period (or a switch is
+   *   half done), queue billing-reprice;
+   * - 30 and 7 days before the price steps down to 25%, email the Admins (once each; a missed day
+   *   is caught up inside the window). Counts only in the audit, never addresses.
+   */
+  async foundingDaily(
+    now = new Date(),
+  ): Promise<{ notice: number | null; sent: number; reprice: boolean }> {
+    const none = { notice: null, sent: 0, reprice: false };
+    const { firm, sub } = await this.load();
+    if (
+      !firm.isFoundingMember ||
+      firm.subscriptionStatus !== 'ACTIVE' ||
+      !sub?.currentPeriodEnd ||
+      !firm.plan ||
+      firm.plan === 'ENTERPRISE'
+    )
+      return none;
+    const renewPlan = (sub.pendingPlan ?? firm.plan) as PaidPlan;
+    const renewInterval = sub.pendingInterval ?? sub.interval;
+    let reprice = false;
+    if (sub.paystackSubscriptionCode && sub.authorizationCode) {
+      const target = await this.driver.planCode({
+        plan: renewPlan,
+        interval: renewInterval,
+        tier: this.nextTier(firm, sub),
+      });
+      reprice = sub.paystackPlanCode !== target || !!sub.renewalSwitchCode;
+      if (reprice) await this.queueReprice(firm.id);
+    }
+    const on = sub.cancelAtPeriodEnd ? null : this.stepsDownOn(firm, sub, now);
+    if (!on) return { ...none, reprice };
+    const left = daysBetween(lagosDateKey(now), lagosDateKey(on));
+    const notice = [...FOUNDING_NOTICE_DAYS]
+      .sort((a, b) => a - b)
+      .find((d) => left > 0 && left <= d);
+    if (!notice) return { ...none, reprice };
+
+    const per = (i: BillingInterval) => (i === 'MONTHLY' ? 'a month' : 'a year');
+    const from = formatNaira(planPriceKobo(firm.plan as PaidPlan, sub.interval, 'HALF'));
+    const to = formatNaira(planPriceKobo(renewPlan, renewInterval, 'QUARTER'));
+    const change =
+      sub.interval === renewInterval
+        ? `${from} to ${to} ${per(renewInterval)}`
+        : `${from} ${per(sub.interval)} to ${to} ${per(renewInterval)}`;
+    const email = foundingStepDownTemplate({
+      firmName: firm.name,
+      change,
+      on: formatDate(on),
+      link: this.firmUrl(firm.slug, '/settings/billing'),
+    });
+    const admins = await this.prisma.db.membership.findMany({
+      where: { role: 'ADMIN', status: 'ACTIVE', user: { status: 'ACTIVE' } },
+      select: { id: true, user: { select: { email: true } } },
+    });
+    let sent = 0;
+    for (const a of admins) {
+      if (!a.user.email) continue;
+      const ok = await this.email.send({
+        to: a.user.email,
+        email,
+        firmId: firm.id,
+        dedupeKey: `founding-step-down:${firm.id}:${notice}:${lagosDateKey(on)}:${a.id}`,
+      });
+      if (ok) sent++;
+    }
+    if (sent) {
+      await this.prisma.db.$transaction((tx) =>
+        this.audit(tx, 'billing.founding_step_down_notice', {
+          days: notice,
+          on: on.toISOString(),
+          sent,
+        }),
+      );
+    }
+    return { notice, sent, reprice };
   }
 
   // ───────────── keeping status right ─────────────
@@ -1011,7 +1149,9 @@ export class BillingService {
         data: {
           subscriptionStatus: next.status,
           ...(next.status === 'EXPIRED' ? { expiredAt: now } : {}),
-          ...(foundingEnds ? { isFoundingMember: false, foundingMarkedAt: null } : {}),
+          ...(foundingEnds
+            ? { isFoundingMember: false, foundingMarkedAt: null, ...NO_FOUNDING_DATES }
+            : {}),
         },
       });
       if (foundingEnds)
@@ -1056,14 +1196,38 @@ export class BillingService {
     // What this renewal paid for: a scheduled change starts with it.
     const plan = (sub.pendingPlan ?? sub.plan) as PaidPlan;
     const interval = sub.pendingInterval ?? sub.interval;
+    const periodStart = sub.currentPeriodEnd;
+    // A firm marked while paying: this renewal is its first at the founding price.
+    const founding =
+      firm.isFoundingMember && !firm.foundingDiscountStartedAt
+        ? { startedAt: periodStart, stepDownAt: foundingStepDown(periodStart) }
+        : null;
+    const tier = foundingTier({ ...this.dates(firm), ...(founding ?? {}) }, periodStart, interval);
     if (due) await this.applyPending(sub);
     await this.prisma.db.$transaction(async (tx) => {
       await lockFirm(tx, firm.id);
       await tx.subscription.update({
         where: { id: sub.id },
-        data: { currentPeriodEnd: next, status: 'ACTIVE', graceUntil: null },
+        data: {
+          currentPeriodStart: periodStart,
+          currentPeriodEnd: next,
+          status: 'ACTIVE',
+          graceUntil: null,
+        },
       });
-      await tx.firm.update({ where: { id: firm.id }, data: { subscriptionStatus: 'ACTIVE' } });
+      await tx.firm.update({
+        where: { id: firm.id },
+        data: {
+          subscriptionStatus: 'ACTIVE',
+          ...(founding
+            ? {
+                foundingDiscountStartedAt: founding.startedAt,
+                foundingStepDownAt: founding.stepDownAt,
+              }
+            : {}),
+        },
+      });
+      if (founding) await this.foundingStarted(tx, founding);
       // Keyed by the new period end: the webhook and the daily check can't both add it.
       await tx.subscriptionPayment.createMany({
         data: {
@@ -1072,9 +1236,7 @@ export class BillingService {
           kind: 'RENEWAL',
           plan,
           interval,
-          amountKobo: BigInt(
-            charge.amountKobo ?? planPriceKobo(plan, interval, firm.isFoundingMember),
-          ),
+          amountKobo: BigInt(charge.amountKobo ?? planPriceKobo(plan, interval, tier)),
           reference: charge.reference ?? null,
           cardBrand: sub.cardBrand,
           cardLast4: sub.cardLast4,
@@ -1085,6 +1247,9 @@ export class BillingService {
       await this.audit(tx, 'billing.renewed', { until: next.toISOString() });
     });
     this.syncContext(null, 'ACTIVE');
+    // SPEC "Founding firms": the next renewal may be at another tier (50% → 25%). Moving it now
+    // leaves a whole period before it's due; the job is a no-op when it's already right.
+    if (firm.isFoundingMember) await this.queueReprice(firm.id);
   }
 
   /** A renewal failed: 7 days' grace with a banner, and the Admins are told. */
@@ -1242,6 +1407,8 @@ export class BillingService {
         trialEndsAt: true,
         signupType: true,
         isFoundingMember: true,
+        foundingDiscountStartedAt: true,
+        foundingStepDownAt: true,
       },
     });
     const sub = await this.prisma.db.subscription.findFirst({});
@@ -1254,6 +1421,55 @@ export class BillingService {
     now: Date,
   ) {
     return f.subscriptionStatus === 'TRIAL' && f.trialEndsAt > now ? f.trialEndsAt : now;
+  }
+
+  private dates(firm: LoadedFirm): FoundingDates {
+    return {
+      founding: firm.isFoundingMember,
+      startedAt: firm.foundingDiscountStartedAt,
+      stepDownAt: firm.foundingStepDownAt,
+    };
+  }
+
+  /** The tier of the period paid for now; of a monthly period starting `now` when none is. */
+  currentTier(firm: LoadedFirm, sub: Sub | null, now = new Date()): PriceTier {
+    if (sub?.currentPeriodStart && sub.currentPeriodEnd && sub.currentPeriodEnd > now)
+      return foundingTier(this.dates(firm), sub.currentPeriodStart, sub.interval);
+    return foundingTier(this.dates(firm), now, 'MONTHLY');
+  }
+
+  /** The tier of the next period: the renewal on currentPeriodEnd, at the interval it renews on. */
+  private nextTier(firm: LoadedFirm, sub: Sub): PriceTier {
+    return foundingTier(
+      this.dates(firm),
+      sub.currentPeriodEnd!,
+      sub.pendingInterval ?? sub.interval,
+    );
+  }
+
+  /**
+   * A founding firm at 50%: the date its price changes to 25% off, the first renewal at it (the
+   * step-down date, or this period's end when the next period is already at 25%). Null at 25%,
+   * and before the first payment (the 12 months haven't started).
+   */
+  stepsDownOn(firm: LoadedFirm, sub: Sub | null, now = new Date()): Date | null {
+    if (!firm.isFoundingMember || !firm.foundingStepDownAt) return null;
+    if (this.currentTier(firm, sub, now) !== 'HALF') return null;
+    if (
+      sub?.currentPeriodEnd &&
+      sub.currentPeriodEnd > now &&
+      this.nextTier(firm, sub) === 'QUARTER'
+    )
+      return sub.currentPeriodEnd;
+    return firm.foundingStepDownAt;
+  }
+
+  /** Audited once, when the 12 months at 50% start. */
+  private foundingStarted(tx: ScopedTx, f: { startedAt: Date; stepDownAt: Date }) {
+    return this.audit(tx, 'billing.founding_discount_started', {
+      from: f.startedAt.toISOString(),
+      stepDownOn: f.stepDownAt.toISOString(),
+    });
   }
 
   /** Later guards and services in this request see the new plan and status. */
@@ -1359,8 +1575,8 @@ export class BillingService {
         ] as const;
         for (const [p, i] of plans) {
           if (p === 'ENTERPRISE') continue;
-          for (const founding of [false, true]) {
-            const code = await this.driver.planCode({ plan: p, interval: i, founding });
+          for (const tier of PRICE_TIERS) {
+            const code = await this.driver.planCode({ plan: p, interval: i, tier });
             if (code === where.planCode) firmId = s.firmId;
           }
         }

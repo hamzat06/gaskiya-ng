@@ -138,7 +138,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [x] Cancel keeps access to the end of the paid period; "keep my plan" undoes it.
 - [x] Past payments listed in Settings → Billing.
 - [x] Plan limits enforced by the API: seats, storage, and team features (invites, role changes, assigning colleagues need Chambers or higher).
-- [x] **Founding firms (new):** 50% off every plan; marked with `pnpm --filter api founding:mark <slug>` / `founding:unmark`, at most 10.
+- [x] **Founding firms:** 50% off for the first 12 months (from the first period paid at the founding price), then 25% off for life (changed 29 Dec); marked with `pnpm --filter api founding:mark <slug>` / `founding:unmark` or from the console, at most 10. The step-down is an ordinary renewal move to the 25% Paystack plan; Admins are emailed 30 and 7 days before; switching to annual later is at 25%. Screens: docs/screens/founding-step-down/.
 - [x] Founding price ends only when a cancelled plan's period ends or after 30 days expired without paying.
 - [x] Renewal moves between Paystack plans with no gap and no double charge; failures retried and reported.
 - [x] **Renewal guard (new):** a daily check, and the first step of every retry, finds any firm with two Paystack subscriptions that can charge. Within 48 hours of the payment it stops the extra one at once and alerts you (Sentry, inspector, audit log); otherwise it warns and retries the switch.

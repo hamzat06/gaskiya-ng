@@ -128,6 +128,25 @@ export default function FirmPage() {
                 {f.founding && f.foundingMarkedAt ? (
                   <Row label="Founding since">{formatDate(f.foundingMarkedAt)}</Row>
                 ) : null}
+                {f.founding ? (
+                  <>
+                    <Row label="Founding discount">
+                      {f.foundingTier === 'QUARTER'
+                        ? '25% off (for life)'
+                        : '50% off (first 12 months)'}
+                    </Row>
+                    <Row label="Discount started">
+                      {f.foundingDiscountStartedAt
+                        ? formatDate(f.foundingDiscountStartedAt)
+                        : 'Not yet: starts with its first payment'}
+                    </Row>
+                    <Row label="Steps down to 25%">
+                      {f.foundingStepDownAt
+                        ? formatDate(f.foundingStepDownAt)
+                        : '12 months after that'}
+                    </Row>
+                  </>
+                ) : null}
                 {f.closedAt ? <Row label="Closed">{formatDate(f.closedAt)}</Row> : null}
               </dl>
             </CardContent>
@@ -347,14 +366,15 @@ export default function FirmPage() {
               <div>
                 <h3 className="text-sm font-semibold">Founding firm</h3>
                 <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
-                  50% off while the subscription stays active. At most 10 firms.
+                  50% off for 12 months from the first payment at the founding price, then 25% off
+                  while the subscription stays active. At most 10 firms.
                 </p>
                 <ReasonDialog
                   title={f.founding ? `Unmark ${f.name}?` : `Mark ${f.name} as a founding firm?`}
                   description={
                     f.founding
                       ? 'A paid plan renews at full price from its next billing date.'
-                      : 'A paid plan renews at half price from its next billing date.'
+                      : 'A paid plan renews at 50% off from its next billing date; 12 months later, at 25% off.'
                   }
                   confirmLabel={f.founding ? 'Unmark' : 'Mark as founding'}
                   destructive={f.founding}

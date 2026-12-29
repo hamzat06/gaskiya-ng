@@ -202,6 +202,8 @@ export const AUDIT_ACTION_LABEL: Record<string, string> = {
   'billing.expired': 'Subscription ended',
   'billing.ended': 'Subscription ended',
   'billing.founding_ended': 'Founding price ended',
+  'billing.founding_discount_started': 'Founding price started: 50% off for 12 months',
+  'billing.founding_step_down_notice': 'Told the Admins the founding price steps down to 25% off',
   'billing.invites_cancelled_for_seats': 'Invites cancelled to fit the plan’s seats',
   'billing.double_renewal_stopped': 'A duplicate renewal was stopped',
   'subscription.disable': 'Subscription switched off at Paystack',

@@ -1,5 +1,13 @@
 import { Injectable } from '@nestjs/common';
-import { addDays, lagosDateKey, lagosInstant, PaidPlan, planPriceKobo } from '@gaskiya/shared';
+import {
+  addDays,
+  foundingTier,
+  lagosDateKey,
+  lagosInstant,
+  PaidPlan,
+  planPriceKobo,
+  type PriceTier,
+} from '@gaskiya/shared';
 import type { PrismaClient } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 
@@ -24,16 +32,45 @@ export interface DayCounts {
   cancellations: number;
 }
 
-/** A month's worth of a plan: annual counts as a twelfth; founding firms pay half. Enterprise is 0. */
-export function monthlyKobo(
-  plan: string | null,
-  interval: 'MONTHLY' | 'ANNUAL',
-  founding: boolean,
-) {
+/**
+ * A month's worth of a plan: annual counts as a twelfth; founding firms at their tier (50% or 25%
+ * off). Enterprise is 0.
+ */
+export function monthlyKobo(plan: string | null, interval: 'MONTHLY' | 'ANNUAL', tier: PriceTier) {
   const paid = PaidPlan.safeParse(plan);
   if (!paid.success) return 0;
-  const price = planPriceKobo(paid.data, interval, founding);
+  const price = planPriceKobo(paid.data, interval, tier);
   return interval === 'ANNUAL' ? Math.round(price / 12) : price;
+}
+
+/** A firm's founding fields, as the firms table has them. */
+export interface FoundingFields {
+  isFoundingMember: boolean;
+  foundingDiscountStartedAt: Date | null;
+  foundingStepDownAt: Date | null;
+}
+
+/**
+ * The tier a firm pays at now: of the period it's paying for, or of a monthly period starting now
+ * when it isn't paying (a marked founding firm that hasn't paid yet is at 50%).
+ */
+export function tierNow(
+  f: FoundingFields,
+  sub: {
+    currentPeriodStart: Date | null;
+    currentPeriodEnd: Date | null;
+    interval: 'MONTHLY' | 'ANNUAL';
+  } | null,
+  now = new Date(),
+): PriceTier {
+  const d = {
+    founding: f.isFoundingMember,
+    startedAt: f.foundingDiscountStartedAt,
+    stepDownAt: f.foundingStepDownAt,
+  };
+  if (sub?.currentPeriodStart && sub.currentPeriodEnd && sub.currentPeriodEnd > now)
+    return foundingTier(d, sub.currentPeriodStart, sub.interval);
+  return foundingTier(d, now, 'MONTHLY');
 }
 
 const startOf = (dateKey: string) => lagosInstant(dateKey, '00:00');
@@ -62,7 +99,17 @@ export class MetricsService {
         where: { firm: { ...open, subscriptionStatus: { in: ['ACTIVE', 'GRACE'] } } },
         select: {
           interval: true,
-          firm: { select: { plan: true, isFoundingMember: true, subscriptionStatus: true } },
+          currentPeriodStart: true,
+          currentPeriodEnd: true,
+          firm: {
+            select: {
+              plan: true,
+              isFoundingMember: true,
+              foundingDiscountStartedAt: true,
+              foundingStepDownAt: true,
+              subscriptionStatus: true,
+            },
+          },
         },
       }),
     ]);
@@ -74,7 +121,8 @@ export class MetricsService {
         if (s.firm.subscriptionStatus === 'ACTIVE') enterprise++;
         continue;
       }
-      const m = monthlyKobo(s.firm.plan, s.interval, s.firm.isFoundingMember);
+      // Each firm at the tier of the period it's paying for now.
+      const m = monthlyKobo(s.firm.plan, s.interval, tierNow(s.firm, s));
       if (s.firm.subscriptionStatus === 'ACTIVE') mrrKobo += m;
       else atRiskKobo += m;
     }
@@ -156,6 +204,8 @@ export class MetricsService {
           purgedAt: true,
           trialEndsAt: true,
           isFoundingMember: true,
+          foundingDiscountStartedAt: true,
+          foundingStepDownAt: true,
         },
       }),
       this.db.subscriptionPayment.findMany({
@@ -184,7 +234,16 @@ export class MetricsService {
           else until.setUTCMonth(until.getUTCMonth() + 1);
           if (until >= end) {
             paying++;
-            mrrKobo += monthlyKobo(last.plan, last.interval, f.isFoundingMember);
+            const tier = foundingTier(
+              {
+                founding: f.isFoundingMember,
+                startedAt: f.foundingDiscountStartedAt,
+                stepDownAt: f.foundingStepDownAt,
+              },
+              last.paidAt,
+              last.interval,
+            );
+            mrrKobo += monthlyKobo(last.plan, last.interval, tier);
           }
         } else if (f.trialEndsAt >= end) {
           trials++;

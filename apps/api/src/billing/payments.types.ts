@@ -47,7 +47,7 @@ export interface PaymentsDriver {
   readonly name: 'paystack' | 'fake';
   readonly testMode: boolean;
   /**
-   * The provider's recurring plan for this plan, interval and price (full or founding): the code
+   * The provider's recurring plan for this plan, interval and price tier (full, or founding at 50% or 25% off): the code
    * from PAYSTACK_PLAN_* when set, else found by name, else created.
    */
   planCode(key: PlanKey): Promise<string>;

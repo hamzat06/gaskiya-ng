@@ -889,6 +889,73 @@ describe('insights', () => {
     );
   });
 
+  it('MRR counts each founding firm at its tier now; the Dashboard splits founding firms 50% / 25%', async () => {
+    const c = await signIn();
+    const before = (await c.get('/ops/dashboard')).body;
+    // Room for three more founding firms under the cap.
+    const marked = await unscoped.firm.findMany({ where: { isFoundingMember: true } });
+    for (const f of marked.slice(0, Math.max(0, marked.length - 7)))
+      await unscoped.firm.update({ where: { id: f.id }, data: { isFoundingMember: false } });
+    const base = (await c.get('/ops/dashboard')).body;
+    const now = Date.now();
+    const paying = async (founding: { startedAt: Date; stepDownAt: Date } | null, start: Date) => {
+      const { firm } = await h.newFirm();
+      await unscoped.firm.update({
+        where: { id: firm.id },
+        data: {
+          plan: 'CHAMBERS',
+          subscriptionStatus: 'ACTIVE',
+          isFoundingMember: true,
+          foundingDiscountStartedAt: founding?.startedAt ?? null,
+          foundingStepDownAt: founding?.stepDownAt ?? null,
+        },
+      });
+      await unscoped.subscription.create({
+        data: {
+          firmId: firm.id,
+          plan: 'CHAMBERS',
+          interval: 'MONTHLY',
+          status: 'ACTIVE',
+          currentPeriodStart: start,
+          currentPeriodEnd: new Date(start.getTime() + 30 * DAY),
+        },
+      });
+      return firm;
+    };
+    // At 50%: in its 3rd month. At 25%: its 13th month. Marked but not paid yet: 50%, no MRR.
+    const half = await paying(
+      { startedAt: new Date(now - 70 * DAY), stepDownAt: new Date(now + 295 * DAY) },
+      new Date(now - 10 * DAY),
+    );
+    const quarter = await paying(
+      { startedAt: new Date(now - 380 * DAY), stepDownAt: new Date(now - 15 * DAY) },
+      new Date(now - 15 * DAY),
+    );
+    const unpaid = (await h.newFirm()).firm;
+    await unscoped.firm.update({ where: { id: unpaid.id }, data: { isFoundingMember: true } });
+
+    const dash = (await c.get('/ops/dashboard')).body;
+    expect(dash.mrrKobo - base.mrrKobo).toBe(12_500_00 + 18_750_00);
+    expect(dash.foundingUsed).toBe(base.foundingUsed + 3);
+    expect(dash.foundingAtHalf).toBe(base.foundingAtHalf + 2);
+    expect(dash.foundingAtQuarter).toBe(base.foundingAtQuarter + 1);
+    expect(before.foundingUsed).toBeGreaterThanOrEqual(0);
+
+    const detail = (await c.get(`/ops/firms/${quarter.id}`)).body;
+    expect(detail).toMatchObject({
+      founding: true,
+      foundingTier: 'QUARTER',
+      foundingStepDownAt: new Date(now - 15 * DAY).toISOString(),
+    });
+    expect((await c.get(`/ops/firms/${half.id}`)).body.foundingTier).toBe('HALF');
+    expect((await c.get(`/ops/firms/${unpaid.id}`)).body).toMatchObject({
+      foundingTier: 'HALF',
+      foundingDiscountStartedAt: null,
+    });
+    for (const f of [half, quarter, unpaid])
+      await unscoped.firm.update({ where: { id: f.id }, data: { isFoundingMember: false } });
+  });
+
   it('Firms list: sort by name, last work (never-worked last), storage; saved filters', async () => {
     const now = Date.now();
     const made: Record<string, string> = {};

@@ -198,7 +198,7 @@ describe('Chambers plan', () => {
 });
 
 describe('Founding firms', () => {
-  it('pay half on subscribe, upgrade and downgrade; the discount ends when a cancelled period ends', async () => {
+  it('pay half on subscribe and upgrade, 25% on a later switch to annual; the discount ends when a cancelled period ends', async () => {
     const { admin, firm, slug } = await h.newFirm();
     await pastTrial(firm.id);
     expect((await markFounding(unscoped, slug)).changed).toBe(true);
@@ -224,14 +224,15 @@ describe('Founding firms', () => {
     ).toEqual({ kind: 'UPGRADED' });
     expect(await renewalCode(firm.id)).toBe('PLN_fake_FIRM_MONTHLY_FOUNDING');
 
-    // Downgrade: scheduled on the founding Solo plan.
+    // Downgrade to annual: scheduled on the 25% founding plan (annual at 50% is only for the
+    // year chosen at the first payment; SPEC "Founding firms").
     const down = await admin.post('/billing/choose', {
       plan: 'SOLO',
       interval: 'ANNUAL',
       free: { memberships: [], invites: [] },
     });
     expect(down.body.kind).toBe('SCHEDULED');
-    expect(await renewalCode(firm.id)).toBe('PLN_fake_SOLO_ANNUAL_FOUNDING');
+    expect(await renewalCode(firm.id)).toBe('PLN_fake_SOLO_ANNUAL_FOUNDING_25');
 
     // Cancelled: still founding until the paid period ends…
     expect((await admin.post('/billing/cancel')).status).toBe(204);

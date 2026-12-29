@@ -20,6 +20,7 @@ import { Check, CreditCard } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useEffect, useRef, useState } from 'react';
 import { EnterpriseBand } from '@/components/billing/enterprise-band';
+import { cardTier, foundingLine } from '@/components/billing/founding';
 import { PlanDialog } from '@/components/billing/plan-dialog';
 import { daysLeft } from '@/components/billing/subscription-banner';
 import { errorText } from '@/components/cases/data';
@@ -230,7 +231,11 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
   const [label, tone] = STATUS[b.status];
   const price =
     b.plan && b.plan !== 'ENTERPRISE' && b.interval
-      ? planPriceKobo(b.plan, b.interval, b.foundingMember)
+      ? planPriceKobo(b.plan, b.interval, b.founding?.tier ?? 'FULL')
+      : null;
+  const founding =
+    b.plan && b.plan !== 'ENTERPRISE' && b.interval && b.founding
+      ? foundingLine(b, b.plan, b.interval, b.founding.tier)
       : null;
   const act = (path: string, done: string) => async () => {
     await api(path, { method: 'POST' });
@@ -276,8 +281,8 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
         <p className="font-semibold">
           {b.plan ? PLAN_LABEL[b.plan] : ''} plan
           {price && b.interval ? ` · ${formatNaira(price)} ${per(b.interval)}` : ''}
-          {b.foundingMember ? ' · Founding firm price' : ''}
         </p>
+        {founding ? <p className="text-sm font-medium text-emerald-strong">{founding}</p> : null}
         <p className="text-sm text-muted-foreground">
           {b.status === 'ACTIVE' && b.currentPeriodEnd
             ? `Renews on ${formatDate(b.currentPeriodEnd)}.`
@@ -468,8 +473,10 @@ function PlanCard({
       ? `Upgrade to ${PLAN_LABEL[plan]}`
       : `Switch to ${PLAN_LABEL[plan]}`;
   const seats = PLANS[plan].seats!;
-  const price = planPriceKobo(plan, interval, b.foundingMember);
-  const fullPrice = planPriceKobo(plan, interval, false);
+  const tier = cardTier(b, interval);
+  const price = planPriceKobo(plan, interval, tier);
+  const fullPrice = planPriceKobo(plan, interval, 'FULL');
+  const founding = foundingLine(b, plan, interval, tier);
 
   const done = (r: ChoosePlanResponse) => {
     if (r.kind === 'CHECKOUT') {
@@ -515,6 +522,9 @@ function PlanCard({
             ) : null}
             <span className="whitespace-nowrap text-sm text-muted-foreground">{per(interval)}</span>
           </p>
+          {founding ? (
+            <p className="mt-1 text-[0.8125rem] text-emerald-strong">{founding}</p>
+          ) : null}
         </div>
         <ul className="space-y-2 text-sm">
           {[
@@ -560,6 +570,7 @@ function PlanCard({
         open={open}
         onOpenChange={setOpen}
         onDone={done}
+        foundingAtHalf={b.founding?.tier === 'HALF'}
       />
     </Card>
   );

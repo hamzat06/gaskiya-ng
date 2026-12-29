@@ -211,6 +211,30 @@ export function paymentFailedTemplate(p: {
   };
 }
 
+/**
+ * SPEC "Founding firms": to a founding firm's Admins 30 and 7 days before its price steps down
+ * from 50% to 25% off.
+ */
+export function foundingStepDownTemplate(p: {
+  firmName: string;
+  /** "₦12,500 to ₦18,750 a month" (or "₦12,500 a month to ₦187,500 a year"). */
+  change: string;
+  /** "Tue 14 Jan 2027" */
+  on: string;
+  link: string;
+}): RenderedEmail {
+  const line = `Your founding price changes from ${p.change} on ${p.on}. You keep 25% off for as long as you stay subscribed.`;
+  return {
+    template: 'billing.founding-step-down',
+    subject: `${p.firmName}'s founding price changes on ${p.on}`,
+    text: `Hello,\n\n${line}\n\nThank you for being one of Gaskiya's founding firms. See your plan in Settings → Billing: ${p.link}`,
+    html: layout(
+      'Your founding price is changing',
+      `<p>${esc(line)}</p><p>Thank you for being one of Gaskiya's founding firms.</p><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">See your plan</a></p>`,
+    ),
+  };
+}
+
 /** To a firm's Admins when the trial ends without a plan, or a paid plan ends. */
 export function subscriptionEndedTemplate(p: {
   firmName: string;

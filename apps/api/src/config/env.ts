@@ -7,7 +7,7 @@ import { ALL_PLAN_KEYS, PLAN_CODE, planEnvName } from '../billing/plan-codes.js'
  * their own keys here. Values never get logged.
  */
 /**
- * PAYSTACK_PLAN_<PLAN>_<INTERVAL>[_FOUNDING]: a Paystack plan code to use instead of finding the
+ * PAYSTACK_PLAN_<PLAN>_<INTERVAL>[_FOUNDING|_FOUNDING_25]: a Paystack plan code to use instead of finding the
  * plan by name (billing/plan-codes.ts). Optional, every one.
  */
 const PlanCodeVars = Object.fromEntries(

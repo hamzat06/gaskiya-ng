@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { BillingInterval, Plan, SubscriptionStatus } from './enums.js';
-import { PaidPlan, PLANS } from './plans.js';
+import { lagosDateKey } from './dates.js';
+import { FOUNDING_FIRST_MONTHS, PaidPlan, PLANS, type PriceTier } from './plans.js';
 
 /** SPEC: a failed renewal gives 7 days' grace, then read-only. */
 export const GRACE_DAYS = 7;
@@ -14,6 +15,50 @@ export function formatNaira(kobo: number): string {
     minimumFractionDigits: Number.isInteger(naira) ? 0 : 2,
     maximumFractionDigits: 2,
   })}`;
+}
+
+export const FoundingTierSchema = z.enum(['HALF', 'QUARTER']);
+
+/** A firm's founding dates (SPEC "Founding firms"). */
+export interface FoundingDates {
+  founding: boolean;
+  /** Start of the first period paid at the founding price; null until then. */
+  startedAt: Date | string | null;
+  /** startedAt + 12 months. */
+  stepDownAt: Date | string | null;
+}
+
+/**
+ * The price tier of a billing period starting at `periodStart` (SPEC "Founding firms"):
+ * - not a founding firm: FULL;
+ * - the first period at the founding price (nothing paid at it yet): HALF;
+ * - monthly: HALF while the period starts before the step-down date, QUARTER from then on;
+ * - annual: HALF only for the year chosen at that first payment; any later annual year is QUARTER,
+ *   so switching to annual can't stretch the 50% past 12 months.
+ * Dates are compared as Lagos calendar dates, so a renewal a few hours early on the step-down
+ * day still counts as on it.
+ */
+export function foundingTier(
+  f: FoundingDates,
+  periodStart: Date | string,
+  interval: BillingInterval,
+): PriceTier {
+  if (!f.founding) return 'FULL';
+  if (!f.startedAt || !f.stepDownAt) return 'HALF';
+  const start = lagosDateKey(periodStart);
+  if (interval === 'ANNUAL') return start === lagosDateKey(f.startedAt) ? 'HALF' : 'QUARTER';
+  return start < lagosDateKey(f.stepDownAt) ? 'HALF' : 'QUARTER';
+}
+
+/** startedAt + FOUNDING_FIRST_MONTHS, the same day of the month (the last day if shorter). */
+export function foundingStepDown(startedAt: Date): Date {
+  const d = new Date(startedAt);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + FOUNDING_FIRST_MONTHS);
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, last));
+  return d;
 }
 
 export const SeatPick = z.object({
@@ -46,12 +91,17 @@ export const PlanQuote = z.object({
   interval: BillingInterval,
   /** Paid now, in kobo. 0 for SCHEDULED and CURRENT. */
   dueNowKobo: z.number().int().nonnegative(),
-  /** What the firm pays each period after that: half for a founding firm. */
+  /** What the firm pays each period after that, at `tier`. */
   priceKobo: z.number().int().positive(),
   /** The plan's list price each period. Equals priceKobo unless the firm is a founding firm. */
   fullPriceKobo: z.number().int().positive(),
   /** A founding firm: priceKobo is the founding price (SPEC "Founding firms"). */
   founding: z.boolean(),
+  /** The price tier of the period this choice starts (renews on for an upgrade). */
+  tier: z.enum(['FULL', 'HALF', 'QUARTER']),
+  /** At HALF: the 25% price this plan steps down to, and when (null until the first payment). */
+  laterPriceKobo: z.number().int().positive().nullable(),
+  stepsDownOn: z.iso.datetime().nullable(),
   /** When the new plan takes effect. */
   startsOn: z.iso.datetime(),
   /** First day the payment covers (CHECKOUT): the trial's end while on trial, else today. */
@@ -100,8 +150,21 @@ export const VerifyPaymentBody = z.object({ reference: z.string().min(6).max(100
 
 export const BillingSummary = z.object({
   status: SubscriptionStatus,
-  /** Founding firm: 50% off every self-serve plan while subscribed. */
+  /** Founding firm: 50% off for the first 12 months, then 25% off for life. */
   foundingMember: z.boolean(),
+  /** A founding firm's discount (null otherwise). */
+  founding: z
+    .object({
+      /** The tier of the period paid for now (of a period starting today when none is). */
+      tier: FoundingTierSchema,
+      /** Start of the first period paid at the founding price; null until the first payment. */
+      startedAt: z.iso.datetime().nullable(),
+      /** startedAt + 12 months. */
+      stepDownAt: z.iso.datetime().nullable(),
+      /** At HALF: the date the price actually changes to 25% off (the first renewal at it). */
+      stepsDownOn: z.iso.datetime().nullable(),
+    })
+    .nullable(),
   plan: Plan.nullable(),
   interval: BillingInterval.nullable(),
   trialEndsAt: z.iso.datetime(),

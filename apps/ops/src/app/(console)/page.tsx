@@ -90,7 +90,7 @@ export default function DashboardPage() {
                   asOf={metrics.data!.asOf}
                   extra={
                     m.key === 'paying' && d
-                      ? `Founding firms: ${d.foundingUsed} of ${MAX_FOUNDING_FIRMS} used`
+                      ? `Founding firms: ${d.foundingUsed} of ${MAX_FOUNDING_FIRMS} used (${d.foundingAtHalf} at 50%, ${d.foundingAtQuarter} at 25%)`
                       : undefined
                   }
                 />
@@ -98,7 +98,8 @@ export default function DashboardPage() {
             : Array.from({ length: 8 }, (_, i) => <Skeleton key={i} className="h-36" />)}
         </div>
         <p className="mt-2 text-xs text-muted-foreground">
-          MRR counts paying firms only (yearly plans as a twelfth, founding firms at half price)
+          MRR counts paying firms only (yearly plans as a twelfth, founding firms at their discount
+          now: 50% or 25% off)
           {d?.enterprise ? `; ${d.enterprise} Enterprise firms are left out` : ''}. At-risk MRR is
           firms in grace. Days before the first nightly figure are estimated from payments.
           {d ? ` ${d.failedPayments.failedCheckouts30d} failed checkouts in 30 days.` : ''}

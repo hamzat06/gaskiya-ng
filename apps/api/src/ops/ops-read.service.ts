@@ -44,7 +44,7 @@ import {
 } from '../notifications/email-usage.service.js';
 import type { Prisma } from '../../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
-import { monthlyKobo } from '../metrics/metrics.service.js';
+import { monthlyKobo, tierNow } from '../metrics/metrics.service.js';
 import { redactError } from './redact.js';
 
 const DAY = 86400_000;
@@ -142,7 +142,7 @@ export class OpsReadService implements OnModuleDestroy {
       email,
       attention,
       openFirms,
-      foundingUsed,
+      founding,
     ] = await Promise.all([
       this.db.firm.groupBy({ by: ['subscriptionStatus'], where: open, _count: { _all: true } }),
       this.db.firm.count({ where: { purgedAt: null } }),
@@ -171,8 +171,18 @@ export class OpsReadService implements OnModuleDestroy {
         where: { ...open, subscriptionStatus: { in: ['TRIAL', 'ACTIVE', 'GRACE'] } },
         select: { id: true, subscriptionStatus: true, closedAt: true },
       }),
-      // Counted as the founding limit counts it (billing/founding.ts).
-      this.db.firm.count({ where: { isFoundingMember: true } }),
+      // Counted as the founding limit counts it (billing/founding.ts), each at its tier now.
+      this.db.firm.findMany({
+        where: { isFoundingMember: true },
+        select: {
+          isFoundingMember: true,
+          foundingDiscountStartedAt: true,
+          foundingStepDownAt: true,
+          subscription: {
+            select: { currentPeriodStart: true, currentPeriodEnd: true, interval: true },
+          },
+        },
+      }),
     ]);
     const health = await this.health(openFirms, now);
     const tally = (h: string) => [...health.values()].filter((x) => x.status === h).length;
@@ -196,7 +206,10 @@ export class OpsReadService implements OnModuleDestroy {
         health: health.get(t.id)?.status ?? null,
         signIns7: health.get(t.id)?.signIns7 ?? 0,
       })),
-      foundingUsed,
+      foundingUsed: founding.length,
+      foundingAtHalf: founding.filter((f) => tierNow(f, f.subscription, now) === 'HALF').length,
+      foundingAtQuarter: founding.filter((f) => tierNow(f, f.subscription, now) === 'QUARTER')
+        .length,
       health: { healthy: tally('HEALTHY'), quiet: tally('QUIET'), atRisk: tally('AT_RISK') },
       failedPayments: { inGrace, failedCheckouts30d: failedCheckouts },
       signups30d: signups,
@@ -223,7 +236,17 @@ export class OpsReadService implements OnModuleDestroy {
             slug: true,
             plan: true,
             isFoundingMember: true,
-            subscription: { select: { interval: true, graceUntil: true, updatedAt: true } },
+            foundingDiscountStartedAt: true,
+            foundingStepDownAt: true,
+            subscription: {
+              select: {
+                interval: true,
+                graceUntil: true,
+                updatedAt: true,
+                currentPeriodStart: true,
+                currentPeriodEnd: true,
+              },
+            },
           },
         }),
         this.db.auditLog.findMany({
@@ -296,7 +319,7 @@ export class OpsReadService implements OnModuleDestroy {
     for (const f of grace) {
       inGrace.add(f.id);
       const risk = f.subscription
-        ? monthlyKobo(f.plan, f.subscription.interval, f.isFoundingMember)
+        ? monthlyKobo(f.plan, f.subscription.interval, tierNow(f, f.subscription, now))
         : 0;
       const until = f.subscription?.graceUntil;
       items.push({
@@ -803,11 +826,14 @@ export class OpsReadService implements OnModuleDestroy {
         ...firmSelect,
         email: true,
         foundingMarkedAt: true,
+        foundingDiscountStartedAt: true,
+        foundingStepDownAt: true,
         subscription: {
           select: {
             plan: true,
             interval: true,
             status: true,
+            currentPeriodStart: true,
             currentPeriodEnd: true,
             graceUntil: true,
             cancelAtPeriodEnd: true,
@@ -863,6 +889,9 @@ export class OpsReadService implements OnModuleDestroy {
       firmEmail: f.email,
       signupType: f.signupType,
       foundingMarkedAt: f.foundingMarkedAt?.toISOString() ?? null,
+      foundingTier: f.isFoundingMember ? (tierNow(f, s, now) as 'HALF' | 'QUARTER') : null,
+      foundingDiscountStartedAt: f.foundingDiscountStartedAt?.toISOString() ?? null,
+      foundingStepDownAt: f.foundingStepDownAt?.toISOString() ?? null,
       closedAt: f.closedAt?.toISOString() ?? null,
       members: roles.map((role) => ({
         role,

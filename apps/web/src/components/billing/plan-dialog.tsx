@@ -41,12 +41,15 @@ export function PlanDialog({
   open,
   onOpenChange,
   onDone,
+  foundingAtHalf = false,
 }: {
   plan: PaidPlan;
   interval: BillingInterval;
   open: boolean;
   onOpenChange: (o: boolean) => void;
   onDone: (r: ChoosePlanResponse) => void;
+  /** A founding firm paying 50% now: switching to annual is at 25% (SPEC "Founding firms"). */
+  foundingAtHalf?: boolean;
 }) {
   const quote = useQuery({
     queryKey: ['billing', 'quote', plan, interval],
@@ -116,6 +119,13 @@ export function PlanDialog({
           {quote.isLoading ? <ListSkeleton rows={2} /> : null}
           {quote.error ? (
             <Alert>{errorText(quote.error, 'Could not work out the price.')}</Alert>
+          ) : null}
+          {q && foundingAtHalf && q.interval === 'ANNUAL' && q.tier === 'QUARTER' ? (
+            <Alert tone="info">
+              Switching to annual now is charged at your 25% founding price (
+              {formatNaira(q.priceKobo)} a year). Annual at 50% is only available at your first
+              payment.
+            </Alert>
           ) : null}
           {q ? <WhatHappens q={q} /> : null}
           {q && needed > 0 ? (
@@ -194,6 +204,17 @@ function WhatHappens({ q }: { q: PlanQuote }) {
       ) : null}
       {q.kind === 'UPGRADE' ? (
         <p className="text-[0.8125rem] text-muted-foreground">Charged to the card on file.</p>
+      ) : null}
+      {q.tier === 'HALF' && q.laterPriceKobo ? (
+        <p className="text-[0.8125rem] font-medium text-emerald-strong">
+          Founding price {formatNaira(q.priceKobo)}{' '}
+          {q.stepsDownOn ? `until ${formatDate(q.stepsDownOn)}` : 'for your first 12 months'}, then{' '}
+          {formatNaira(q.laterPriceKobo)} (25% off for life)
+        </p>
+      ) : q.tier === 'QUARTER' ? (
+        <p className="text-[0.8125rem] font-medium text-emerald-strong">
+          Founding price {formatNaira(q.priceKobo)} (25% off for life)
+        </p>
       ) : null}
     </>
   );

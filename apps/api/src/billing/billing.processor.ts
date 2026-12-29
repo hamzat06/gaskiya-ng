@@ -38,7 +38,8 @@ export class BillingProcessor extends WorkerHost {
   }
 
   /**
-   * billing-reprice: after founding:mark / unmark, or a renewal move that failed in a request. Moves
+   * billing-reprice: after founding:mark / unmark, a founding firm's renewal (50% → 25%), or a
+   * renewal move that failed in a request. Moves
    * the renewal to the right Paystack plan, finishing a half-done switch. Retried with backoff.
    */
   async reprice(firmId: string) {
@@ -90,6 +91,20 @@ export class BillingProcessor extends WorkerHost {
       } catch (e) {
         failed++;
         this.logger.error(`founding check failed for ${f.id}: ${(e as Error).message}`);
+      }
+    }
+    // SPEC "Founding firms": step-down notices, and the renewal on the right tier.
+    // Unscoped on purpose: finds the firms, then acts as each.
+    const founding = await this.prisma.unscoped.firm.findMany({
+      where: { isFoundingMember: true, subscriptionStatus: 'ACTIVE' },
+      select: { id: true, slug: true, plan: true, subscriptionStatus: true },
+    });
+    for (const f of founding) {
+      try {
+        await runAsFirm(f, () => this.billing.foundingDaily(now));
+      } catch (e) {
+        failed++;
+        this.logger.error(`founding step-down check failed for ${f.id}: ${(e as Error).message}`);
       }
     }
     failed += await this.guardAll(now, pauseMs);
