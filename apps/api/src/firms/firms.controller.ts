@@ -22,6 +22,7 @@ import {
   type OnboardingResponse,
   UpdateFirmBody,
 } from '@gaskiya/shared';
+import { trialStorageShortfall, usedBytes } from '../documents/storage-limits.js';
 import type { Request, Response } from 'express';
 import type { z } from 'zod';
 import {
@@ -67,6 +68,10 @@ export class FirmsController {
       trialEndsAt: firm.trialEndsAt.toISOString(),
       currentPeriodEnd: firm.subscription?.currentPeriodEnd?.toISOString() ?? null,
       graceUntil: firm.subscription?.graceUntil?.toISOString() ?? null,
+      trialStorage:
+        ctx.membership!.role === 'ADMIN' && firm.subscriptionStatus === 'TRIAL'
+          ? trialStorageShortfall(firm, await usedBytes(this.prisma.db))
+          : null,
       onboardingCompleted: firm.onboardingCompleted,
       requireTwoStep: firm.requireTwoStep,
       membership: ctx.membership!,

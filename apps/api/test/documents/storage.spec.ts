@@ -301,3 +301,143 @@ describe('Usage above the upload area', () => {
     });
   });
 });
+
+// ───────────────────────────── Plan changes ─────────────────────────────
+
+const GB = 1024 ** 3;
+
+async function payFor(admin: Client, plan: 'SOLO' | 'CHAMBERS' | 'FIRM') {
+  const chosen = await admin.post('/billing/choose', { plan, interval: 'MONTHLY' });
+  expect(chosen.body.kind, JSON.stringify(chosen.body)).toBe('CHECKOUT');
+  await admin.post('/billing/test-checkout', {
+    reference: chosen.body.reference,
+    outcome: 'success',
+  });
+  expect(
+    (await admin.post('/billing/verify', { reference: chosen.body.reference })).body.result,
+  ).toBe('paid');
+}
+
+describe('Plan changes check storage like seats', () => {
+  it('a downgrade below what the firm stores is blocked until it fits; bigger plans are fine', async () => {
+    const f = await h.newFirm();
+    await unscoped.firm.update({
+      where: { id: f.firm.id },
+      data: { trialEndsAt: new Date(Date.now() - 864e5) },
+    });
+    await payFor(f.admin, 'FIRM');
+    const kase = await addCase(f.admin);
+    const big = await filler(f.firm.id, kase.id, 12 * GB);
+
+    const q = (await f.admin.get('/billing/quote?plan=CHAMBERS&interval=MONTHLY')).body;
+    expect(q).toMatchObject({
+      kind: 'SCHEDULED',
+      storage: { usedBytes: 12 * GB, limitBytes: 10 * GB },
+      storageToFreeBytes: 2 * GB,
+    });
+    const res = await f.admin.post('/billing/choose', { plan: 'CHAMBERS', interval: 'MONTHLY' });
+    expect(res.status).toBe(409);
+    expect(res.body.error).toMatchObject({
+      code: 'STORAGE_LIMIT',
+      message: 'You’re using 12 GB; Chambers includes 10 GB. Free 2 GB or choose a bigger plan.',
+    });
+    expect(
+      (await unscoped.subscription.findUniqueOrThrow({ where: { firmId: f.firm.id } })).pendingPlan,
+    ).toBeNull();
+    expect(
+      (await f.admin.get('/billing/quote?plan=PRO&interval=MONTHLY')).body.storageToFreeBytes,
+    ).toBe(0);
+
+    // Freed (in Trash still counts; deleted for good doesn't): now it can be scheduled.
+    await f.admin.delete(`/documents/${big.id}`);
+    expect(
+      (await f.admin.get('/billing/quote?plan=CHAMBERS&interval=MONTHLY')).body.storageToFreeBytes,
+    ).toBe(2 * GB);
+    await f.admin.delete(`/trash/documents/${big.id}`);
+    const ok = await f.admin.post('/billing/choose', { plan: 'CHAMBERS', interval: 'MONTHLY' });
+    expect(ok.body).toMatchObject({ kind: 'SCHEDULED' });
+  });
+
+  it('trial → plan: a plan smaller than what the trial firm stores is blocked; paying again for the same plan never is', async () => {
+    const f = await h.newFirm();
+    const kase = await addCase(f.admin);
+    await filler(f.firm.id, kase.id, 6 * GB);
+    const solo = await f.admin.post('/billing/choose', { plan: 'SOLO', interval: 'MONTHLY' });
+    expect(solo.status).toBe(409);
+    expect(solo.body.error.message).toBe(
+      'You’re using 6 GB; Solo includes 5 GB. Free 1 GB or choose a bigger plan.',
+    );
+    // Chambers (10 GB) fits.
+    expect(
+      (await f.admin.get('/billing/quote?plan=CHAMBERS&interval=MONTHLY')).body.storageToFreeBytes,
+    ).toBe(0);
+
+    // A firm whose Solo plan ended while over 5 GB can still pay for Solo again (nothing gets
+    // worse), so it can get back in and free space.
+    await unscoped.firm.update({
+      where: { id: f.firm.id },
+      data: {
+        plan: 'SOLO',
+        subscriptionStatus: 'EXPIRED',
+        trialEndsAt: new Date(Date.now() - 864e5),
+      },
+    });
+    const again = (await f.admin.get('/billing/quote?plan=SOLO&interval=MONTHLY')).body;
+    expect(again).toMatchObject({ kind: 'CHECKOUT', storageToFreeBytes: 0 });
+  });
+});
+
+describe('Trial ending with more stored than the next plan allows', () => {
+  const at = (days: number) => new Date(Date.now() + days * 864e5);
+
+  it('Admins see it in the firm context in the last 7 days (the plan paid for, else the cheapest)', async () => {
+    const f = await h.newFirm();
+    const lawyer = await h.join(f.admin, f.slug, 'LAWYER', 'Bola Lawyer');
+    const kase = await addCase(f.admin);
+    await filler(f.firm.id, kase.id, 7 * GB);
+
+    await unscoped.firm.update({ where: { id: f.firm.id }, data: { trialEndsAt: at(10) } });
+    expect((await f.admin.get('/firms/current')).body.trialStorage).toBeNull();
+
+    await unscoped.firm.update({ where: { id: f.firm.id }, data: { trialEndsAt: at(6) } });
+    expect((await f.admin.get('/firms/current')).body.trialStorage).toEqual({
+      plan: 'SOLO',
+      usedBytes: 7 * GB,
+      limitBytes: 5 * GB,
+    });
+    expect((await lawyer.person.get('/firms/current')).body.trialStorage).toBeNull();
+
+    // Chose Chambers during the trial (10 GB): fits.
+    await unscoped.firm.update({ where: { id: f.firm.id }, data: { plan: 'CHAMBERS' } });
+    expect((await f.admin.get('/firms/current')).body.trialStorage).toBeNull();
+  });
+
+  it('emails Admins 7 days and 1 day before the end, once each, only when over', async () => {
+    const jobs = app.get(StorageJobsService);
+    const over = await h.newFirm();
+    const fits = await h.newFirm();
+    await filler(over.firm.id, (await addCase(over.admin)).id, 7 * GB);
+    await filler(fits.firm.id, (await addCase(fits.admin)).id, 1 * GB);
+    // Trials ending at 23:00 Lagos on Mon 11 Jan 2027.
+    const ends = new Date('2027-01-11T22:00:00Z');
+    for (const f of [over, fits])
+      await unscoped.firm.update({ where: { id: f.firm.id }, data: { trialEndsAt: ends } });
+    const nineAm = (dateKey: string) => new Date(`${dateKey}T08:00:00Z`);
+    const mail = () => sent(over.adminEmail, 'storage.trial-ending');
+
+    await jobs.trialCheck(nineAm('2027-01-03')); // 8 days before: nothing
+    expect(mail()).toHaveLength(0);
+    await jobs.trialCheck(nineAm('2027-01-04')); // 7 days
+    expect(mail()).toHaveLength(1);
+    expect(mail()[0]!.text).toContain(
+      'You’re using 7 GB; Solo includes 5 GB. Free 2 GB or choose a bigger plan.',
+    );
+    expect(mail()[0]!.text).toContain('/trash');
+    await jobs.trialCheck(nineAm('2027-01-04')); // a retry: no second copy
+    await jobs.trialCheck(nineAm('2027-01-07')); // 4 days: nothing
+    expect(mail()).toHaveLength(1);
+    await jobs.trialCheck(nineAm('2027-01-10')); // 1 day
+    expect(mail()).toHaveLength(2);
+    expect(sent(fits.adminEmail, 'storage.trial-ending')).toHaveLength(0);
+  });
+});

@@ -11,8 +11,10 @@ import {
   PLAN_LABEL,
   type PlanQuote,
   ROLE_LABEL,
+  storageToFreeText,
 } from '@gaskiya/shared';
 import { useQuery } from '@tanstack/react-query';
+import Link from 'next/link';
 import { useId, useMemo, useState } from 'react';
 import { errorText } from '@/components/cases/data';
 import { Alert } from '@/components/ui/alert';
@@ -128,6 +130,19 @@ export function PlanDialog({
             </Alert>
           ) : null}
           {q ? <WhatHappens q={q} /> : null}
+          {q && q.storageToFreeBytes > 0 ? (
+            <Alert>
+              {storageToFreeText(q)}{' '}
+              <Link href="/trash" className="font-medium underline">
+                Delete documents for good in Trash
+              </Link>{' '}
+              (documents in Trash still count) or see{' '}
+              <Link href="/settings/storage" className="font-medium underline">
+                what uses your storage
+              </Link>
+              .
+            </Alert>
+          ) : null}
           {q && needed > 0 ? (
             <SeatPicker
               needed={needed}
@@ -144,7 +159,9 @@ export function PlanDialog({
           </Button>
           <Button
             onClick={confirm}
-            disabled={!q || q.kind === 'CURRENT' || busy || picked.size < needed}
+            disabled={
+              !q || q.kind === 'CURRENT' || busy || picked.size < needed || q.storageToFreeBytes > 0
+            }
           >
             {busy ? (q?.kind === 'CHECKOUT' ? 'Opening Paystack…' : 'Working…') : label}
           </Button>

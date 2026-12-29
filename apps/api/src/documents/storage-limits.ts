@@ -1,4 +1,13 @@
-import { storageLimit } from '@gaskiya/shared';
+import {
+  daysBetween,
+  lagosDateKey,
+  type Plan,
+  planAfterTrial,
+  PLANS,
+  storageLimit,
+  type SubscriptionStatus,
+  TRIAL_STORAGE_NOTICE_DAYS,
+} from '@gaskiya/shared';
 import type { ScopedTx } from '../prisma/prisma.factory.js';
 
 /** Admins are emailed when storage use first reaches each of these (percent of the plan limit). */
@@ -30,4 +39,23 @@ export async function rearmStorageWarning(tx: ScopedTx): Promise<void> {
   const level = warnLevel(await usedBytes(tx), storageLimit(firm.plan, firm.subscriptionStatus));
   if (level < firm.storageWarnLevel)
     await tx.firm.updateMany({ data: { storageWarnLevel: level } });
+}
+
+/**
+ * A trial in its last 7 days whose firm stores more than the plan after the trial allows (the one
+ * paid for, else the cheapest): that plan, the use and its limit. Null otherwise.
+ */
+export function trialStorageShortfall(
+  f: { plan: Plan | null; subscriptionStatus: SubscriptionStatus; trialEndsAt: Date },
+  used: number,
+  now = new Date(),
+) {
+  if (f.subscriptionStatus !== 'TRIAL') return null;
+  // Lagos calendar days, as the trial notices count them.
+  const days = daysBetween(lagosDateKey(now), lagosDateKey(f.trialEndsAt));
+  if (f.trialEndsAt <= now || days > Math.max(...TRIAL_STORAGE_NOTICE_DAYS)) return null;
+  const plan = planAfterTrial(f.plan);
+  const limit = plan ? PLANS[plan].storageBytes : null;
+  if (!plan || limit === null || used <= limit) return null;
+  return { plan, usedBytes: used, limitBytes: limit };
 }

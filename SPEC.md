@@ -133,6 +133,8 @@ Enterprise is shown as a band under the four plans (pricing table and Settings �
 - [x] **Trial seats:** “Just me” firms get 1 seat, “My firm” firms get 5.
 - [x] A banner shows days left from day 10. The Admin can pick a plan at any time during the trial.
 - [x] **Choosing a plan with fewer seats than active members:** the Admin picks who to deactivate before payment goes through.
+- [x] **Choosing a plan with less storage than the firm uses** (decided 29 Dec 2026): checked like seats. The plan dialog says "You're using 12 GB; Chambers includes 10 GB. Free 2 GB or choose a bigger plan." with links to Trash and Settings → Storage, and the API refuses the choice until it fits (documents in Trash still count). Paying again for the plan a firm already has is never blocked.
+- [x] **Trial ending over the next plan's storage:** 7 days and 1 day before the trial ends (09:00 Lagos), if the firm stores more than the plan it paid for (else the cheapest, Solo) includes, its Admins are emailed what to free; from 7 days before, Admins also see it in the banner, with a link to Trash.
 - [x] Trial ends unpaid → firm becomes EXPIRED: read-only, with a page explaining how to pay. A daily job expires trials; the API also checks on each request.
 - [x] Webhooks handle successful charge, failed payment and subscription disabled. A failed renewal gives 7 days’ grace with a banner, then read-only.
 - [x] Plan upgrades take effect at once. Downgrades take effect at the next billing date.

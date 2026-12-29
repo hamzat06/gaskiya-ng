@@ -14,6 +14,8 @@ export class StorageProcessor extends WorkerHost {
     switch (job.name) {
       case 'storage-full-reminder':
         return this.jobs.remindFull();
+      case 'storage-trial-check':
+        return this.jobs.trialCheck();
       default:
         throw new Error(`Unknown job ${job.name}`);
     }

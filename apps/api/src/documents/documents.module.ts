@@ -11,8 +11,11 @@ import { StorageJobsService } from './storage-jobs.service.js';
 import { StorageProcessor } from './storage.processor.js';
 import { VirusScanService } from './virus-scan.service.js';
 
-/** Storage jobs, Lagos time: the weekly reminder to firms at 95% or more. */
-const STORAGE_SCHEDULES: [string, string][] = [['storage-full-reminder', '0 9 * * 1']];
+/** Storage jobs, Lagos time: the weekly 95% reminder; the trial-end storage check (daily). */
+const STORAGE_SCHEDULES: [string, string][] = [
+  ['storage-full-reminder', '0 9 * * 1'],
+  ['storage-trial-check', '0 9 * * *'],
+];
 
 @Module({
   imports: [

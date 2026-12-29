@@ -1,10 +1,20 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { formatBytes, lagosDateKey, startOfWeek, storageLimit } from '@gaskiya/shared';
+import {
+  daysBetween,
+  formatBytes,
+  formatDate,
+  lagosDateKey,
+  startOfWeek,
+  storageLimit,
+  storageToFreeText,
+  TRIAL_STORAGE_NOTICE_DAYS,
+} from '@gaskiya/shared';
 import { runAsFirm } from '../common/context/request-context.js';
 import { firmUrl } from '../common/urls.js';
-import { storageReminderTemplate } from '../notifications/email.templates.js';
+import { storageReminderTemplate, storageTrialTemplate } from '../notifications/email.templates.js';
 import { EmailService } from '../notifications/email.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { trialStorageShortfall } from './storage-limits.js';
 import { storageUsedByFirm } from './storage-usage.js';
 
 /** Weekly reminders go to firms at this share of their storage or more. */
@@ -63,6 +73,70 @@ export class StorageJobsService {
     if (reminded)
       this.logger.log(`storage reminders: ${reminded} firm(s) at ${STORAGE_REMIND_PERCENT}%+`);
     return { firms: reminded };
+  }
+
+  /**
+   * Daily 09:00 Lagos: a trial ending in 7 days or 1 day (Lagos dates) whose firm stores more
+   * than the plan after the trial allows (the one paid for, else the cheapest): its Admins are
+   * told what to free. Once per notice (dedupe keys), so retries and double runs are harmless.
+   */
+  async trialCheck(now = new Date()): Promise<{ firms: number }> {
+    const today = lagosDateKey(now);
+    // Unscoped on purpose: a system job across firms; ids, plans, statuses and dates only.
+    const firms = (
+      await this.prisma.unscoped.firm.findMany({
+        where: {
+          purgedAt: null,
+          closedAt: null,
+          subscriptionStatus: 'TRIAL',
+          trialEndsAt: { gt: now, lte: new Date(now.getTime() + 8 * 864e5) },
+        },
+        select: {
+          id: true,
+          slug: true,
+          name: true,
+          plan: true,
+          subscriptionStatus: true,
+          trialEndsAt: true,
+        },
+      })
+    ).filter((f) =>
+      (TRIAL_STORAGE_NOTICE_DAYS as readonly number[]).includes(
+        daysBetween(today, lagosDateKey(f.trialEndsAt)),
+      ),
+    );
+    const used = await storageUsedByFirm(
+      this.prisma.unscoped,
+      firms.map((f) => f.id),
+    );
+    let told = 0;
+    for (const f of firms) {
+      const short = trialStorageShortfall(f, used.get(f.id) ?? 0, now);
+      if (!short) continue;
+      const days = daysBetween(today, lagosDateKey(f.trialEndsAt));
+      const sent = await runAsFirm({ id: f.id, slug: f.slug }, () =>
+        this.toAdmins(f.id, (a) => ({
+          to: a.email,
+          firmId: f.id,
+          dedupeKey: `storage-trial:${f.id}:${days}:${a.userId}`,
+          email: storageTrialTemplate({
+            name: a.fullName,
+            firmName: f.name,
+            endsOn: formatDate(f.trialEndsAt),
+            shortfall: storageToFreeText({
+              plan: short.plan,
+              storage: { usedBytes: short.usedBytes, limitBytes: short.limitBytes },
+              storageToFreeBytes: short.usedBytes - short.limitBytes,
+            }),
+            trashUrl: firmUrl(f.slug, '/trash'),
+            storageUrl: firmUrl(f.slug, '/settings/storage'),
+            billingUrl: firmUrl(f.slug, '/settings/billing'),
+          }),
+        })),
+      );
+      if (sent) told++;
+    }
+    return { firms: told };
   }
 
   /** Emails every active, verified Admin of the current firm. Returns how many were sent. */

@@ -416,6 +416,28 @@ export function storageReminderTemplate(p: {
   );
 }
 
+/** 7 days and 1 day before a trial ends, when the firm stores more than its next plan allows. */
+export function storageTrialTemplate(p: {
+  name: string;
+  firmName: string;
+  endsOn: string;
+  shortfall: string;
+  trashUrl: string;
+  storageUrl: string;
+  billingUrl: string;
+}): RenderedEmail {
+  return notice(
+    'storage.trial-ending',
+    `${p.firmName}: free some storage before your Gaskiya trial ends`,
+    p.name,
+    [
+      `Your free trial ends on ${p.endsOn}. ${p.shortfall}`,
+      'After the trial, nobody can upload documents until your firm fits its plan’s storage. Everything already uploaded stays.',
+      ...storageWays(p),
+    ],
+  );
+}
+
 /** How to free space or get more: the same lines in every storage email. */
 const storageWays = (p: { trashUrl: string; storageUrl: string; billingUrl: string }) => [
   `To free space, delete documents for good in Trash (Delete forever, or Empty Trash): ${p.trashUrl}. Documents moved to Trash still count until they are deleted for good.`,

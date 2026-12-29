@@ -270,6 +270,17 @@ export const CurrentFirmResponse = z.object({
   currentPeriodEnd: z.iso.datetime().nullable(),
   /** Last day of grace after a failed renewal (GRACE only). */
   graceUntil: z.iso.datetime().nullable(),
+  /**
+   * Admins, in a trial's last 7 days, when the firm stores more than the plan after the trial
+   * allows (the one paid for, else the cheapest): what to free. Null otherwise.
+   */
+  trialStorage: z
+    .object({
+      plan: z.enum(['SOLO', 'CHAMBERS', 'FIRM', 'PRO']),
+      usedBytes: z.number().int(),
+      limitBytes: z.number().int(),
+    })
+    .nullable(),
   onboardingCompleted: z.boolean(),
   /** Admins have made two-step login compulsory for every member. */
   requireTwoStep: z.boolean(),

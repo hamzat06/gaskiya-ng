@@ -27,6 +27,8 @@ import {
   lagosDateKey,
   paidSeats,
   type PriceTier,
+  storageLimit,
+  storageToFreeText,
 } from '@gaskiya/shared';
 import { currentMember } from '../common/context/current-member.js';
 import { RequestContextStore, runAsFirm } from '../common/context/request-context.js';
@@ -48,6 +50,7 @@ import { QUEUES } from '../jobs/queues.js';
 import { PaymentsService } from './payments.service.js';
 import { isLive, type ProviderSubscription } from './payments.types.js';
 import { PRICE_TIERS } from './plan-codes.js';
+import { usedBytes } from '../documents/storage-limits.js';
 
 const DAY = 24 * 3600 * 1000;
 /** Renewal guard: a double this close to its payment date is stopped at once, not left to retries. */
@@ -198,6 +201,16 @@ export class BillingService {
     const { firm, sub } = await this.load();
     const { used } = await this.seats.seats();
     const limit = paidSeats(plan);
+    const stored = await usedBytes(this.prisma.db);
+    const storageNow = storageLimit(firm.plan, firm.subscriptionStatus);
+    const storageThen = PLANS[plan].storageBytes;
+    // Blocked only by a plan smaller than both what is stored and what the firm has now.
+    const storageToFree =
+      storageThen !== null &&
+      stored > storageThen &&
+      (storageNow === null || storageThen < storageNow)
+        ? stored - storageThen
+        : 0;
     const d = this.dates(firm);
     const kind = this.kindOf(firm.subscriptionStatus, firm.plan, sub, plan, interval);
     // SPEC "Founding firms": the tier of the period this choice pays for or starts.
@@ -212,6 +225,8 @@ export class BillingService {
       stepsDownOn: tier === 'HALF' ? (stepsDownOn?.toISOString() ?? null) : null,
       seats: { used, limit },
       seatsToFree: Math.max(0, used - limit),
+      storage: { usedBytes: stored, limitBytes: storageThen },
+      storageToFreeBytes: storageToFree,
     });
     if (kind === 'CHECKOUT') {
       const start = this.checkoutStart(firm, now);
@@ -253,6 +268,7 @@ export class BillingService {
       ...base,
       kind,
       seatsToFree: kind === 'CURRENT' ? 0 : base.seatsToFree,
+      storageToFreeBytes: kind === 'CURRENT' ? 0 : base.storageToFreeBytes,
       dueNowKobo: 0,
       startsOn: (kind === 'CURRENT' ? now : end).toISOString(),
       coversFrom: (kind === 'CURRENT' ? now : end).toISOString(),
@@ -270,6 +286,9 @@ export class BillingService {
     const me = currentMember();
     const quote = await this.quote(plan, interval);
     if (quote.kind === 'CURRENT') throw Errors.conflict("That's already your plan.");
+    // Storage is checked like seats, but there is nothing to pick: space is freed first.
+    if (quote.storageToFreeBytes > 0)
+      throw new AppError('STORAGE_LIMIT', 409, storageToFreeText(quote));
     await this.checkPicks(me.membershipId, free, quote.seatsToFree, plan);
 
     if (quote.kind === 'CHECKOUT')

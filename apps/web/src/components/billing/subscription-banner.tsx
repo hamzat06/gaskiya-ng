@@ -1,5 +1,10 @@
 'use client';
-import { type CurrentFirmResponse, formatDate, TRIAL_BANNER_DAYS } from '@gaskiya/shared';
+import {
+  type CurrentFirmResponse,
+  formatDate,
+  storageToFreeText,
+  TRIAL_BANNER_DAYS,
+} from '@gaskiya/shared';
 import { AlertTriangle, Clock, Lock } from 'lucide-react';
 import Link from 'next/link';
 import { cn } from '@/lib/utils';
@@ -27,6 +32,18 @@ export function bannerFor(firm: CurrentFirmResponse, now = Date.now()): Banner |
   const billing = { href: '/settings/billing', label: 'Choose a plan' };
   switch (firm.subscriptionStatus) {
     case 'TRIAL': {
+      // Admins only (the API sends it to them): more stored than the plan after the trial allows.
+      const t = firm.trialStorage;
+      if (t)
+        return {
+          tone: 'warning',
+          text: `Your free trial ends on ${formatDate(firm.trialEndsAt)}. ${storageToFreeText({
+            plan: t.plan,
+            storage: { usedBytes: t.usedBytes, limitBytes: t.limitBytes },
+            storageToFreeBytes: t.usedBytes - t.limitBytes,
+          })}`,
+          action: { href: '/trash', label: 'Free space in Trash' },
+        };
       const left = daysLeft(firm.trialEndsAt, now);
       if (left > TRIAL_BANNER_DAYS) return null;
       const when =

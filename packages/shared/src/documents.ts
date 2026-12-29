@@ -141,5 +141,6 @@ export function formatBytes(bytes: number): string {
     v /= 1024;
     i++;
   }
-  return `${v >= 10 || i === 0 ? Math.round(v) : v.toFixed(1)} ${units[i]}`;
+  // "6 GB", not "6.0 GB"; "2.5 MB" keeps its decimal.
+  return `${v >= 10 || i === 0 ? Math.round(v) : Number(v.toFixed(1))} ${units[i]}`;
 }

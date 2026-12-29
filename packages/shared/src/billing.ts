@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { BillingInterval, Plan, SubscriptionStatus } from './enums.js';
 import { lagosDateKey } from './dates.js';
-import { FOUNDING_FIRST_MONTHS, PaidPlan, PLANS, type PriceTier } from './plans.js';
+import { formatBytes } from './documents.js';
+import { FOUNDING_FIRST_MONTHS, PAID_PLANS, PaidPlan, PLANS, type PriceTier } from './plans.js';
 
 /** SPEC: a failed renewal gives 7 days' grace, then read-only. */
 export const GRACE_DAYS = 7;
@@ -111,8 +112,30 @@ export const PlanQuote = z.object({
   seats: z.object({ used: z.number().int(), limit: z.number().int().nullable() }),
   /** How many members or invites must be picked to free up before this plan can start. */
   seatsToFree: z.number().int().nonnegative(),
+  /** Documents stored now (Trash included) and the plan's storage (null: no limit). */
+  storage: z.object({ usedBytes: z.number().int(), limitBytes: z.number().int().nullable() }),
+  /**
+   * Bytes to free before this plan can be chosen: more than 0 only when the plan's storage is
+   * below what the firm stores now and below what it has now (choosing it can't make things
+   * worse: paying again for the same plan is never blocked).
+   */
+  storageToFreeBytes: z.number().int().nonnegative(),
 });
 export type PlanQuote = z.infer<typeof PlanQuote>;
+
+/** Trial firms storing more than their next plan allows are told this many days before the end. */
+export const TRIAL_STORAGE_NOTICE_DAYS = [7, 1] as const;
+
+/** The plan whose storage applies when the trial ends: the one paid for, else the cheapest. */
+export function planAfterTrial(plan: Plan | null): PaidPlan | null {
+  if (plan === 'ENTERPRISE') return null;
+  return plan ?? PAID_PLANS[0]!;
+}
+
+/** "You're using 12 GB; Chambers includes 10 GB. Free 2 GB or choose a bigger plan." */
+export function storageToFreeText(q: Pick<PlanQuote, 'plan' | 'storage' | 'storageToFreeBytes'>) {
+  return `You’re using ${formatBytes(q.storage.usedBytes)}; ${PLANS[q.plan].label} includes ${formatBytes(q.storage.limitBytes ?? 0)}. Free ${formatBytes(q.storageToFreeBytes)} or choose a bigger plan.`;
+}
 
 export const ChoosePlanResponse = z.discriminatedUnion('kind', [
   /** Go to Paystack (or the test checkout) to pay. */
