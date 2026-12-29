@@ -195,7 +195,8 @@ Roles belong to a membership, so the same person can be Admin in one firm and La
 | Create and send invoices, record payments | Yes | Yes | Record payments only, when allowed (below) |
 | Delete (to trash) and restore | Yes | No | No |
 | Run a conflict check | Yes | Yes | Yes |
-| View audit log and analytics | Yes | No | No |
+| View audit log | Yes | No | No |
+| View analytics (Pro plan) | Yes | No | Money section only, with Billing access |
 | Export firm data | Yes | No | No |
 
 Every rule in this table is enforced by NestJS guards, and every case query filters by assignment for Lawyers and Staff.
@@ -407,8 +408,18 @@ Export (works while read-only):
 
 ### Analytics (Pro plan)
 
-- [ ] Cases by status and type, hearings per month, adjournment counts per case, invoices billed vs paid.
-- [ ] Phase 1 dashboard stays for all plans.
+Pro and Enterprise, and every firm during its trial. Lower plans see a locked preview (sample figures, "Available on Pro", "See plans" for Admins); the API refuses them (PLAN_REQUIRED). Admins see every section; Staff with Billing access see Money only; Lawyers and other Staff have no Analytics. Charts are drawn in the browser from our own API: no outside analytics or chart service receives firm data. Every query is scoped to the firm. Decided 2 Jan 2027.
+
+- [x] Period: this month, the last 3, 6 or 12 months, or chosen dates (up to a year, ending today at the latest), compared with the period before (the same months back for a period starting on the 1st, else the same number of days just before). Months and days are Lagos time.
+- [x] Cases: new (opened in Gaskiya; imported cases have no real opening date and aren't counted), closed (the change shown in a neutral colour), open now, and open at the start. Average time to close leaves out imported cases and estimated closing dates, and says how many were estimated. Cases keep `closedAt` (set on closing, cleared on reopening); older closings come from the audit log, else from the case's last update, marked estimated. New and closed per month; open cases by type, court (top 8, then "Other courts") and lawyer (a case with two lawyers counts for both; "Not assigned").
+- [x] Hearings: per month (cancelled hearings and cases in Trash left out); adjourned as a share of those with an outcome, against the previous period; outcomes still missing today; the next 30 days; busiest courts.
+- [x] Workload (as of today): each lawyer's open cases, hearings in the next 30 days and outcomes missing.
+- [x] Money, kobo-exact: billed (sent invoices by issue date, VAT included; the VAT shown is the sum stored on each invoice, never worked out from the total); received is cash by the day it came in (reversed payments left out), with withholding tax deducted shown separately; outstanding today never includes withholding tax already deducted. "Settled so far": of the invoices issued in the period, the share of their total settled by cash and withholding tax as of today (never over 100%). Outstanding by age in days past the due date ("Not yet due", 1–30, 31–60, 61–90, over 90). Top 10 clients by amount billed.
+- [x] Every tile, column, bar and row opens the list behind it (cases, hearings or invoices) with the same filter, shown as a chip that removes it; each chart also shows as a table and works by keyboard.
+- [x] Download Excel: the figures behind the charts (only the sections the person sees), values only, audited.
+- [x] Fast with 10,000 cases: each section answers in under 100 ms (median), the Excel file in under 200 ms (indexes on the dates it reads).
+- [x] Firm isolation and access tests; the demo firm has 14 months of history.
+- [x] Phase 1 dashboard stays for all plans.
 
 ## Smart search (after Phase 2, Pro plan)
 

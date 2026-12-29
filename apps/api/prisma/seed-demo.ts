@@ -13,6 +13,7 @@ import { PasswordsService } from '../src/auth/passwords.service.js';
 import { KNOWN_TEST_PASSWORDS } from '../src/auth/test-passwords.js';
 import { linkUrl, newToken, tokenHash } from '../src/case-links/case-link-crypto.js';
 import { assertDevOrTest } from '../src/config/dev-only.js';
+import { seedHistory } from './seed-demo-history.js';
 import { billToOf, issuerOf } from '../src/invoices/invoice-view.js';
 import { createBaseClient } from '../src/prisma/prisma.factory.js';
 
@@ -29,6 +30,8 @@ const SLUG = 'demo-chambers';
 const PREFIX = 'DC';
 const PASSWORD = KNOWN_TEST_PASSWORDS[0]!;
 const DAY = 864e5;
+/** Days since the firm joined: it has 14 months of history for Analytics. */
+const FIRM_AGE = 432;
 
 const PEOPLE = {
   admin: { email: 'demo.admin@example.ng', fullName: 'Ngozi Okafor', role: 'ADMIN' },
@@ -493,6 +496,7 @@ async function main() {
     const founding =
       (await db.firm.count({ where: { isFoundingMember: true } })) < MAX_FOUNDING_FIRMS;
     const linkToken = newToken();
+    let history: Awaited<ReturnType<typeof seedHistory>> | undefined;
 
     await db.$transaction(
       async (tx) => {
@@ -503,7 +507,7 @@ async function main() {
             fullName: p.fullName,
             passwordHash,
             usesTestPassword: true,
-            emailVerifiedAt: ago(32, 8),
+            emailVerifiedAt: ago(FIRM_AGE, 8),
           };
           users[who] = await tx.user.upsert({
             where: { email: p.email },
@@ -537,7 +541,7 @@ async function main() {
             taxId: '12345678-0001',
             isFoundingMember: founding,
             foundingMarkedAt: founding ? ago(20) : null,
-            createdAt: ago(32, 8),
+            createdAt: ago(FIRM_AGE, 8),
           },
         });
         const audit = (
@@ -563,10 +567,10 @@ async function main() {
           });
 
         // People: the Admin signed up and invited the others; Staff has Billing access.
-        await audit(ago(32, 8), admin, 'firm.created', 'firm', firm.id, { type: 'FIRM' });
+        await audit(ago(FIRM_AGE, 8), admin, 'firm.created', 'firm', firm.id, { type: 'FIRM' });
         const members = {} as Record<Who, { id: string }>;
         for (const [i, who] of WHO.entries()) {
-          const joined = 32 - i * 2;
+          const joined = FIRM_AGE - 2 - i * 3;
           members[who] = await tx.membership.create({
             data: {
               userId: users[who].id,
@@ -617,11 +621,17 @@ async function main() {
               updatesAgreedById: c.agreed ? admin.id : null,
               updatesAgreedByName: c.agreed ? admin.fullName : null,
               createdById: admin.id,
-              createdAt: ago(31 - i, 11),
+              createdAt: ago(FIRM_AGE - 4 - i, 11),
             },
             select: { id: true, name: true, email: true, address: true },
           });
-          await audit(ago(31 - i, 11), admin, 'client.created', 'client', clients[c.key].id);
+          await audit(
+            ago(FIRM_AGE - 4 - i, 11),
+            admin,
+            'client.created',
+            'client',
+            clients[c.key].id,
+          );
           if (c.agreed)
             await audit(
               ago(30 - i, 12),
@@ -778,7 +788,29 @@ async function main() {
 
         // Invoices: draft, sent, part-paid, paid, overdue, and one paid partly by withholding tax.
         const issuer = issuerOf(firm);
-        let seq = 0;
+        // Invoice numbers restart each year; the history and the recent invoices share them.
+        const seqs = new Map<number, number>();
+        const nextSeq = (year: number) => {
+          const n = (seqs.get(year) ?? 0) + 1;
+          seqs.set(year, n);
+          return n;
+        };
+
+        // The earlier 14 months (Analytics): cases, an import, hearings, invoices and payments.
+        history = await seedHistory(tx, {
+          firmId: firm.id,
+          today,
+          users,
+          members,
+          courts: Object.fromEntries(
+            (Object.keys(COURT) as CourtKey[]).map((k) => [k, court(k).id]),
+          ),
+          clients: CLIENTS.map((c) => ({ ...clients[c.key], corporate: c.type === 'CORPORATE' })),
+          issuer,
+          billToOf,
+          nextSeq,
+          prefix: PREFIX,
+        });
         const invoice = async (p: {
           client: ClientKey;
           caseIndex: number;
@@ -801,7 +833,7 @@ async function main() {
           const issueKey = addDays(today, -p.issued);
           const year = Number(issueKey.slice(0, 4));
           const sent = p.status !== 'DRAFT';
-          if (sent) seq++;
+          const seq = sent ? nextSeq(year) : null;
           let paid = 0n;
           const payments = (p.payments ?? []).map((x) => {
             const kobo = x.kobo === 'rest' ? total - paid : x.kobo;
@@ -817,9 +849,9 @@ async function main() {
               clientId: c.id,
               caseId: caseIds[p.caseIndex]!,
               caseTitle: CASES[p.caseIndex]!.title,
-              number: sent ? invoiceNumber(PREFIX, year, seq) : null,
-              year: sent ? year : null,
-              seq: sent ? seq : null,
+              number: seq ? invoiceNumber(PREFIX, year, seq) : null,
+              year: seq ? year : null,
+              seq,
               status: p.status,
               issueDate: dateCol(issueKey),
               dueDate: dateCol(addDays(issueKey, p.dueIn)),
@@ -998,6 +1030,10 @@ async function main() {
     console.log(
       `  ${CLIENTS.length} clients, ${CASES.length} cases, 6 invoices${founding ? ', founding firm' : ' (founding not set: 10 firms already have it)'}.`,
     );
+    if (history)
+      console.log(
+        `  Earlier 14 months: ${history.clients} more clients, ${history.cases} cases (12 imported), ${history.hearings} hearings, ${history.invoices} invoices, ${history.payments} payments.`,
+      );
     console.log(`  Client link (first case): ${linkUrl(linkToken)}`);
   } finally {
     await db.$disconnect();

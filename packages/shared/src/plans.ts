@@ -84,8 +84,7 @@ const BASE: Record<Plan, PlanBase> = {
     seats: 30,
     storageBytes: 100 * GB,
     features: ['TEAM', 'ANALYTICS', 'CLIENT_LINKS'],
-    cardLines: ['Everything in Firm'],
-    soonLines: ['Analytics dashboard'],
+    cardLines: ['Everything in Firm', 'Analytics dashboard'],
   },
   ENTERPRISE: {
     label: 'Enterprise',
