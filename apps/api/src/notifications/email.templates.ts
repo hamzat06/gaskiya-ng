@@ -709,3 +709,36 @@ export function caseLinkCodeTemplate(p: { firmName: string; code: string }): Ren
     ),
   };
 }
+
+/** An Excel import finished (decided 29 Dec 2026): counts only, never client names. */
+export function importDoneTemplate(p: {
+  name: string;
+  firmName: string;
+  saved: { clients: number; cases: number; parties: number; hearings: number };
+  leftOut: number;
+  url: string;
+}): RenderedEmail {
+  const n = (x: number, one: string, many: string) =>
+    `${x.toLocaleString('en-NG')} ${x === 1 ? one : many}`;
+  return notice('imports.done', `Your import into ${p.firmName} is done`, p.name, [
+    `Gaskiya added ${n(p.saved.clients, 'client', 'clients')}, ${n(p.saved.cases, 'case', 'cases')}, ${n(p.saved.parties, 'party', 'parties')} and ${n(p.saved.hearings, 'hearing', 'hearings')}.`,
+    p.leftOut
+      ? `${n(p.leftOut, 'row was', 'rows were')} left out because of problems. Fix them in the problem rows file and import it again.`
+      : 'No rows were left out.',
+    `If something looks wrong, "Undo this import" moves the new cases and clients to Trash for the next 7 days: ${p.url}`,
+  ]);
+}
+
+/** A non-Admin exported more than 50 rows (decided 29 Dec 2026): counts only. */
+export function exportNoticeTemplate(p: {
+  name: string;
+  firmName: string;
+  who: string;
+  what: string;
+  url: string;
+}): RenderedEmail {
+  return notice('exports.notice', `${p.who} exported ${p.what} from ${p.firmName}`, p.name, [
+    `${p.who} exported ${p.what} from ${p.firmName} on Gaskiya, limited to what they can see.`,
+    `You're told because the export has more than 50 rows. Every export is in the audit log: ${p.url}`,
+  ]);
+}

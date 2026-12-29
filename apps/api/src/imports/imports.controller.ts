@@ -24,6 +24,7 @@ import { Roles } from '../common/auth/decorators.js';
 import { ZodPipe } from '../common/http/zod.pipe.js';
 import { UploadErrorInterceptor } from '../documents/upload-error.interceptor.js';
 import type { UploadedFile as UploadedFileData } from '../documents/documents.service.js';
+import { ImportSaveService } from './import-save.service.js';
 import { importTooBig, ImportsService } from './imports.service.js';
 
 const uuid = new ParseUUIDPipe({ version: '7', errorHttpStatusCode: 404 });
@@ -54,7 +55,10 @@ class ImportUploadErrorInterceptor extends UploadErrorInterceptor {
 @Controller('imports')
 @Roles('ADMIN')
 export class ImportsController {
-  constructor(private readonly imports: ImportsService) {}
+  constructor(
+    private readonly imports: ImportsService,
+    private readonly save: ImportSaveService,
+  ) {}
 
   @Get('template')
   async template(@Res() res: Response): Promise<void> {
@@ -96,6 +100,18 @@ export class ImportsController {
   @Post(':id/cancel')
   cancel(@Param('id', uuid) id: string): Promise<ImportSummary> {
     return this.imports.cancel(id);
+  }
+
+  /** Saves in the background (progress on GET /imports/:id). */
+  @Post(':id/confirm')
+  confirm(@Param('id', uuid) id: string): Promise<ImportSummary> {
+    return this.save.confirm(id);
+  }
+
+  /** For 7 days after it finished: its cases and clients go to Trash. */
+  @Post(':id/undo')
+  undo(@Param('id', uuid) id: string): Promise<ImportSummary> {
+    return this.save.undo(id);
   }
 
   @Get(':id/problems')

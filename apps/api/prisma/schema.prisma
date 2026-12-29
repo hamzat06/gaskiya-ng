@@ -1324,6 +1324,8 @@ model DataImport {
   createdByName   String       @map("created_by_name")
   membershipId    String       @map("membership_id") @db.Uuid
   confirmedAt     DateTime?    @map("confirmed_at") @db.Timestamptz(3)
+  /// The Admin who confirmed: the records (and any client consent) are created as them.
+  confirmedById   String?      @map("confirmed_by") @db.Uuid
   confirmedByName String?      @map("confirmed_by_name")
   finishedAt      DateTime?    @map("finished_at") @db.Timestamptz(3)
   undoneAt        DateTime?    @map("undone_at") @db.Timestamptz(3)
