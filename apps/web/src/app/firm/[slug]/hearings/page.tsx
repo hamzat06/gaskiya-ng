@@ -124,6 +124,9 @@ function Hearings() {
   if (who === 'me') filters.set('mine', 'true');
   else if (who) filters.set('assigneeId', who);
   if (courtId) filters.set('courtId', courtId);
+  // From the Analytics adjournment chart.
+  const adjourned = get('adjourned') === '1';
+  if (adjourned) filters.set('adjourned', 'true');
 
   const listQuery = new URLSearchParams(filters);
   listQuery.set('view', view);
@@ -161,6 +164,7 @@ function Hearings() {
       clear: { who: null },
     });
   }
+  if (adjourned) chips.push({ label: 'Adjourned only', clear: { adjourned: null } });
   const filtered = chips.length > 0;
   const sheetCount = (courtId ? 1 : 0) + (custom && !calendar ? 1 : 0);
 
@@ -219,6 +223,12 @@ function Hearings() {
                 <Icon className="size-4" aria-hidden /> {label}
               </TabsTrigger>
             ))}
+            {/* Analytics opens hearings on any day in its dates, past and coming. */}
+            {view === 'all' ? (
+              <TabsTrigger value="all">
+                <CalendarDays className="size-4" aria-hidden /> Any day
+              </TabsTrigger>
+            ) : null}
           </TabsList>
         </Tabs>
       )}
@@ -294,7 +304,9 @@ function Hearings() {
           <Button
             variant="link"
             className="text-[0.8125rem]"
-            onClick={() => set({ range: null, from: null, to: null, courtId: null, who: null })}
+            onClick={() =>
+              set({ range: null, from: null, to: null, courtId: null, who: null, adjourned: null })
+            }
           >
             Clear all
           </Button>

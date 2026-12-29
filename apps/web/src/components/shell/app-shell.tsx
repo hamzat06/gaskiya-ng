@@ -2,7 +2,7 @@
 import { SubscriptionBanner } from '@/components/billing/subscription-banner';
 import { TwoStepResetBanner } from '@/components/settings/two-step-reset-banner';
 import type { CurrentFirmResponse, MeResponse } from '@gaskiya/shared';
-import { ROLE_LABEL } from '@gaskiya/shared';
+import { planHas, ROLE_LABEL } from '@gaskiya/shared';
 import {
   Check,
   ChevronDown,
@@ -157,8 +157,12 @@ function Sidebar({
   collapsed: boolean;
   onToggle?: () => void;
 }) {
+  const analytics = planHas(firm.plan, 'ANALYTICS');
   const show = (i: NavItem) =>
-    (!i.adminOnly || isAdmin) && (!i.invoices || firm.invoiceAccess !== 'NONE');
+    (!i.adminOnly || isAdmin) &&
+    (!i.invoices || firm.invoiceAccess !== 'NONE') &&
+    (!i.analytics || isAdmin || (analytics && firm.invoiceAccess === 'BILLING'));
+  const tag = (i: NavItem) => (i.analytics && !analytics ? 'Pro' : undefined);
   return (
     <div className="flex h-full flex-col">
       <div
@@ -197,6 +201,7 @@ function Sidebar({
           <NavLink
             key={i.href}
             item={i}
+            tag={tag(i)}
             active={isActive(i.href, pathname)}
             collapsed={collapsed}
           />
@@ -242,10 +247,13 @@ function NavLink({
   item,
   active,
   collapsed,
+  tag,
 }: {
   item: NavItem;
   active: boolean;
   collapsed: boolean;
+  /** A word after the label ("Pro": on a higher plan). */
+  tag?: string;
 }) {
   const Icon = item.icon;
   return (
@@ -272,6 +280,16 @@ function NavLink({
       ) : null}
       <Icon className={cn('size-[18px] shrink-0', active && 'text-champagne')} aria-hidden />
       <span className={cn(collapsed && 'sr-only')}>{item.label}</span>
+      {tag ? (
+        <span
+          className={cn(
+            'ml-auto rounded-full bg-champagne/20 px-2 py-px text-[0.6875rem] font-semibold text-champagne',
+            collapsed && 'sr-only',
+          )}
+        >
+          {collapsed ? `(${tag})` : tag}
+        </span>
+      ) : null}
     </Link>
   );
 }

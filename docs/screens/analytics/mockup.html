@@ -1,0 +1,305 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mock-up: Analytics (Pro)</title>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Outfit:wght@500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      /* Mock-up only: made-up figures for the demo firm. ?view=admin | billing | locked */
+      :root {
+        --evergreen: #012821;
+        --emerald: #0e9f6e;
+        --emerald-strong: #047857;
+        --amber: #d97706;
+        --champagne: #c8a05a;
+        --ivory: #f7f5ee;
+        --card: #fff;
+        --border: #e7e3d8;
+        --border-strong: #d6d1c3;
+        --fg: #14201c;
+        --muted: #5d6762;
+        --grid: #eeeae0;
+        --prev: #b9b4a7;
+        --ok-fg: #05603f;
+        --ok-bg: #e6f4ee;
+        --warn-fg: #7a4d00;
+        --warn-bg: #fdf3dc;
+        --age0: #c9c4b6;
+        --age1: #e8a54a;
+        --age2: #d97706;
+        --age3: #b45309;
+        --age4: #8a3a0c;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: Inter, system-ui, sans-serif; color: var(--fg); background: var(--ivory); font-size: 14px; }
+      a { color: var(--emerald-strong); text-decoration: none; }
+      .shell { display: flex; min-height: 100vh; }
+      aside { width: 256px; background: var(--evergreen); color: #fff; flex-shrink: 0; padding: 20px 12px; }
+      .brand { font-family: Outfit; letter-spacing: 0.3em; font-size: 17px; padding: 4px 12px 22px; border-bottom: 1px solid rgba(255,255,255,.1); }
+      .firm { padding: 18px 12px; font-weight: 600; } .firm small { display: block; font-weight: 400; opacity: .7; }
+      .kick { font-size: 11px; letter-spacing: .14em; opacity: .55; padding: 10px 12px 6px; }
+      nav a { display: flex; gap: 12px; align-items: center; color: #fff; padding: 11px 12px; border-radius: 8px; opacity: .9; }
+      nav a.on { background: rgba(255,255,255,.08); box-shadow: inset 3px 0 0 var(--champagne); opacity: 1; }
+      nav .pro { margin-left: auto; font-size: 11px; background: rgba(200,160,90,.18); color: var(--champagne); border-radius: 99px; padding: 1px 8px; }
+      main { flex: 1; min-width: 0; }
+      .top { height: 64px; border-bottom: 1px solid var(--border); display: flex; align-items: center; padding: 0 32px; }
+      .search { width: 384px; border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px 14px; color: var(--muted); background: #fff; }
+      .wrap { max-width: 1180px; padding: 32px 40px 64px; }
+      h1 { font-family: Outfit; font-size: 32px; margin: 0; color: var(--evergreen); }
+      .sub { color: var(--muted); margin-top: 6px; }
+      .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; justify-content: space-between; margin-top: 24px; }
+      .field label { display: block; font-weight: 500; margin-bottom: 6px; }
+      select, .btn { font: inherit; border: 1px solid var(--border-strong); border-radius: 8px; padding: 10px 14px; background: #fff; color: var(--fg); min-height: 44px; }
+      select { min-width: 220px; }
+      .btn { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+      .btn.primary { background: var(--emerald-strong); border-color: var(--emerald-strong); color: #fff; }
+      .compare { color: var(--muted); font-size: 13px; margin-top: 8px; }
+      .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); margin: 28px 0 8px; position: sticky; top: 0; background: var(--ivory); z-index: 2; overflow-x: auto; }
+      .tabs a { padding: 12px 14px; color: var(--fg); white-space: nowrap; }
+      .tabs a.on { color: var(--emerald-strong); box-shadow: inset 0 -2px 0 var(--emerald-strong); }
+      section { margin-top: 28px; }
+      h2 { font-family: Outfit; font-size: 22px; color: var(--evergreen); margin: 0 0 4px; }
+      .note { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
+      .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+      .tile { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px 18px; display: block; color: var(--fg); }
+      .tile:hover { border-color: var(--emerald-strong); }
+      .tile .k { color: var(--muted); font-size: 13px; }
+      .tile .v { font-family: Outfit; font-size: 28px; font-weight: 600; margin-top: 4px; font-variant-numeric: tabular-nums; }
+      .tile .v.money { font-size: 22px; }
+      .tile .d { font-size: 12.5px; margin-top: 6px; color: var(--muted); }
+      .delta { display: inline-block; border-radius: 99px; padding: 1px 8px; font-weight: 500; margin-right: 4px; }
+      .delta.up { background: var(--ok-bg); color: var(--ok-fg); } .delta.down { background: var(--warn-bg); color: var(--warn-fg); } .delta.flat { background: #efece4; color: var(--muted); }
+      .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+      .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 12px; }
+      .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px 20px; margin-top: 12px; min-width: 0; }
+      .grid2 .card, .grid3 .card { margin-top: 0; }
+      .card h3 { font-size: 15px; margin: 0; font-weight: 600; }
+      .card .hint { color: var(--muted); font-size: 12.5px; margin: 2px 0 12px; }
+      .legend { display: flex; gap: 16px; font-size: 12.5px; color: var(--muted); margin-bottom: 6px; flex-wrap: wrap; }
+      .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+      .cardfoot { display: flex; justify-content: space-between; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+      svg text { font-family: Inter; font-size: 11px; fill: var(--muted); }
+      svg .val { fill: var(--fg); font-weight: 500; }
+      svg .hit { fill: transparent; cursor: pointer; } svg .hit:hover { fill: rgba(4,120,87,.06); }
+      .rank { list-style: none; margin: 0; padding: 0; }
+      .rank li a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; padding: 7px 6px; border-radius: 6px; color: var(--fg); }
+      .rank li a:hover { background: #f4f1e9; }
+      .rank .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .rank .n { font-variant-numeric: tabular-nums; font-weight: 500; text-align: right; }
+      .rank .track { grid-column: 1 / -1; height: 6px; background: #f0ede5; border-radius: 3px; overflow: hidden; }
+      .rank .fill { height: 100%; background: var(--emerald-strong); border-radius: 0 3px 3px 0; }
+      table { width: 100%; border-collapse: collapse; }
+      th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12.5px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+      td { padding: 10px; border-bottom: 1px solid var(--grid); vertical-align: middle; }
+      td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+      .mini { display: flex; align-items: center; gap: 10px; justify-content: flex-end; }
+      .mini .track { width: 120px; height: 6px; background: #f0ede5; border-radius: 3px; overflow: hidden; }
+      .mini .fill { height: 100%; background: var(--emerald-strong); }
+      .badge { font-size: 11.5px; border-radius: 99px; padding: 1px 8px; background: var(--warn-bg); color: var(--warn-fg); }
+      .ageing { display: flex; height: 44px; border-radius: 6px; overflow: hidden; gap: 2px; margin: 10px 0 12px; }
+      .ageing div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; min-width: 0; }
+      .agelist { display: grid; gap: 2px; }
+      .agelist a { display: flex; justify-content: space-between; border-radius: 6px; padding: 8px 6px; color: var(--fg); border-bottom: 1px solid var(--grid); }
+      .agelist a:hover { background: #f4f1e9; }
+      .agelist small { color: var(--fg); font-size: 13.5px; }
+      .agelist b { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 13.5px; }
+      .agelist i { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 5px; }
+      .tip { position: absolute; background: var(--evergreen); color: #fff; font-size: 12px; padding: 8px 10px; border-radius: 6px; pointer-events: none; box-shadow: 0 8px 20px -8px rgba(0,0,0,.4); }
+      .locked { position: relative; }
+      .locked .blur { filter: blur(3px) saturate(.6); opacity: .55; pointer-events: none; user-select: none; }
+      .lockcard { position: absolute; left: 50%; top: 120px; transform: translateX(-50%); width: min(460px, 92%); background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 24px; box-shadow: 0 24px 60px -24px rgba(1,40,33,.45); text-align: center; z-index: 3; }
+      .lockcard h2 { margin-bottom: 8px; }
+      .lockcard ul { text-align: left; color: var(--fg); margin: 14px 0 18px; padding-left: 20px; line-height: 1.7; }
+      .sample { display: inline-block; margin-top: 4px; font-size: 12px; color: var(--muted); }
+      .phonebar { display: none; }
+      @media (max-width: 760px) {
+        aside, .top { display: none; }
+        .phonebar { display: flex; align-items: center; justify-content: space-between; height: 56px; padding: 0 16px; border-bottom: 1px solid var(--border); background: #fff; }
+        .phonebar b { font-family: Outfit; letter-spacing: .25em; font-size: 14px; color: var(--evergreen); }
+        .wrap { padding: 20px 16px 48px; }
+        h1 { font-size: 26px; }
+        .bar { flex-direction: column; align-items: stretch; }
+        select, .bar .btn { width: 100%; justify-content: center; }
+        .tiles { grid-template-columns: 1fr 1fr; }
+        .tile .v { font-size: 24px; } .tile .v.money { font-size: 17px; }
+        .grid2, .grid3 { grid-template-columns: 1fr; }
+        .hide-sm { display: none; }
+        .mini .track { width: 56px; }
+        .lockcard { top: 80px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <aside>
+        <div class="brand">GASKIYA</div>
+        <div class="firm">Demo Chambers<small id="role">Admin</small></div>
+        <div class="kick">PRACTICE</div>
+        <nav id="nav"></nav>
+      </aside>
+      <main>
+        <div class="phonebar"><span>☰</span><b>GASKIYA</b><span>NE</span></div>
+        <div class="top"><div class="search">Search cases, clients, documents</div></div>
+        <div class="wrap" id="page"></div>
+      </main>
+    </div>
+    <script>
+      const view = new URLSearchParams(location.search).get('view') || 'admin';
+      const naira = (k) => '₦' + (k / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const nairaShort = (k) => { const n = k / 100; return n >= 1e6 ? '₦' + (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'm' : '₦' + Math.round(n / 1e3) + 'k'; };
+      const MONTHS = ['Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+      // Made-up figures for the demo firm, last 6 months.
+      const D = {
+        newCases: [9, 7, 11, 8, 6, 7], closed: [4, 6, 5, 7, 3, 6],
+        hearings: [38, 31, 44, 41, 36, 24], adjourned: [22, 19, 25, 26, 20, 13],
+        billed: [184500000, 162000000, 231000000, 198750000, 176400000, 142300000],
+        paid: [121000000, 158200000, 149500000, 210400000, 131000000, 98600000],
+        types: [['Commercial', 31], ['Land and property', 24], ['Civil', 19], ['Employment', 11], ['Family', 9], ['Probate', 7], ['Criminal', 6], ['Other', 5]],
+        courts: [['High Court of Lagos State, Ikeja', 34], ['High Court of Lagos State, Lagos Island', 27], ['Federal High Court, Lagos', 18], ['High Court of the FCT, Abuja', 12], ['Magistrates’ Court, Yaba', 9], ['Court of Appeal, Lagos', 6], ['Other courts', 6]],
+        busiest: [['High Court of Lagos State, Ikeja', 71], ['High Court of Lagos State, Lagos Island', 58], ['Federal High Court, Lagos', 39], ['High Court of the FCT, Abuja', 22], ['Magistrates’ Court, Yaba', 16]],
+        lawyers: [['Ngozi Eze', 41, 19, 1], ['Tunde Bakare', 33, 14, 0], ['Aisha Bello', 28, 12, 2], ['Chidi Okafor', 17, 6, 0], ['Not assigned', 4, 1, 0]],
+        clients: [['Adebayo Holdings Ltd', 214000000, 52500000], ['Harbour Point Estates Ltd', 168250000, 0], ['Okonkwo Family Trust', 131700000, 38000000], ['Lekki Gardens Residents Assoc.', 96750000, 96750000], ['First Coastal Bank Plc', 88000000, 0], ['Mrs Folake Adeyemi', 61200000, 12000000], ['Kano Agro Exports Ltd', 54800000, 54800000], ['Ibrahim & Sons Ltd', 43000000, 0], ['Mr Emeka Nwosu', 32250000, 9000000], ['Ogun Cement Works Ltd', 27500000, 0]],
+        ageing: [['Not yet due', 128400000], ['1–30 days overdue', 96300000], ['31–60 days', 61500000], ['61–90 days', 38250000], ['Over 90 days', 86100000]],
+      };
+      const sum = (a) => a.reduce((x, y) => x + y, 0);
+
+      function nav() {
+        const items = [['Dashboard'], ['Hearings'], ['Cases'], ['Clients'], ['Invoices'], ['Conflict check'], ['Analytics', true]];
+        document.getElementById('nav').innerHTML = items.map(([n, a]) => `<a class="${a ? 'on' : ''}" href="#">${n}${a && view === 'locked' ? '<span class="pro">Pro</span>' : ''}</a>`).join('');
+        document.getElementById('role').textContent = view === 'billing' ? 'Staff · Billing access' : 'Admin';
+      }
+
+      // Grouped columns, one shared axis, direct value labels on the latest month only.
+      function columns(series, opts = {}) {
+        const W = (innerWidth > 760 && opts.W) || 420, H = innerWidth > 760 ? opts.H || 210 : 230, L = opts.fmt ? 56 : 34, B = 24, T = 14, n = MONTHS.length, gw = (W - L) / n;
+        const max = Math.max(...series.flatMap((s) => s.data)) * 1.15;
+        const y = (v) => T + (H - T - B) * (1 - v / max);
+        const bw = Math.min(22, (gw - 14) / series.length - 2);
+        const ticks = [0, 0.5, 1].map((f) => max / 1.15 * f);
+        let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${opts.label}">`;
+        ticks.forEach((t) => { s += `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${opts.fmt ? opts.fmt(t) : Math.round(t)}</text>`; });
+        MONTHS.forEach((m, i) => {
+          const gx = L + i * gw, start = gx + (gw - series.length * (bw + 2)) / 2;
+          s += `<rect class="hit" x="${gx}" y="${T}" width="${gw}" height="${H - T - B}"><title>${m}: ${series.map((se) => `${se.name} ${opts.fmt ? opts.fmtFull(se.data[i]) : se.data[i]}`).join(', ')}. Click to see the list.</title></rect>`;
+          series.forEach((se, j) => {
+            const v = se.data[i], x = start + j * (bw + 2), h = y(0) - y(v);
+            s += `<path d="M${x},${y(0)} v${-(h - 3)} q0,-3 3,-3 h${bw - 6} q3,0 3,3 v${h - 3} z" fill="${se.color}" pointer-events="none"/>`;
+            if (i === n - 1 && opts.labels !== false) s += `<text class="val" x="${x + bw / 2}" y="${y(v) - 4}" text-anchor="middle">${opts.fmt ? opts.fmt(v) : v}</text>`;
+          });
+          s += `<text x="${gx + gw / 2}" y="${H - 6}" text-anchor="middle">${m}</text>`;
+        });
+        return s + '</svg>';
+      }
+      function line(data, opts) {
+        const W = 520, H = 150, L = 34, B = 24, T = 14, n = data.length, gw = (W - L) / n;
+        const y = (v) => T + (H - T - B) * (1 - v / 100);
+        let s = `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${opts.label}">`;
+        [0, 50, 100].forEach((t) => { s += `<line x1="${L}" x2="${W}" y1="${y(t)}" y2="${y(t)}" stroke="var(--grid)"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${t}%</text>`; });
+        if (opts.prev != null) s += `<line x1="${L}" x2="${W}" y1="${y(opts.prev)}" y2="${y(opts.prev)}" stroke="var(--prev)" stroke-dasharray="4 4" stroke-width="1.5"/><text x="${L + 4}" y="${y(opts.prev) + 14}">Previous 6 months: ${opts.prev}%</text>`;
+        const pts = data.map((v, i) => [L + i * gw + gw / 2, y(v)]);
+        s += `<polyline points="${pts.map((p) => p.join(',')).join(' ')}" fill="none" stroke="var(--emerald-strong)" stroke-width="2"/>`;
+        pts.forEach(([x, yy], i) => { s += `<circle cx="${x}" cy="${yy}" r="4" fill="var(--emerald-strong)" stroke="#fff" stroke-width="2"/><text x="${x}" y="${H - 6}" text-anchor="middle">${MONTHS[i]}</text>`; });
+        const last = pts[n - 1]; s += `<text class="val" x="${last[0]}" y="${last[1] - 9}" text-anchor="middle">${data[n - 1]}%</text>`;
+        return s + '</svg>';
+      }
+      const rank = (rows, fmt = (v) => v, link = 'View cases') => {
+        const max = Math.max(...rows.map((r) => r[1]));
+        return `<ul class="rank">${rows.map(([nm, v]) => `<li><a href="#" title="${link}: ${nm}"><span class="nm">${nm}</span><span class="n">${fmt(v)}</span><span class="track"><span class="fill" style="display:block;width:${(v / max) * 100}%"></span></span></a></li>`).join('')}</ul>`;
+      };
+      const delta = (cur, prev, better = 'up', unit = '') => {
+        const d = cur - prev; if (d === 0) return `<span class="delta flat">No change</span>`;
+        const good = (d > 0) === (better === 'up');
+        return `<span class="delta ${good ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)}${unit}</span>`;
+      };
+      const tile = (k, v, d, cls = '') => `<a class="tile" href="#"><div class="k">${k}</div><div class="v ${cls}">${v}</div><div class="d">${d}</div></a>`;
+
+      function cases() {
+        return `<section id="cases"><h2>Cases</h2><p class="note">Cases opened in Gaskiya. The 12 cases imported from Excel on 4 Aug aren’t counted as new.</p>
+        <div class="tiles">
+          ${tile('New cases', sum(D.newCases), `${delta(48, 39)} vs previous 6 months (39)`)}
+          ${tile('Closed', sum(D.closed), `${delta(31, 35, 'flat')} vs previous 6 months (35)`)}
+          ${tile('Open now', 112, `Was 95 on 1 Jul`)}
+          ${tile('Average time to close', '7.4 months', `Cases closed in this period`)}
+        </div>
+        <div class="card"><h3>New and closed cases per month</h3><p class="hint">Click a month to see its cases.</p>
+          <div class="legend"><span><i style="background:var(--emerald-strong)"></i>New</span><span><i style="background:var(--amber)"></i>Closed</span></div>
+          ${columns([{ name: 'New', data: D.newCases, color: 'var(--emerald-strong)' }, { name: 'Closed', data: D.closed, color: 'var(--amber)' }], { label: 'New and closed cases per month', W: 1000, H: 240 })}
+        </div>
+        <div class="grid3">
+          <div class="card"><h3>By case type</h3><p class="hint">Open at any time in the period</p>${rank(D.types)}</div>
+          <div class="card"><h3>By court</h3><p class="hint">Open at any time in the period</p>${rank(D.courts)}</div>
+          <div class="card"><h3>By lawyer</h3><p class="hint">A case with two lawyers counts for both</p>${rank(D.lawyers.map((l) => [l[0], l[1]]))}</div>
+        </div></section>`;
+      }
+      function hearings() {
+        const rate = D.adjourned.map((a, i) => Math.round((a / D.hearings[i]) * 100));
+        return `<section id="hearings"><h2>Hearings</h2><p class="note">Hearings on the court’s list in the period. Cancelled hearings are left out.</p>
+        <div class="tiles">
+          ${tile('Hearings', sum(D.hearings), `${delta(214, 196)} vs previous 6 months (196)`)}
+          ${tile('Adjourned', '58%', `${delta(58, 61, 'down', ' pts')} 125 of 214 with an outcome`)}
+          ${tile('Outcomes still missing', 3, `<span class="badge">Needs attention</span> Earlier hearings with no outcome`)}
+          ${tile('Next 30 days', 52, `On the list from today`)}
+        </div>
+        <div class="grid2">
+          <div class="card"><h3>Hearings per month</h3><p class="hint">Click a month to see its hearings.</p>
+            <div class="legend"><span><i style="background:var(--emerald-strong)"></i>Hearings</span></div>
+            ${columns([{ name: 'Hearings', data: D.hearings, color: 'var(--emerald-strong)' }], { label: 'Hearings per month' })}</div>
+          <div class="card"><h3>Share adjourned, per month</h3><p class="hint">Of hearings with an outcome recorded</p>${line(rate, { label: 'Share of hearings adjourned per month', prev: 61 })}</div>
+        </div>
+        <div class="card"><h3>Busiest courts</h3><p class="hint">Hearings in the period. Click a court to see them.</p>${rank(D.busiest, (v) => v, 'View hearings')}</div></section>`;
+      }
+      function workload() {
+        const maxC = Math.max(...D.lawyers.map((l) => l[1])), maxH = Math.max(...D.lawyers.map((l) => l[2]));
+        return `<section id="workload"><h2>Workload</h2><p class="note">As of today, not the period above.</p>
+        <div class="card"><table><thead><tr><th>Lawyer</th><th class="num">Open cases</th><th class="num">Hearings, next 30 days</th><th class="num hide-sm">Outcomes missing</th></tr></thead><tbody>
+        ${D.lawyers.map(([n, c, h, m]) => `<tr><td><a href="#">${n}</a></td><td class="num"><div class="mini"><span class="track"><span class="fill" style="display:block;width:${(c / maxC) * 100}%"></span></span>${c}</div></td><td class="num"><div class="mini"><span class="track"><span class="fill" style="display:block;width:${(h / maxH) * 100}%"></span></span>${h}</div></td><td class="num hide-sm">${m ? `<span class="badge">${m}</span>` : '0'}</td></tr>`).join('')}
+        </tbody></table></div></section>`;
+      }
+      function money() {
+        const billed = sum(D.billed), paid = sum(D.paid);
+        const ageTotal = sum(D.ageing.map((a) => a[1]));
+        const ageCol = ['var(--age0)', 'var(--age1)', 'var(--age2)', 'var(--age3)', 'var(--age4)'];
+        return `<section id="money"><h2>Money</h2><p class="note">Sent invoices by issue date, VAT included. Drafts and cancelled invoices are left out. Payments by the day they were received; reversed payments are left out.</p>
+        <div class="tiles">
+          ${tile('Billed', naira(billed), `<span class="delta up">▲ 11%</span> vs previous · VAT ${naira(Math.round(billed * 0.075 / 1.075))}`, 'money')}
+          ${tile('Received', naira(paid), `Withholding tax ${naira(31000000)}`, 'money')}
+          ${tile('Outstanding now', naira(ageTotal), `61 invoices · 38 overdue`, 'money')}
+          ${tile('Collected', '84%', `Received ÷ billed in the period`)}
+        </div>
+        <div class="card"><h3>Billed and received per month</h3><p class="hint">Click a month to see its invoices.</p>
+          <div class="legend"><span><i style="background:var(--emerald-strong)"></i>Billed</span><span><i style="background:var(--amber)"></i>Received</span></div>
+          ${columns([{ name: 'Billed', data: D.billed, color: 'var(--emerald-strong)' }, { name: 'Received', data: D.paid, color: 'var(--amber)' }], { label: 'Billed and received per month', fmt: nairaShort, fmtFull: naira, W: 1000, H: 240 })}
+        </div>
+        <div class="grid2">
+          <div class="card"><h3>Outstanding by age</h3><p class="hint">Unpaid balances today, by days past the due date</p>
+            <div class="ageing">${D.ageing.map(([n, v], i) => `<div style="flex:${v};background:${ageCol[i]};${i === 0 ? 'color:var(--fg)' : ''}">${Math.round((v / ageTotal) * 100)}%</div>`).join('')}</div>
+            <div class="agelist">${D.ageing.map(([n, v], i) => `<a href="#"><small><i style="background:${ageCol[i]}"></i>${n}</small><b>${naira(v)}</b></a>`).join('')}</div></div>
+          <div class="card"><h3>Top 10 clients by amount billed</h3><p class="hint">In the period. Click a client to see their invoices.</p>${rank(D.clients.map((c) => [c[0], c[1]]), nairaShort, 'View invoices')}</div>
+        </div></section>`;
+      }
+
+      function page() {
+        const header = `<h1>Analytics</h1><div class="sub">${view === 'billing' ? 'Money in Demo Chambers. You see this because you have Billing access.' : 'How Demo Chambers is doing: cases, hearings, workload and money.'}</div>
+          <div class="bar"><div class="field"><label for="range">Period</label>
+            <select id="range"><option>This month</option><option>Last 3 months</option><option selected>Last 6 months</option><option>Last 12 months</option><option>Custom dates…</option></select>
+            <div class="compare">1 Jul – 29 Dec 2026, compared with 1 Jan – 30 Jun 2026</div></div>
+            <button class="btn">⤓ Download Excel</button></div>`;
+        const tabs = (list) => `<div class="tabs">${list.map((t, i) => `<a href="#${t.toLowerCase()}" class="${i ? '' : 'on'}">${t}</a>`).join('')}</div>`;
+        if (view === 'billing') return header + tabs(['Money']).replace('<div class="tabs">', '<div class="tabs" style="display:none">') + money();
+        if (view === 'locked') return `<h1>Analytics</h1><div class="sub">How your firm is doing: cases, hearings, workload and money.</div>
+          <div class="locked"><div class="lockcard"><h2>Available on Pro</h2><p style="color:var(--muted);margin:0">See your firm’s figures over any period, compared with the period before.</p>
+          <ul><li>New and closed cases, by type, court and lawyer</li><li>Hearings per month and how often they’re adjourned</li><li>Each lawyer’s open cases and coming hearings</li><li>Billed, received and outstanding, with invoice ageing</li><li>Every chart opens the list behind it; download it all as Excel</li></ul>
+          <a class="btn primary" href="#">See plans</a><div><span class="sample">The figures behind this card are samples, not your firm’s.</span></div></div>
+          <div class="blur">${tabs(['Cases', 'Hearings', 'Workload', 'Money'])}${cases()}${hearings()}</div></div>`;
+        return header + tabs(['Cases', 'Hearings', 'Workload', 'Money']) + cases() + hearings() + workload() + money();
+      }
+      nav();
+      document.getElementById('page').innerHTML = page();
+    </script>
+  </body>
+</html>

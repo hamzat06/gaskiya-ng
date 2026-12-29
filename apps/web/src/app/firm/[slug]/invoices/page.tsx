@@ -1,7 +1,10 @@
 'use client';
 import {
+  AGE_BUCKET_LABEL,
+  AgeBucket,
   type ClientDetail,
   formatAmount,
+  formatDateKey,
   INVOICE_FILTER_LABEL,
   InvoiceFilter,
   type InvoicesResponse,
@@ -27,7 +30,24 @@ import { api } from '@/lib/api';
 import { useQueryState } from '@/lib/use-query-state';
 import { cn } from '@/lib/utils';
 
-const KEYS = ['status', 'clientId', 'caseId', 'q', 'page'] as const;
+// The last five come from Analytics charts (a chip removes each).
+const KEYS = [
+  'status',
+  'clientId',
+  'caseId',
+  'q',
+  'page',
+  'issuedFrom',
+  'issuedTo',
+  'paidFrom',
+  'paidTo',
+  'age',
+] as const;
+
+/** "1 Jul – 31 Jul 2026" for a chip. */
+function dayRange(from: string, to: string) {
+  return from === to ? formatDateKey(from) : `${formatDateKey(from)} – ${formatDateKey(to)}`;
+}
 
 /** Every invoice this person can see, newest first, with what's outstanding and overdue. */
 export default function InvoicesPage() {
@@ -59,7 +79,23 @@ export default function InvoicesPage() {
   const page = Number(get('page') || 1);
   const totals = list.data?.totals;
   const canCreate = firm.invoiceAccess === 'FULL' && !readOnly;
-  const filtered = status !== 'ALL' || !!get('q') || !!clientId || !!get('caseId');
+  // Filters from Analytics, each with a chip that removes it.
+  const extra: { label: string; clear: Record<string, null> }[] = [];
+  if (get('issuedFrom') && get('issuedTo'))
+    extra.push({
+      label: `Issued: ${dayRange(get('issuedFrom'), get('issuedTo'))}`,
+      clear: { issuedFrom: null, issuedTo: null },
+    });
+  if (get('paidFrom') && get('paidTo'))
+    extra.push({
+      label: `Cash received: ${dayRange(get('paidFrom'), get('paidTo'))}`,
+      clear: { paidFrom: null, paidTo: null },
+    });
+  const age = AgeBucket.safeParse(get('age'));
+  if (age.success)
+    extra.push({ label: `Outstanding: ${AGE_BUCKET_LABEL[age.data]}`, clear: { age: null } });
+  const filtered =
+    status !== 'ALL' || !!get('q') || !!clientId || !!get('caseId') || extra.length > 0;
 
   return (
     <div className="mx-auto max-w-5xl">
@@ -137,17 +173,31 @@ export default function InvoicesPage() {
             ))}
         </Select>
       </div>
-      {clientId || get('caseId') ? (
+      {clientId || get('caseId') || extra.length ? (
         <div className="mb-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => set({ clientId: null, caseId: null })}
-            className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 text-sm font-medium hover:bg-muted"
-          >
-            {clientId ? `Client: ${client.data?.name ?? '…'}` : 'One case'}
-            <X className="size-3.5" aria-hidden />
-            <span className="sr-only">Remove this filter</span>
-          </button>
+          {extra.map((c) => (
+            <button
+              key={c.label}
+              type="button"
+              onClick={() => set(c.clear)}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 text-sm font-medium hover:bg-muted"
+            >
+              {c.label}
+              <X className="size-3.5" aria-hidden />
+              <span className="sr-only">Remove this filter</span>
+            </button>
+          ))}
+          {clientId || get('caseId') ? (
+            <button
+              type="button"
+              onClick={() => set({ clientId: null, caseId: null })}
+              className="inline-flex min-h-9 items-center gap-1.5 rounded-full border border-border-strong bg-card px-3 text-sm font-medium hover:bg-muted"
+            >
+              {clientId ? `Client: ${client.data?.name ?? '…'}` : 'One case'}
+              <X className="size-3.5" aria-hidden />
+              <span className="sr-only">Remove this filter</span>
+            </button>
+          ) : null}
         </div>
       ) : null}
 

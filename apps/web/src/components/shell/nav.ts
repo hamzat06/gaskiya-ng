@@ -1,4 +1,5 @@
 import {
+  BarChart3,
   Briefcase,
   CalendarClock,
   LayoutDashboard,
@@ -17,6 +18,8 @@ export interface NavItem {
   adminOnly?: boolean;
   /** Hidden from Staff unless an Admin lets them view invoices. */
   invoices?: boolean;
+  /** Admins (a "Pro" tag below Pro), and Staff with Billing access on Pro. */
+  analytics?: boolean;
 }
 
 // The proxy rewrites {slug}.gaskiya.ng/x to /firm/{slug}/x, so links are written as the browser
@@ -28,6 +31,7 @@ export const MAIN_NAV: NavItem[] = [
   { href: '/clients', label: 'Clients', icon: Users },
   { href: '/invoices', label: 'Invoices', icon: ReceiptText, invoices: true },
   { href: '/conflicts', label: 'Conflict check', icon: ScanSearch },
+  { href: '/analytics', label: 'Analytics', icon: BarChart3, analytics: true },
 ];
 
 export const FOOTER_NAV: NavItem[] = [

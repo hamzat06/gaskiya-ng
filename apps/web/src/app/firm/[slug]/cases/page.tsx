@@ -1,9 +1,12 @@
 'use client';
 import {
   CASE_STATUS_LABEL,
+  CASE_TYPE_LABEL,
   CaseStatus,
+  CaseType,
   type CasesResponse,
   type ClientDetail,
+  formatDateKey,
 } from '@gaskiya/shared';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Briefcase, Plus, Search, SlidersHorizontal, X } from 'lucide-react';
@@ -35,9 +38,32 @@ import { ListSkeleton } from '@/components/ui/skeleton';
 import { api } from '@/lib/api';
 import { useQueryState } from '@/lib/use-query-state';
 
-const KEYS = ['status', 'courtId', 'assigneeId', 'clientId', 'q', 'sort', 'page'] as const;
+// The last nine come from Analytics charts (no control here; a chip removes each).
+const KEYS = [
+  'status',
+  'courtId',
+  'assigneeId',
+  'clientId',
+  'q',
+  'sort',
+  'page',
+  'open',
+  'caseType',
+  'unassigned',
+  'openedFrom',
+  'openedTo',
+  'closedFrom',
+  'closedTo',
+  'activeFrom',
+  'activeTo',
+] as const;
 type Key = (typeof KEYS)[number];
 const FILTERS: Key[] = ['status', 'courtId', 'assigneeId', 'clientId'];
+
+/** "1 Jul – 31 Jul 2026" for a chip. */
+function dayRange(from: string, to: string) {
+  return from === to ? formatDateKey(from) : `${formatDateKey(from)} – ${formatDateKey(to)}`;
+}
 
 /** Filters live in the address, so Back and shared links keep them. */
 export default function CasesPage() {
@@ -70,23 +96,42 @@ export default function CasesPage() {
 
   const [sheet, setSheet] = useState(false);
   const page = Number(get('page') || 1);
-  const chips: { key: Key; label: string }[] = [];
+  const chips: { key: string; label: string; clear: Partial<Record<Key, null>> }[] = [];
+  const one = (key: Key, label: string) => chips.push({ key, label, clear: { [key]: null } });
+  const dates = (from: Key, to: Key, what: string) => {
+    if (get(from) && get(to))
+      chips.push({
+        key: from,
+        label: `${what}: ${dayRange(get(from), get(to))}`,
+        clear: { [from]: null, [to]: null },
+      });
+  };
   if (get('status'))
     chips.push({
       key: 'status',
+      clear: { status: null },
       label: `Status: ${CASE_STATUS_LABEL[get('status') as CaseStatus]}`,
     });
   if (get('courtId'))
     chips.push({
       key: 'courtId',
+      clear: { courtId: null },
       label: `Court: ${courts.data?.courts.find((c) => c.id === get('courtId'))?.name ?? '…'}`,
     });
   if (get('assigneeId'))
     chips.push({
       key: 'assigneeId',
+      clear: { assigneeId: null },
       label: `Assigned: ${directory.data?.members.find((m) => m.membershipId === get('assigneeId'))?.fullName ?? '…'}`,
     });
-  if (clientId) chips.push({ key: 'clientId', label: `Client: ${client.data?.name ?? '…'}` });
+  if (clientId) one('clientId', `Client: ${client.data?.name ?? '…'}`);
+  if (get('open') === '1') one('open', 'Open cases');
+  if (get('unassigned') === '1') one('unassigned', 'Not assigned');
+  const caseType = CaseType.safeParse(get('caseType'));
+  if (caseType.success) one('caseType', `Type: ${CASE_TYPE_LABEL[caseType.data]}`);
+  dates('openedFrom', 'openedTo', 'New');
+  dates('closedFrom', 'closedTo', 'Closed');
+  dates('activeFrom', 'activeTo', 'Open between');
   const filtered = chips.length > 0 || !!get('q');
 
   return (
@@ -149,7 +194,7 @@ export default function CasesPage() {
             <button
               key={c.key}
               type="button"
-              onClick={() => set({ [c.key]: '' })}
+              onClick={() => set(c.clear)}
               className="inline-flex h-8 items-center gap-1.5 rounded-full bg-success-bg pr-2 pl-3 text-[0.8125rem] font-medium text-success-fg hover:bg-[#d6ede1]"
               aria-label={`Remove filter ${c.label}`}
             >
