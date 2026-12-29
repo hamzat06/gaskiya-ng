@@ -41,6 +41,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ListCard } from '@/components/ui/list';
+import { ExportButton } from '@/components/exports/export-button';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { Select } from '@/components/ui/select';
@@ -170,31 +171,34 @@ function Hearings() {
             : 'Hearings on cases you’re assigned to. Times are Lagos time.'
         }
         actions={
-          <div
-            role="group"
-            aria-label="Show as"
-            className="inline-flex rounded-lg border border-border-strong bg-card p-0.5"
-          >
-            {[
-              { on: false, label: 'List', icon: List },
-              { on: true, label: 'Calendar', icon: CalendarDays },
-            ].map((o) => (
-              <button
-                key={o.label}
-                type="button"
-                aria-pressed={calendar === o.on}
-                onClick={() => set({ mode: o.on ? 'calendar' : null, day: null })}
-                className={cn(
-                  'inline-flex min-h-10 items-center gap-1.5 rounded-md px-3.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
-                  calendar === o.on
-                    ? 'bg-evergreen text-ivory'
-                    : 'text-muted-foreground hover:text-foreground',
-                )}
-              >
-                <o.icon className="size-4" aria-hidden /> {o.label}
-              </button>
-            ))}
-          </div>
+          <>
+            {calendar ? null : <ExportButton kind="HEARINGS" filters={listQuery} />}
+            <div
+              role="group"
+              aria-label="Show as"
+              className="inline-flex rounded-lg border border-border-strong bg-card p-0.5"
+            >
+              {[
+                { on: false, label: 'List', icon: List },
+                { on: true, label: 'Calendar', icon: CalendarDays },
+              ].map((o) => (
+                <button
+                  key={o.label}
+                  type="button"
+                  aria-pressed={calendar === o.on}
+                  onClick={() => set({ mode: o.on ? 'calendar' : null, day: null })}
+                  className={cn(
+                    'inline-flex min-h-10 items-center gap-1.5 rounded-md px-3.5 text-[0.8125rem] font-medium transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
+                    calendar === o.on
+                      ? 'bg-evergreen text-ivory'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  <o.icon className="size-4" aria-hidden /> {o.label}
+                </button>
+              ))}
+            </div>
+          </>
         }
       />
 

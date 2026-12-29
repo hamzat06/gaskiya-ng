@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { ListCard } from '@/components/ui/list';
+import { ExportButton } from '@/components/exports/export-button';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { ListSkeleton } from '@/components/ui/skeleton';
@@ -43,13 +44,19 @@ export default function ClientsPage() {
         title="Clients"
         description="Everyone in the firm can see clients. Their cases follow who is assigned."
         actions={
-          readOnly ? null : (
-            <Button asChild>
-              <Link href="/clients/new">
-                <Plus aria-hidden /> Add client
-              </Link>
-            </Button>
-          )
+          <>
+            <ExportButton
+              kind="CLIENTS"
+              filters={new URLSearchParams(search ? { q: search } : {})}
+            />
+            {readOnly ? null : (
+              <Button asChild>
+                <Link href="/clients/new">
+                  <Plus aria-hidden /> Add client
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
 

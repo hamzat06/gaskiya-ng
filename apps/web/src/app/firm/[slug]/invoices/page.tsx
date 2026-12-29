@@ -18,6 +18,7 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
 import { ListCard } from '@/components/ui/list';
+import { ExportButton } from '@/components/exports/export-button';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { Select } from '@/components/ui/select';
@@ -74,13 +75,16 @@ export default function InvoicesPage() {
                 : 'Invoices on your cases, and ones you wrote without a case.'
         }
         actions={
-          canCreate ? (
-            <Button asChild>
-              <Link href={`/invoices/new${clientId ? `?clientId=${clientId}` : ''}`}>
-                <Plus aria-hidden /> New invoice
-              </Link>
-            </Button>
-          ) : null
+          <>
+            <ExportButton kind="INVOICES" filters={query} />
+            {canCreate ? (
+              <Button asChild>
+                <Link href={`/invoices/new${clientId ? `?clientId=${clientId}` : ''}`}>
+                  <Plus aria-hidden /> New invoice
+                </Link>
+              </Button>
+            ) : null}
+          </>
         }
       />
 

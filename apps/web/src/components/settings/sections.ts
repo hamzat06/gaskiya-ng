@@ -67,7 +67,7 @@ const FIRM: SettingsGroup = {
     {
       key: 'import-export',
       label: 'Import and export',
-      hint: 'Bring clients and cases in from Excel',
+      hint: 'Excel import, and export your data',
       icon: FileSpreadsheet,
     },
     { key: 'audit', label: 'Audit log', hint: 'Who did what, and when', icon: ScrollText },

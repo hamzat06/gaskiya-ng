@@ -27,6 +27,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { Field } from '@/components/ui/field';
 import { Input } from '@/components/ui/input';
 import { ListCard } from '@/components/ui/list';
+import { ExportButton } from '@/components/exports/export-button';
 import { PageHeader } from '@/components/ui/page-header';
 import { Pager } from '@/components/ui/pager';
 import { Select } from '@/components/ui/select';
@@ -94,13 +95,16 @@ export default function CasesPage() {
         title="Cases"
         description="Soonest hearing first. Lawyers and Staff see the cases they're assigned to."
         actions={
-          readOnly ? null : (
-            <Button asChild>
-              <Link href="/cases/new">
-                <Plus aria-hidden /> Add case
-              </Link>
-            </Button>
-          )
+          <>
+            <ExportButton kind="CASES" filters={query} />
+            {readOnly ? null : (
+              <Button asChild>
+                <Link href="/cases/new">
+                  <Plus aria-hidden /> Add case
+                </Link>
+              </Button>
+            )}
+          </>
         }
       />
 

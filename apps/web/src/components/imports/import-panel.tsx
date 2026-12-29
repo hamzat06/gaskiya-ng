@@ -27,6 +27,7 @@ import { ImportPreview, listCounts } from './import-preview';
 
 const OPEN: ImportStatus[] = ['CHECKING', 'READY', 'IMPORTING'];
 const WORKING: ImportStatus[] = ['CHECKING', 'IMPORTING'];
+const PAST_SHOWN = 5;
 
 const STATUS: Record<ImportStatus, [string, BadgeTone]> = {
   CHECKING: ['Checking', 'info'],
@@ -67,6 +68,8 @@ export function ImportPanel() {
   const [progress, setProgress] = useState<number | null>(null);
   const [error, setError] = useState('');
   const [dragging, setDragging] = useState(false);
+  // The latest few; the rest on request.
+  const [allPast, setAllPast] = useState(false);
   const input = useRef<HTMLInputElement>(null);
 
   const template = useMutation({
@@ -231,7 +234,7 @@ export function ImportPanel() {
         />
         {past.length ? (
           <ul className="divide-y divide-border">
-            {past.map((i) => (
+            {(allPast ? past : past.slice(0, PAST_SHOWN)).map((i) => (
               <PastImport
                 key={i.id}
                 imp={i}
@@ -239,6 +242,13 @@ export function ImportPanel() {
                 onUndo={() => undo.mutateAsync(i.id)}
               />
             ))}
+            {!allPast && past.length > PAST_SHOWN ? (
+              <li className="px-5 py-2 sm:px-6">
+                <Button variant="link" onClick={() => setAllPast(true)}>
+                  Show {past.length - PAST_SHOWN} more
+                </Button>
+              </li>
+            ) : null}
           </ul>
         ) : (
           <p className="px-5 py-4 text-sm text-muted-foreground sm:px-6">No imports yet.</p>

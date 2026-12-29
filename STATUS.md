@@ -198,9 +198,10 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
    - [x] 6-digit code to the client on each visit (10 minutes; 5 wrong tries lock it for 1 hour).
    - [x] Every view audited.
    - [x] Firm plan and above; consent + email required; confirmed client title; link shown once (hash only), "Get a new link" / "Email to client"; 30 minutes open after the right code; anti-phishing line on the page and both emails. Screens: docs/screens/case-link/.
-6. [ ] **Excel import and export**:
-   - [ ] Import clients and cases from a template with a preview and row-by-row errors; nothing saved until confirmed.
-   - [ ] Export clients, cases, hearings and invoices; Admin exports everything as one file.
+6. [x] **Excel import and export** (29 Dec):
+   - [x] Import clients and cases from a template with a preview and row-by-row errors; nothing saved until confirmed.
+   - [x] Export clients, cases, hearings and invoices; Admin exports everything as one file.
+   - [x] Choices for close client names and unclear courts; problem rows left out and downloadable; one transaction, checked again at save; undo for 7 days; exports private, 5-minute links, deleted after 24 hours; non-Admin exports over 50 rows email the Admins. Screens: docs/screens/excel-import-export/.
 7. [ ] **Analytics (Pro)**: cases by status and type, hearings per month, adjournments per case, invoices billed against paid.
 
 ### After Phase 2: smart search (Pro)
