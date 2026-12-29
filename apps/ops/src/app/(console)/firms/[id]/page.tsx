@@ -2,7 +2,9 @@
 import {
   type OpsFirmDetail,
   type OpsResendResult,
-  OPS_MAX_TRIAL_EXTENSION_DAYS,
+  addDays,
+  lagosDateKey,
+  OPS_MAX_TRIAL_END_DAYS,
   ROLE_LABEL,
   STORAGE_PACKS,
   formatDateKey,
@@ -67,7 +69,10 @@ export default function FirmPage() {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['firm', id], queryFn: () => api<OpsFirmDetail>(`/firms/${id}`) });
   const f = q.data;
-  const [days, setDays] = useState('7');
+  // "Extend trial" (30 Dec 2026): the new last day, from tomorrow to 60 days from today.
+  const today = lagosDateKey();
+  const latest = addDays(today, OPS_MAX_TRIAL_END_DAYS);
+  const [endsOn, setEndsOn] = useState('');
   const [email, setEmail] = useState('');
   const [resent, setResent] = useState<OpsResendResult | null>(null);
   const saved = (next: OpsFirmDetail) => {
@@ -85,7 +90,7 @@ export default function FirmPage() {
   });
   const extend = useMutation({
     mutationFn: (reason: string) =>
-      api<OpsFirmDetail>(`/firms/${id}/extend-trial`, { body: { days: Number(days), reason } }),
+      api<OpsFirmDetail>(`/firms/${id}/extend-trial`, { body: { endsOn, reason } }),
     onSuccess: (next) => {
       saved(next);
       toast.success(`Trial now ends ${formatDate(next.trialEndsAt)}`);
@@ -428,7 +433,7 @@ export default function FirmPage() {
                 <h3 className="text-sm font-semibold">Extend the trial</h3>
                 <p className="mt-0.5 text-[0.8125rem] text-muted-foreground">
                   {f.canExtendTrial
-                    ? 'Adds days from today or the current end, whichever is later.'
+                    ? `Pick the trial's new last day, up to ${OPS_MAX_TRIAL_END_DAYS} days from today. The firm's Admins get an email.`
                     : 'Only for a firm on its trial, or expired without ever paying.'}
                 </p>
                 <ReasonDialog
@@ -442,14 +447,18 @@ export default function FirmPage() {
                     </Button>
                   }
                 >
-                  <Field id="days" label={`Days (1–${OPS_MAX_TRIAL_EXTENSION_DAYS})`}>
+                  <Field
+                    id="endsOn"
+                    label="New last day of the trial"
+                    hint={`From ${formatDateKey(addDays(today, 1))} to ${formatDateKey(latest)}.`}
+                  >
                     <Input
-                      id="days"
-                      type="number"
-                      min={1}
-                      max={OPS_MAX_TRIAL_EXTENSION_DAYS}
-                      value={days}
-                      onChange={(e) => setDays(e.target.value)}
+                      id="endsOn"
+                      type="date"
+                      min={addDays(today, 1)}
+                      max={latest}
+                      value={endsOn}
+                      onChange={(e) => setEndsOn(e.target.value)}
                     />
                   </Field>
                 </ReasonDialog>

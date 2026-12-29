@@ -137,6 +137,7 @@ export class StoragePacksService {
     sub: Awaited<ReturnType<BillingService['load']>>['sub'],
   ): string | null {
     if (firm.plan === 'ENTERPRISE') return 'Enterprise has unlimited storage.';
+    if (this.driver.name === 'off') return 'Paying online opens soon. Your trial includes 25 GB.';
     switch (firm.subscriptionStatus) {
       case 'TRIAL':
         return 'Storage packs can be added once you pay for a plan. Your trial includes 25 GB.';

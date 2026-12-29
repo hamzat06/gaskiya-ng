@@ -269,6 +269,7 @@ Phase 1 is what the testers use first. Each feature is done when every box under
 ### Subscriptions
 
 - [x] Everything in Plans, trial and subscriptions works in Paystack test mode, and switches to live keys by environment variable.
+- [x] **Before Paystack live mode** (decided 30 Dec 2026): production runs with no Paystack key (`PAYMENTS_DRIVER=off`, the default on staging and production without a key). Nothing can be bought: Billing says "Paying online opens soon" and its plan buttons are disabled, storage packs can't be bought, trial emails ask Admins to reply for more time instead of choosing a plan, and every provider call is refused (`PAYMENTS_UNAVAILABLE`). Trials are extended from the console. Production refuses a Paystack test key. Adding the live key turns payments on with no code change.
 
 ## Phase 2 features (about 19 Jan 2027)
 
@@ -307,7 +308,7 @@ For Gaskiya staff, not firms. A separate Next.js app (`apps/ops`) on `ops.gaskiy
 - [x] Only emails really sent through Resend (`EMAIL_DRIVER=resend`) count toward `EMAIL_DAILY_LIMIT`; the `log` driver sends nothing and never counts.
 - [x] **Email limit alerts** at 70% and 90% of today's sends: Sentry message (once per level per day), console Operations and a dashboard banner.
 - [x] **Enquiries inbox:** Enterprise enquiries; mark handled.
-- [x] **Actions**, each with a required reason (10+ characters) and audited: mark or unmark founding; extend a trial by 1–30 days (TRIAL firms, or EXPIRED firms that never paid, which go back to TRIAL; also written to the firm's audit as "Trial extended by Gaskiya"); resend a verification code or pending invite to an email typed in (stored masked, e.g. a\*\*\*@okafor.com).
+- [x] **Actions**, each with a required reason (10+ characters) and audited: mark or unmark founding; extend a trial to a chosen last day, from tomorrow to at most 60 days from today and never earlier than it already ends (changed 30 Dec 2026 from "by 1–30 days"; TRIAL firms, or EXPIRED firms that never paid, which go back to TRIAL; also written to the firm's audit as "Trial extended by Gaskiya"; each active Admin gets an email with the new date, never the reason); resend a verification code or pending invite to an email typed in (stored masked, e.g. a\*\*\*@okafor.com).
 - [x] **Activity:** every operator sign-in, failure and action, newest first. `OperatorAuditLog` is insert-only (database triggers block update, delete and truncate).
 - [x] Tests: operator and firm auth separate both ways; no client data in any `/ops` response; every action audited; `OPS_ENABLED=false` removes the routes.
 

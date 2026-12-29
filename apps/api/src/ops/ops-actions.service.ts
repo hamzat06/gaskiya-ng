@@ -1,12 +1,25 @@
 import { Injectable } from '@nestjs/common';
-import { maskEmail, type OpsResendResult } from '@gaskiya/shared';
+import {
+  addDays,
+  daysBetween,
+  formatDate,
+  formatDateKey,
+  lagosDateKey,
+  lagosInstant,
+  maskEmail,
+  OPS_MAX_TRIAL_END_DAYS,
+  type OpsResendResult,
+} from '@gaskiya/shared';
 import { auditUnscoped } from '../audit/audit.js';
 import { AuthService } from '../auth/auth.service.js';
 import { BillingService } from '../billing/billing.service.js';
+import { PaymentsService } from '../billing/payments.service.js';
 import { FoundingError, GASKIYA, markFounding, unmarkFounding } from '../billing/founding.js';
 import { runAsFirm } from '../common/context/request-context.js';
 import { AppError, Errors } from '../common/http/app-error.js';
 import { InvitesService } from '../invites/invites.service.js';
+import { EmailService } from '../notifications/email.service.js';
+import { trialExtendedTemplate } from '../notifications/email.templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { opsAudit } from './ops-audit.js';
 import type { Operator } from './ops-guard.js';
@@ -29,6 +42,8 @@ export class OpsActionsService {
     private readonly auth: AuthService,
     private readonly invites: InvitesService,
     private readonly billing: BillingService,
+    private readonly payments: PaymentsService,
+    private readonly email: EmailService,
   ) {}
 
   private get db() {
@@ -83,12 +98,33 @@ export class OpsActionsService {
    * Adds 1–30 days to a trial, counted from today or the current end, whichever is later. An
    * expired firm that never paid goes back to its trial.
    */
-  async extendTrial(firmId: string, days: number, reason: string, by: By): Promise<string> {
-    return this.db.$transaction(async (tx) => {
+  /**
+   * "Extend trial" (30 Dec 2026): the trial runs to the end of `endsOn`, a Lagos date from
+   * tomorrow to at most OPS_MAX_TRIAL_END_DAYS from today, never earlier than it already ends.
+   * Both audit logs in the same transaction; then each active Admin of the firm gets an email.
+   */
+  async extendTrial(firmId: string, endsOn: string, reason: string, by: By): Promise<string> {
+    const today = lagosDateKey();
+    if (endsOn <= today) throw Errors.validation({ endsOn: ['Pick a day after today'] });
+    if (daysBetween(today, endsOn) > OPS_MAX_TRIAL_END_DAYS)
+      throw Errors.validation({
+        endsOn: [`Pick a day at most ${OPS_MAX_TRIAL_END_DAYS} days from today`],
+      });
+    // The trial works through the whole of that Lagos day: its last millisecond, so every screen
+    // and email that shows the end date shows the day the operator picked.
+    const to = new Date(lagosInstant(addDays(endsOn, 1), '00:00').getTime() - 1);
+    const result = await this.db.$transaction(async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${firmId}::text, 7))`;
       const firm = await tx.firm.findFirst({
         where: { id: firmId, purgedAt: null },
-        select: { closedAt: true, subscriptionStatus: true, plan: true, trialEndsAt: true },
+        select: {
+          name: true,
+          slug: true,
+          closedAt: true,
+          subscriptionStatus: true,
+          plan: true,
+          trialEndsAt: true,
+        },
       });
       if (!firm) throw Errors.notFound();
       const everPaid = (await tx.subscriptionPayment.count({ where: { firmId } })) > 0;
@@ -96,15 +132,17 @@ export class OpsActionsService {
         throw Errors.conflict(
           'Only a firm on its trial, or expired without ever paying, can have its trial extended.',
         );
-      const start = Math.max(Date.now(), firm.trialEndsAt.getTime());
-      const to = new Date(start + days * 86400_000);
+      if (firm.subscriptionStatus === 'TRIAL' && to.getTime() <= firm.trialEndsAt.getTime())
+        throw Errors.validation({
+          endsOn: [`The trial already runs to ${formatDate(firm.trialEndsAt)}: pick a later day`],
+        });
       await tx.firm.update({
         where: { id: firmId },
         data: { trialEndsAt: to, subscriptionStatus: 'TRIAL', expiredAt: null },
       });
       const changes = {
         trialEndsAt: { from: firm.trialEndsAt.toISOString(), to: to.toISOString() },
-        days,
+        endsOn,
         ...(firm.subscriptionStatus !== 'TRIAL'
           ? { status: { from: firm.subscriptionStatus, to: 'TRIAL' } }
           : {}),
@@ -123,8 +161,29 @@ export class OpsActionsService {
         detail: changes,
         ip: by.ip,
       });
-      return to.toISOString();
+      const admins = await tx.membership.findMany({
+        where: { firmId, role: 'ADMIN', status: 'ACTIVE', user: { status: 'ACTIVE' } },
+        select: { id: true, user: { select: { email: true } } },
+      });
+      return { firm, admins };
     });
+    // After the change is saved: the email says what is true. The reason stays internal.
+    const email = trialExtendedTemplate({
+      firmName: result.firm.name,
+      endsOn: formatDateKey(endsOn),
+      link: this.billing.firmUrl(result.firm.slug, '/settings/billing'),
+      paymentsOpen: this.payments.open,
+    });
+    for (const a of result.admins) {
+      if (!a.user.email) continue;
+      this.email.sendInBackground({
+        to: a.user.email,
+        email,
+        firmId,
+        dedupeKey: `trial-extended:${firmId}:${endsOn}:${a.id}`,
+      });
+    }
+    return to.toISOString();
   }
 
   /**

@@ -126,9 +126,12 @@ const Env = z.object({
   /**
    * fake: a test checkout inside the app, no network (tests; local without a key).
    * paystack: Paystack's API. Test or live mode follows the key (sk_test_ / sk_live_).
-   * Default: paystack when PAYSTACK_SECRET_KEY is set, else fake. Tests always use fake.
+   * off: no online payment (production until Paystack live mode is approved, 30 Dec 2026):
+   *   firms stay on trials, which the console extends; adding the live key turns payments on.
+   * Default: paystack when PAYSTACK_SECRET_KEY is set; else off on staging and production, fake
+   * elsewhere. Tests always use fake.
    */
-  PAYMENTS_DRIVER: z.enum(['fake', 'paystack']).optional(),
+  PAYMENTS_DRIVER: z.enum(['fake', 'paystack', 'off']).optional(),
   PAYSTACK_SECRET_KEY: z
     .string()
     .regex(/^sk_(test|live)_[A-Za-z0-9]+$/)
@@ -341,7 +344,15 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
   if (key?.startsWith('sk_live_') && parsed.data.NODE_ENV !== 'production') {
     throw new Error('PAYSTACK_SECRET_KEY is a live key; live keys are only allowed in production');
   }
-  parsed.data.PAYMENTS_DRIVER ??= key && parsed.data.NODE_ENV !== 'test' ? 'paystack' : 'fake';
+  // Production takes live keys only: with a test key, Paystack's test cards would buy real plans.
+  if (key?.startsWith('sk_test_') && parsed.data.NODE_ENV === 'production') {
+    throw new Error(
+      'PAYSTACK_SECRET_KEY is a test key; production takes a live key, or none (payments off)',
+    );
+  }
+  const deployedEnv = parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging';
+  parsed.data.PAYMENTS_DRIVER ??=
+    key && parsed.data.NODE_ENV !== 'test' ? 'paystack' : deployedEnv ? 'off' : 'fake';
   if (parsed.data.PAYMENTS_DRIVER === 'paystack' && !key) {
     throw new Error(
       'Invalid environment variables: PAYSTACK_SECRET_KEY (needed when PAYMENTS_DRIVER=paystack)',
@@ -350,7 +361,7 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
   // Staging and production never run on the local stand-ins (security review, 28 Dec).
   if (deployed) {
     const wrong = [
-      parsed.data.PAYMENTS_DRIVER !== 'paystack' && 'PAYMENTS_DRIVER (must be paystack)',
+      parsed.data.PAYMENTS_DRIVER === 'fake' && 'PAYMENTS_DRIVER (must be paystack or off)',
       parsed.data.STORAGE_DRIVER !== 'bunny' && 'STORAGE_DRIVER (must be bunny)',
       parsed.data.EMAIL_DRIVER !== 'resend' && 'EMAIL_DRIVER (must be resend)',
       !parsed.data.COOKIE_SECURE && 'COOKIE_SECURE (must be true)',

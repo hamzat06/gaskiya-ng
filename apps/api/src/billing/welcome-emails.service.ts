@@ -1,3 +1,4 @@
+import { env } from '../config/env.js';
 import { Injectable, Logger } from '@nestjs/common';
 import { lagosDateKey } from '@gaskiya/shared';
 import { runAsFirm } from '../common/context/request-context.js';
@@ -85,6 +86,7 @@ export class WelcomeEmailsService {
             team: f.signupType === 'FIRM',
             daysLeft,
             url: (path: string) => firmUrl(f.slug, path),
+            paymentsOpen: env().PAYMENTS_DRIVER !== 'off',
           }),
         })
         .catch((e: Error) => {

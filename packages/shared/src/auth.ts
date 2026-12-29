@@ -372,6 +372,8 @@ export const ErrorCode = z.enum([
   // Storage packs (29 Dec 2026): the firm can't buy one now; or it would pass the 1 TB cap.
   'PACK_UNAVAILABLE',
   'PACK_LIMIT',
+  // Online payment isn't open yet (PAYMENTS_DRIVER=off, 30 Dec 2026).
+  'PAYMENTS_UNAVAILABLE',
 ]);
 export type ErrorCode = z.infer<typeof ErrorCode>;
 

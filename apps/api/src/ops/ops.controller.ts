@@ -78,7 +78,7 @@ export class OpsMainController {
     @Body(new ZodPipe(OpsExtendTrialBody)) body: z.output<typeof OpsExtendTrialBody>,
     @Req() req: OpsRequest,
   ): Promise<OpsFirmDetail> {
-    await this.actions.extendTrial(id, body.days, body.reason, by(req));
+    await this.actions.extendTrial(id, body.endsOn, body.reason, by(req));
     return this.read.firm(id);
   }
 

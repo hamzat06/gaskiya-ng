@@ -1,6 +1,12 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { addDays, lagosDateKey, lagosInstant, MAX_FOUNDING_FIRMS } from '@gaskiya/shared';
+import {
+  addDays,
+  formatDateKey,
+  lagosDateKey,
+  lagosInstant,
+  MAX_FOUNDING_FIRMS,
+} from '@gaskiya/shared';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 const SECRETS = vi.hoisted(() => {
@@ -16,12 +22,14 @@ import { codeForStep, readSecret, stepAt } from '../../src/auth/totp.js';
 import { configureApp } from '../../src/configure-app.js';
 import { MetricsService } from '../../src/metrics/metrics.service.js';
 import { EmailUsageService } from '../../src/notifications/email-usage.service.js';
+import { EmailService } from '../../src/notifications/email.service.js';
 import { redactError } from '../../src/ops/redact.js';
 import { RedisService } from '../../src/redis/redis.service.js';
 import { Client, parseSetCookie } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { createCourt, createFirmFixture } from '../helpers/fixtures.js';
 import { firmHelpers } from '../helpers/firms.js';
+import { waitForEmail } from '../helpers/mail.js';
 
 let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
@@ -340,32 +348,61 @@ describe('no client data in any /ops answer', () => {
 });
 
 describe('actions: reason required, audited, insert-only log', () => {
-  it('extend a trial by 1–30 days; paying firms refused; firm’s own log names Gaskiya', async () => {
-    const { firm } = await h.newFirm();
+  it('extend a trial to a chosen day (tomorrow to 60 days); Admins emailed; paying firms refused', async () => {
+    const { firm, admin, adminEmail } = await h.newFirm();
+    const second = await h.join(admin, firm.slug, 'ADMIN', 'Second Admin');
+    const lawyer = await h.join(admin, firm.slug, 'LAWYER', 'Bola Lawyer');
     const c = await signIn();
     const path = `/ops/firms/${firm.id}/extend-trial`;
-    expect((await c.post(path, { days: 7 })).status).toBe(400); // no reason
-    expect((await c.post(path, { days: 31, reason: 'Asked for more time' })).status).toBe(400);
-    expect((await c.post(path, { days: 0, reason: 'Asked for more time' })).status).toBe(400);
-    const before = (await unscoped.firm.findUniqueOrThrow({ where: { id: firm.id } })).trialEndsAt;
-    const r = await c.post(path, { days: 7, reason: 'Asked for more time on a call' });
+    const today = lagosDateKey();
+    const reason = 'Waiting for Paystack live mode';
+    expect((await c.post(path, { endsOn: addDays(today, 30) })).status).toBe(400); // no reason
+    for (const endsOn of [today, addDays(today, -3), addDays(today, 61), '2027-02-30', 'soon']) {
+      const r = await c.post(path, { endsOn, reason });
+      expect(r.status, endsOn).toBe(400);
+    }
+    // Never earlier than it already runs: a new trial ends in 14 days.
+    const early = await c.post(path, { endsOn: addDays(today, 5), reason });
+    expect(early.status).toBe(400);
+    expect(early.body.error.fields.endsOn[0]).toMatch(/already runs to/);
+
+    const endsOn = addDays(today, 60);
+    const r = await c.post(path, { endsOn, reason });
     expect(r.status).toBe(200);
-    expect(new Date(r.body.trialEndsAt).getTime() - before.getTime()).toBe(7 * 86400_000);
+    // It works through the whole of that Lagos day, and shows as that day.
+    expect(r.body.trialEndsAt).toBe(
+      new Date(lagosInstant(addDays(endsOn, 1), '00:00').getTime() - 1).toISOString(),
+    );
+    expect(lagosDateKey(new Date(r.body.trialEndsAt))).toBe(endsOn);
     const entry = await unscoped.operatorAuditLog.findFirst({
       where: { action: 'ops.trial_extended', firmId: firm.id },
     });
-    expect(entry?.reason).toBe('Asked for more time on a call');
+    expect(entry?.reason).toBe(reason);
     expect(entry?.operatorName).toBe('Precious Ops');
+    expect(entry?.detail).toMatchObject({ endsOn });
     const firmLog = await unscoped.auditLog.findFirst({
       where: { firmId: firm.id, action: 'firm.trial_extended' },
     });
     expect(firmLog?.userName).toBe('Gaskiya');
 
+    // Every active Admin is told the new date; never the reason. Lawyers aren't emailed.
+    const mail = app.get(EmailService);
+    for (const to of [adminEmail, second.email]) {
+      const m = await waitForEmail(mail, to, 'billing.trial_extended');
+      expect(m?.subject).toContain(formatDateKey(endsOn));
+      expect(m?.text).not.toContain(reason);
+    }
+    expect(
+      mail.outbox.some((m) => m.to === lawyer.email && m.template === 'billing.trial_extended'),
+    ).toBe(false);
+
     await unscoped.firm.update({
       where: { id: firm.id },
       data: { subscriptionStatus: 'ACTIVE', plan: 'FIRM' },
     });
-    expect((await c.post(path, { days: 3, reason: 'Should not be allowed' })).status).toBe(409);
+    expect(
+      (await c.post(path, { endsOn: addDays(today, 10), reason: 'Should not be allowed' })).status,
+    ).toBe(409);
   });
 
   it('an expired firm that never paid goes back to its trial', async () => {
@@ -380,7 +417,7 @@ describe('actions: reason required, audited, insert-only log', () => {
     });
     const c = await signIn();
     const r = await c.post(`/ops/firms/${firm.id}/extend-trial`, {
-      days: 5,
+      endsOn: addDays(lagosDateKey(), 5),
       reason: 'Came back after the trial',
     });
     expect(r.status).toBe(200);

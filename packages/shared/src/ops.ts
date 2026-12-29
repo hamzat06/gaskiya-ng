@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { BillingPaymentKind, StoragePackStatus } from './billing.js';
 import { BillingInterval, Plan, Role, SubscriptionStatus } from './enums.js';
 import { StoragePackSize } from './plans.js';
+import { DateKey } from './dates.js';
 
 /**
  * Operator console (decided 28 Dec 2026): Gaskiya's own staff on ops.gaskiya.ng, separate from
@@ -568,10 +569,14 @@ export const OpsReason = z
 export const OpsFoundingBody = z.object({ on: z.boolean(), reason: OpsReason });
 export type OpsFoundingBody = z.input<typeof OpsFoundingBody>;
 
-export const OPS_MAX_TRIAL_EXTENSION_DAYS = 30;
+/**
+ * "Extend trial" (30 Dec 2026): the operator picks the new last day of the trial, a Lagos date
+ * from tomorrow to at most this many days from today. The trial runs to the end of that day.
+ */
+export const OPS_MAX_TRIAL_END_DAYS = 60;
 
 export const OpsExtendTrialBody = z.object({
-  days: z.coerce.number().int().min(1).max(OPS_MAX_TRIAL_EXTENSION_DAYS),
+  endsOn: DateKey,
   reason: OpsReason,
 });
 export type OpsExtendTrialBody = z.input<typeof OpsExtendTrialBody>;

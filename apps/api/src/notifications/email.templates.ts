@@ -235,20 +235,55 @@ export function foundingStepDownTemplate(p: {
   };
 }
 
-/** To a firm's Admins when the trial ends without a plan, or a paid plan ends. */
+/** What a trial email says while online payment isn't open (PAYMENTS_DRIVER=off). */
+const PAYMENTS_SOON =
+  "Paying online opens soon. Until then, reply to this email and we'll keep your trial going.";
+
+/**
+ * To a firm's Admins when the trial ends without a plan, or a paid plan ends. While online payment
+ * isn't open, it asks them to reply for more trial time instead of choosing a plan.
+ */
 export function subscriptionEndedTemplate(p: {
   firmName: string;
   trial: boolean;
   link: string;
+  paymentsOpen?: boolean;
 }): RenderedEmail {
   const what = p.trial ? 'free trial' : 'Gaskiya plan';
+  const open = p.paymentsOpen ?? true;
   return {
     template: 'billing.ended',
     subject: `${p.firmName}'s ${what} has ended`,
-    text: `Hello,\n\n${p.firmName}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.\n\nChoose a plan to carry on: ${p.link}`,
+    text: `Hello,\n\n${p.firmName}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.\n\n${open ? `Choose a plan to carry on: ${p.link}` : PAYMENTS_SOON}`,
     html: layout(
       `Your ${what} has ended`,
-      `<p>${esc(p.firmName)}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.</p><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Choose a plan</a></p>`,
+      `<p>${esc(p.firmName)}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.</p>${open ? `<p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Choose a plan</a></p>` : `<p>${esc(PAYMENTS_SOON)}</p>`}`,
+    ),
+  };
+}
+
+/** To a firm's Admins when Gaskiya extends their trial from the console (30 Dec 2026). */
+export function trialExtendedTemplate(p: {
+  firmName: string;
+  /** "Tue 19 Jan 2027": the last day of the trial. */
+  endsOn: string;
+  link: string;
+  paymentsOpen: boolean;
+}): RenderedEmail {
+  const next = p.paymentsOpen
+    ? `Choose a plan any time before then to keep everything working: ${p.link}`
+    : 'Paying online opens soon; we will let you know before your trial ends.';
+  return {
+    template: 'billing.trial_extended',
+    subject: `${p.firmName}'s free trial now runs to ${p.endsOn}`,
+    text: `Hello,\n\nWe've extended ${p.firmName}'s free trial on Gaskiya. Everything keeps working until the end of ${p.endsOn}.\n\n${next}`,
+    html: layout(
+      'Your free trial has been extended',
+      `<p>We've extended ${esc(p.firmName)}'s free trial on Gaskiya. Everything keeps working until the end of <strong>${esc(p.endsOn)}</strong>.</p>${
+        p.paymentsOpen
+          ? `<p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Choose a plan</a> any time before then to keep everything working.</p>`
+          : `<p>Paying online opens soon; we will let you know before your trial ends.</p>`
+      }`,
     ),
   };
 }
@@ -617,6 +652,8 @@ export function welcomeTipTemplate(p: {
   team: boolean;
   daysLeft: number;
   url: (path: string) => string;
+  /** False while online payment isn't open: no "choose a plan" line. */
+  paymentsOpen?: boolean;
 }): RenderedEmail {
   const footer = 'You get three short tips like this during your free trial.';
   const left = `${p.daysLeft} day${p.daysLeft === 1 ? '' : 's'}`;
@@ -644,7 +681,9 @@ export function welcomeTipTemplate(p: {
   return notice('onboarding.welcome-7', 'Tip: protect client files with two-step login', p.name, [
     'Turn on two-step login: after your password, Gaskiya asks for a code from an app on your phone, so a stolen password alone can’t open your files. Admins can require it for everyone.',
     `Set it up in Your account: ${p.url('/settings/account')}`,
-    `Your free trial has ${left} left. Choose a plan any time to keep everything working: ${p.url('/settings/billing')}`,
+    (p.paymentsOpen ?? true)
+      ? `Your free trial has ${left} left. Choose a plan any time to keep everything working: ${p.url('/settings/billing')}`
+      : `Your free trial has ${left} left. ${PAYMENTS_SOON}`,
     footer,
   ]);
 }

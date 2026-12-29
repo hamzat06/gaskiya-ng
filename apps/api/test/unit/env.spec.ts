@@ -42,7 +42,9 @@ describe('environment checks for staging and production', () => {
   });
 
   it.each([
-    [{ PAYSTACK_SECRET_KEY: undefined }, 'PAYMENTS_DRIVER'],
+    [{ PAYMENTS_DRIVER: 'fake' }, 'PAYMENTS_DRIVER'],
+    // A test key in production: Paystack's test cards would buy real plans.
+    [{ PAYSTACK_SECRET_KEY: 'sk_test_abc123' }, 'PAYSTACK_SECRET_KEY'],
     [{ STORAGE_DRIVER: 'local' }, 'STORAGE_DRIVER'],
     [{ EMAIL_DRIVER: 'log' }, 'EMAIL_DRIVER'],
     [{ COOKIE_SECURE: 'false' }, 'COOKIE_SECURE'],
@@ -52,6 +54,22 @@ describe('environment checks for staging and production', () => {
     [{ VIRUS_SCAN_DRIVER: 'off' }, 'VIRUS_SCAN_DRIVER'],
   ])('refuses to start with %o', (over, name) => {
     expect(() => validateEnv(production(over))).toThrow(name);
+  });
+
+  it('without a Paystack key, staging and production run with payments off (30 Dec 2026)', () => {
+    expect(validateEnv(production({ PAYSTACK_SECRET_KEY: undefined })).PAYMENTS_DRIVER).toBe('off');
+    expect(
+      validateEnv(production({ PAYSTACK_SECRET_KEY: undefined, NODE_ENV: 'staging' }))
+        .PAYMENTS_DRIVER,
+    ).toBe('off');
+    // Adding the live key is all it takes to turn payments on.
+    expect(validateEnv(production()).PAYMENTS_DRIVER).toBe('paystack');
+    // Staging takes test keys only.
+    expect(() => validateEnv(production({ NODE_ENV: 'staging' }))).toThrow('PAYSTACK_SECRET_KEY');
+    expect(
+      validateEnv(production({ NODE_ENV: 'staging', PAYSTACK_SECRET_KEY: 'sk_test_abc123' }))
+        .PAYMENTS_DRIVER,
+    ).toBe('paystack');
   });
 
   it('names variables, never values', () => {

@@ -36,6 +36,7 @@ export const CHECKS = [
   'firm-signin',
   'invoices',
   'founding',
+  'ops-extend-trial',
   'layout-boxes',
   'dashboard',
   'dashboard-install',

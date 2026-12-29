@@ -216,6 +216,7 @@ export class BillingService {
       billingEmail: sub?.billingEmail ?? null,
       seats,
       testMode: this.driver.testMode,
+      paymentsOpen: this.driver.name !== 'off',
     };
   }
 
@@ -1345,6 +1346,7 @@ export class BillingService {
             firmName: firm.name,
             trial: firm.subscriptionStatus === 'TRIAL',
             link: this.firmUrl(firm.slug, '/settings/billing'),
+            paymentsOpen: this.driver.name !== 'off',
           }),
           `billing-ended:${firm.id}:${firm.subscriptionStatus}:${(sub?.currentPeriodEnd ?? firm.trialEndsAt).toISOString()}`,
         );

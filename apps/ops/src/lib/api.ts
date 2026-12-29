@@ -67,6 +67,9 @@ export async function api<T>(
   return json as T;
 }
 
+/** The API's message; for a validation error, what each field needs (the console has no field highlights). */
 export function errorText(e: unknown, fallback = 'Something went wrong. Please try again.') {
-  return e instanceof ApiError ? e.message : fallback;
+  if (!(e instanceof ApiError)) return fallback;
+  const fields = Object.values(e.fields ?? {}).flat();
+  return fields.length ? fields.join(' ') : e.message;
 }

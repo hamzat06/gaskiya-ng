@@ -41,10 +41,11 @@ export interface VerifiedCharge {
 
 /**
  * The one place that talks to the payment provider (CLAUDE.md: outside services sit behind one
- * service each). Two drivers: Paystack, and a fake for tests and local runs without a key.
+ * service each). Three drivers: Paystack, a fake for tests and local runs without a key, and
+ * "off" while online payment isn't open (every call refused).
  */
 export interface PaymentsDriver {
-  readonly name: 'paystack' | 'fake';
+  readonly name: 'paystack' | 'fake' | 'off';
   readonly testMode: boolean;
   /**
    * The provider's recurring plan for this plan, interval and price tier (full, or founding at 50% or 25% off): the code

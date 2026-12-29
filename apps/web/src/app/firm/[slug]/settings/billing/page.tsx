@@ -83,6 +83,16 @@ function Billing() {
       {returned}
       {billing.error ? <Alert>{errorText(billing.error, 'Could not load billing.')}</Alert> : null}
       {billing.isLoading ? <ListSkeleton rows={3} /> : null}
+      {b && !b.paymentsOpen ? (
+        <Alert tone="info">
+          Paying online opens soon. Until then {firm.name} keeps working on its free trial, and we
+          can extend it: email{' '}
+          <a href="mailto:support@gaskiya.ng" className="font-medium underline">
+            support@gaskiya.ng
+          </a>
+          .
+        </Alert>
+      ) : null}
       {b ? (
         <>
           <CurrentPlan b={b} onChange={refresh} />
@@ -259,8 +269,9 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
           Free trial · ends {formatDate(b.trialEndsAt)} ({left} day{left === 1 ? '' : 's'} left)
         </p>
         <p className="text-sm text-muted-foreground">
-          Everything is unlocked during the trial. Choose a plan below at any time: if you pay now,
-          the plan starts when the trial ends, so you keep the days you have left.
+          {b.paymentsOpen
+            ? 'Everything is unlocked during the trial. Choose a plan below at any time: if you pay now, the plan starts when the trial ends, so you keep the days you have left.'
+            : 'Everything is unlocked during the trial.'}
         </p>
       </>
     );
@@ -272,7 +283,10 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
         </p>
         <p className="text-sm text-muted-foreground">
           Gaskiya is read-only: everyone can see cases, hearings and documents, but nothing can be
-          added or changed. Choose a plan below to carry on straight away.
+          added or changed.{' '}
+          {b.paymentsOpen
+            ? 'Choose a plan below to carry on straight away.'
+            : 'Email support@gaskiya.ng and we will reopen your trial.'}
         </p>
       </>
     );
@@ -568,6 +582,10 @@ function PlanCard({
         {current || isPending ? (
           <Button variant="outline" className="w-full" disabled>
             {current ? 'Current plan' : 'Starts at renewal'}
+          </Button>
+        ) : !b.paymentsOpen ? (
+          <Button variant="outline" className="w-full" disabled>
+            Paying online opens soon
           </Button>
         ) : (
           <Button

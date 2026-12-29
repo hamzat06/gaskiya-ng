@@ -2,6 +2,7 @@ import { Injectable, Optional } from '@nestjs/common';
 import { env } from '../config/env.js';
 import { InspectorService } from '../inspector/inspector.service.js';
 import { FakePaymentsDriver } from './fake.driver.js';
+import { OffPaymentsDriver } from './off.driver.js';
 import type { PaymentsDriver } from './payments.types.js';
 import { PaystackDriver } from './paystack.driver.js';
 import { logPlanCodeSources } from './plan-code-source.js';
@@ -31,8 +32,15 @@ export class PaymentsService {
                 },
               ),
           )
-        : new FakePaymentsDriver();
+        : e.PAYMENTS_DRIVER === 'off'
+          ? new OffPaymentsDriver()
+          : new FakePaymentsDriver();
     if (e.PAYMENTS_DRIVER === 'paystack' || e.NODE_ENV !== 'test') logPlanCodeSources();
+  }
+
+  /** False while online payment isn't open (PAYMENTS_DRIVER=off). */
+  get open(): boolean {
+    return this.driver.name !== 'off';
   }
 
   get fake(): FakePaymentsDriver | null {

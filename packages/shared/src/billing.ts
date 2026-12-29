@@ -257,6 +257,11 @@ export const BillingSummary = z.object({
   seats: z.object({ used: z.number().int(), limit: z.number().int().nullable() }),
   /** Paystack test mode: no real money moves. Shown as a badge. */
   testMode: z.boolean(),
+  /**
+   * False while online payment isn't open (PAYMENTS_DRIVER=off: production before Paystack live
+   * mode is approved, 30 Dec 2026). The page says so instead of offering a checkout.
+   */
+  paymentsOpen: z.boolean(),
 });
 export type BillingSummary = z.infer<typeof BillingSummary>;
 
