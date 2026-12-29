@@ -15,6 +15,7 @@ import { runAsFirm } from '../../src/common/context/request-context.js';
 import type { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, uniq } from '../helpers/firms.js';
+import { env } from '../../src/config/env.js';
 
 let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
@@ -87,7 +88,9 @@ describe('Uploading documents', () => {
     const row = await unscoped.document.findUniqueOrThrow({ where: { id: doc.id } });
     expect(row.storageKey).toMatch(new RegExp(`^${firm.id}/${kase.id}/[0-9a-f-]{36}$`));
     expect(row.storageKey).not.toContain('claim');
-    expect((await stat(resolve('.storage-test', row.storageKey))).size).toBe(pdf.data.length);
+    expect((await stat(resolve(env().STORAGE_LOCAL_DIR, row.storageKey))).size).toBe(
+      pdf.data.length,
+    );
 
     const list = (await lawyer.person.get(`/cases/${kase.id}/documents`)).body.documents;
     expect(list.map((d: { id: string }) => d.id)).toEqual([doc.id]);
@@ -356,7 +359,7 @@ describe('Documents in trash', () => {
     });
     const key = (id: string) => keys.find((k) => k.id === id)!.storageKey;
     const exists = (k: string) =>
-      stat(resolve('.storage-test', k)).then(
+      stat(resolve(env().STORAGE_LOCAL_DIR, k)).then(
         () => true,
         () => false,
       );

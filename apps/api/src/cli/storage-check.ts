@@ -1,6 +1,6 @@
 import 'dotenv/config';
 import { Queue } from 'bullmq';
-import { env } from '../config/env.js';
+import { redisPrefix } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 
@@ -13,7 +13,7 @@ async function main() {
   const dryRun = !process.argv.includes('--delete');
   const queue = new Queue(QUEUES.storage, {
     connection: redisConnection(),
-    prefix: env().NODE_ENV === 'test' ? 'gaskiya-test' : 'gaskiya',
+    prefix: redisPrefix(),
   });
   try {
     await queue.add('storage-reconcile', { dryRun }, { jobId: `storage-check-${Date.now()}` });

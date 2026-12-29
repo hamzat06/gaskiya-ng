@@ -4,18 +4,17 @@ import { assertDevOrTest } from '../../src/config/dev-only.js';
 import { EmailService } from '../../src/notifications/email.service.js';
 import { Client } from './client.js';
 import { unscoped } from './db.js';
+import { waitForEmail } from './mail.js';
 
 export const PASSWORD = 'correct horse battery';
 let n = 0;
 export const uniq = (label: string) => `${label}${Date.now() % 1_000_000}${++n}`;
-const settle = () => new Promise((r) => setTimeout(r, 60));
 
 /** Sign-up and invite helpers over the real HTTP API, for feature specs. */
 export function firmHelpers(app: INestApplication) {
   assertDevOrTest('test firms and accounts');
   const email = app.get(EmailService);
-  const latest = (to: string, template: string) =>
-    [...email.outbox].reverse().find((m) => m.to === to && m.template === template);
+  const latest = (to: string, template: string) => waitForEmail(email, to, template);
 
   /** A verified Admin of a new firm, ready to call the firm's API. */
   async function newFirm(type: 'FIRM' | 'SOLO' = 'FIRM') {
@@ -43,8 +42,7 @@ export function firmHelpers(app: INestApplication) {
           };
     const admin = new Client(app);
     expect((await admin.post('/auth/signup', body)).status).toBe(200);
-    await settle();
-    const code = latest(body.email, 'auth.verify-email')?.text.match(/\b(\d{6})\b/)?.[1];
+    const code = (await latest(body.email, 'auth.verify-email'))?.text.match(/\b(\d{6})\b/)?.[1];
     expect((await admin.post('/auth/verify-email', { code })).status).toBe(200);
     admin.forFirm(s);
     const firm = await unscoped.firm.findUniqueOrThrow({ where: { slug: s } });
@@ -63,8 +61,9 @@ export function firmHelpers(app: INestApplication) {
   ) {
     const to = `${uniq('person')}@example.ng`;
     expect((await admin.post('/invites', { email: to, role })).status).toBe(201);
-    await settle();
-    const token = latest(to, 'invites.invite')?.text.match(/\/invite#([A-Za-z0-9_-]{43})/)?.[1];
+    const token = (await latest(to, 'invites.invite'))?.text.match(
+      /\/invite#([A-Za-z0-9_-]{43})/,
+    )?.[1];
     const person = new Client(app);
     const res = await person.post('/invites/accept-new', {
       token,

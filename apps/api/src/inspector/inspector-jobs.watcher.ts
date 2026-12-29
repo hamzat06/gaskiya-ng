@@ -1,6 +1,6 @@
 import { Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { Job, Queue, QueueEvents } from 'bullmq';
-import { env } from '../config/env.js';
+import { redisPrefix } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 import { QUEUES } from '../jobs/queues.js';
 import { InspectorService } from './inspector.service.js';
@@ -18,7 +18,7 @@ export class InspectorJobsWatcher implements OnModuleInit, OnModuleDestroy {
 
   async onModuleInit() {
     if (!this.inspector.enabled) return;
-    const prefix = env().NODE_ENV === 'test' ? 'gaskiya-test' : 'gaskiya';
+    const prefix = redisPrefix();
     for (const name of Object.values(QUEUES)) {
       const connection = redisConnection();
       const events = new QueueEvents(name, { connection, prefix });

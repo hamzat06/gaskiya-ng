@@ -9,6 +9,7 @@ import { EmailService } from '../../src/notifications/email.service.js';
 import { RedisService } from '../../src/redis/redis.service.js';
 import { Client, jwtPayload, parseSetCookie } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
+import { redisPrefix } from '../../src/config/env.js';
 
 let app: INestApplication;
 let email: EmailService;
@@ -77,8 +78,8 @@ beforeAll(async () => {
   email = app.get(EmailService);
   await resetDatabase();
   const redis = app.get(RedisService).client;
-  const keys = await redis.keys('gaskiya-test:*');
-  if (keys.length) await redis.del(...keys.map((k) => k.replace(/^gaskiya-test:/, '')));
+  const keys = await redis.keys(`${redisPrefix()}:*`);
+  if (keys.length) await redis.del(...keys.map((k) => k.slice(redisPrefix().length + 1)));
 });
 
 afterAll(async () => {

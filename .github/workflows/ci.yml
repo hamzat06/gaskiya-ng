@@ -34,9 +34,15 @@ jobs:
         run: scripts/check.sh
 
   api-tests:
-    name: API tests
+    # The suite in 3 parts at once, each running 2 test files side by side (one database copy
+    # per worker: apps/api/test/helpers/workers.ts).
+    name: API tests (${{ matrix.shard }}/3)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -91,4 +97,6 @@ jobs:
           pnpm --filter @gaskiya/api db:generate
           pnpm build:shared
       - name: API tests (migrations run first)
-        run: pnpm --filter @gaskiya/api exec vitest run
+        run: pnpm --filter @gaskiya/api exec vitest run --shard=${{ matrix.shard }}/3
+        env:
+          TEST_WORKERS: '2'

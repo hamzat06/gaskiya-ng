@@ -32,7 +32,7 @@ import { Queue, type Job } from 'bullmq';
 import type { z } from 'zod';
 import type { OpsAuditQuery, OpsEnquiriesQuery, OpsFirmsQuery } from '@gaskiya/shared';
 import { Errors } from '../common/http/app-error.js';
-import { env } from '../config/env.js';
+import { redisPrefix } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 import { MetricsService } from '../metrics/metrics.service.js';
 import { SIGN_IN_ACTION, WORK_ACTIONS, workWhere } from '../metrics/work-actions.js';
@@ -121,7 +121,7 @@ export class OpsReadService implements OnModuleDestroy {
     private readonly emailUsage: EmailUsageService,
     private readonly metricsService: MetricsService,
   ) {
-    const prefix = env().NODE_ENV === 'test' ? 'gaskiya-test' : 'gaskiya';
+    const prefix = redisPrefix();
     this.queues = Object.values(QUEUES).map(
       (name) => new Queue(name, { connection: redisConnection(), prefix }),
     );

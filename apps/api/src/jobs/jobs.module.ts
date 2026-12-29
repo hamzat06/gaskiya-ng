@@ -1,6 +1,6 @@
 import { BullModule } from '@nestjs/bullmq';
 import { Module } from '@nestjs/common';
-import { env } from '../config/env.js';
+import { env, redisPrefix } from '../config/env.js';
 import { DEFAULT_JOB_OPTIONS, QUEUES } from './queues.js';
 import { SystemProcessor } from './system.processor.js';
 
@@ -23,7 +23,7 @@ export function redisConnection() {
   imports: [
     BullModule.forRoot({
       connection: redisConnection(),
-      prefix: env().NODE_ENV === 'test' ? 'gaskiya-test' : 'gaskiya',
+      prefix: redisPrefix(),
       defaultJobOptions: DEFAULT_JOB_OPTIONS,
     }),
     BullModule.registerQueue({ name: QUEUES.system }),

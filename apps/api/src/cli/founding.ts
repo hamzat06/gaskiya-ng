@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import { Queue } from 'bullmq';
 import { FoundingError, markFounding, unmarkFounding } from '../billing/founding.js';
-import { env } from '../config/env.js';
+import { env, redisPrefix } from '../config/env.js';
 import { redisConnection } from '../jobs/jobs.module.js';
 import { DEFAULT_JOB_OPTIONS, QUEUES } from '../jobs/queues.js';
 import { createBaseClient } from '../prisma/prisma.factory.js';
@@ -28,7 +28,7 @@ async function main() {
     }
     const queue = new Queue(QUEUES.billing, {
       connection: redisConnection(),
-      prefix: 'gaskiya',
+      prefix: redisPrefix(),
       defaultJobOptions: DEFAULT_JOB_OPTIONS,
     });
     await queue.add('billing-reprice', { firmId: r.firmId });

@@ -26,6 +26,14 @@ const Env = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   DATABASE_URL: z.url(),
   REDIS_URL: z.url(),
+  /**
+   * Prefix for every Redis key and BullMQ queue. Leave unset: "gaskiya" (or "gaskiya-test" in
+   * tests). The test runner sets one per worker so parallel test files never share keys or jobs.
+   */
+  REDIS_PREFIX: z
+    .string()
+    .regex(/^[a-z0-9-]+$/)
+    .optional(),
   APP_BASE_DOMAIN: z.string().min(3).default('gaskiya.ng'),
   /** Where people open the web app, for links in emails, e.g. https://gaskiya.ng */
   WEB_BASE_URL: z.url().default('https://gaskiya.ng'),
@@ -191,6 +199,12 @@ let cached: Env | undefined;
 export function env(): Env {
   cached ??= validateEnv(process.env);
   return cached;
+}
+
+/** The Redis key and BullMQ prefix (REDIS_PREFIX, else "gaskiya", or "gaskiya-test" in tests). */
+export function redisPrefix(): string {
+  const e = env();
+  return e.REDIS_PREFIX ?? (e.NODE_ENV === 'test' ? 'gaskiya-test' : 'gaskiya');
 }
 
 /** Parses and cross-checks a set of variables. Throws naming the variables, never their values. */

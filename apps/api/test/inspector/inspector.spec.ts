@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import { QueueEvents, type Queue } from 'bullmq';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { redisPrefix } from '../../src/config/env.js';
 
 // The inspector is off in tests unless switched on; these must be set before the app is imported.
 const TOKEN = 'inspector-test-token-0123456789';
@@ -103,7 +104,7 @@ describe('Inspector recording', () => {
     const queue = app.get<Queue>(getQueueToken(QUEUES.system));
     const events = new QueueEvents(QUEUES.system, {
       connection: redisConnection(),
-      prefix: 'gaskiya-test',
+      prefix: redisPrefix(),
     });
     await events.waitUntilReady();
     const job = await queue.add(
@@ -187,7 +188,12 @@ describe('Inspector access', () => {
     const { devMailbox } = await import('../../src/inspector/dev-mailbox.js');
     await app.get(EmailService).send({
       to: 'someone@example.ng',
-      email: { template: 'auth.verify-email', subject: 'Your code', text: '482913 is your Gaskiya code', html: '' },
+      email: {
+        template: 'auth.verify-email',
+        subject: 'Your code',
+        text: '482913 is your Gaskiya code',
+        html: '',
+      },
     });
     const res = await request(app.getHttpServer()).get('/inspector/api/mail').set(auth);
     expect(res.status).toBe(200);

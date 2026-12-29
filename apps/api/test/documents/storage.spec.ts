@@ -18,6 +18,7 @@ import { StorageService } from '../../src/storage/storage.service.js';
 import type { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, uniq } from '../helpers/firms.js';
+import { env } from '../../src/config/env.js';
 
 let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
@@ -66,7 +67,7 @@ async function upload(c: Client, caseId: string, file = pdf, docType = 'PROCESS'
 const keyOf = async (id: string) =>
   (await unscoped.document.findUniqueOrThrow({ where: { id } })).storageKey;
 const exists = (key: string) =>
-  stat(resolve('.storage-test', key)).then(
+  stat(resolve(env().STORAGE_LOCAL_DIR, key)).then(
     () => true,
     () => false,
   );
@@ -474,7 +475,7 @@ describe('Orphans: upload intents, retried cleanup, the weekly storage check', (
   const DAY = 864e5;
   const age = async (key: string, days: number) => {
     const t = new Date(Date.now() - days * DAY);
-    await utimes(resolve('.storage-test', key), t, t);
+    await utimes(resolve(env().STORAGE_LOCAL_DIR, key), t, t);
   };
 
   it('a failed cleanup delete is retried by a job, not ignored', async () => {

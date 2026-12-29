@@ -132,6 +132,9 @@ gaskiya-ng/
   documents, hearings).
 - Auth tests: verification enforced, invite flow, refresh-token reuse detection, generic login errors.
 - Use a separate test database. Never run tests against production.
+- Test files run in parallel (4 workers locally, `TEST_WORKERS` to change; CI: 3 shards × 2). Each worker has its own
+  copy of the test database (`<name>_w<N>_test`), Redis prefix and file folder (`test/helpers/workers.ts`). Wait for an
+  email with `waitForEmail` (test/helpers/mail.ts), not a fixed sleep; keep a fixed wait only to show nothing was sent.
 - Browser checks run against their own database (`pnpm dev:e2e`, `gaskiya_e2e_test`), never the developer's
   database and never the API tests' one (it is emptied on every run). `GET /health` shows `databaseName` in
   development and test; check it before a browser run.

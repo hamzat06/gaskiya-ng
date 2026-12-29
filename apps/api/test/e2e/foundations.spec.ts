@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { redisConnection } from '../../src/jobs/jobs.module.js';
 import { QUEUES } from '../../src/jobs/queues.js';
+import { redisPrefix } from '../../src/config/env.js';
 
 let app: INestApplication;
 let queue: Queue;
@@ -20,7 +21,7 @@ beforeAll(async () => {
   queue = app.get<Queue>(getQueueToken(QUEUES.system));
   events = new QueueEvents(QUEUES.system, {
     connection: redisConnection(),
-    prefix: 'gaskiya-test',
+    prefix: redisPrefix(),
   });
   await events.waitUntilReady();
   await queue.obliterate({ force: true });
