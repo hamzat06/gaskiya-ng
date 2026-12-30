@@ -189,3 +189,15 @@ OPS_API_URL (the private ops-api address), OPS_PROXY_SECRET (same value as ops-a
 - Web: Railway or Vercel, whichever passes the day-1 wildcard subdomain + SSL test.
 - Nightly `pg_dump` job encrypts the dump with age and copies it to its own private R2 bucket (EU) under `db/`;
   a 14-day bucket lock keeps each one, and pruning removes them after 15 days.
+- Staging first, then production (decided 30 Dec 2026; docs/RUNBOOK.md): Railway projects `gaskiya-staging`
+  (`*.staging.gaskiya.ng`, Paystack test key) and `gaskiya-production` (trials only, `PAYMENTS_DRIVER=off`, until
+  Paystack live is approved), every service in EU West.
+
+### Railway CLI rules
+
+- Never run anything that prints secret values (`railway variables`, env dumps, `printenv`, `cat` of a `.env`).
+  Check whether a variable is set by name only.
+- Staging: you may run commands directly.
+- Production: propose each command and wait for the user's yes. Never run destructive commands (delete, reset,
+  drop, restore over production) at all; give the user the steps.
+- The backup private key (age) stays with the user and never goes on Railway.
