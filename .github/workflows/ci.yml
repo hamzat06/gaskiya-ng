@@ -1,5 +1,7 @@
-# Typecheck, lint and the API test suite on every push and pull request to main.
-# Browser checks stay local for now. Secrets here are CI-only placeholders, not real keys.
+# Typecheck, lint and the API test suite on every push and pull request to main. The browser
+# checks (e2e/) run on pushes to main and by hand (Actions → CI → Run workflow), never on pull
+# requests. Secrets here are CI-only placeholders, not real keys, except the one repository secret
+# E2E_PAYSTACK_TEST_SECRET_KEY (a Paystack TEST key; the browser checks hand off to its checkout).
 name: CI
 
 on:
@@ -7,6 +9,7 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -107,3 +110,99 @@ jobs:
         run: pnpm --filter @gaskiya/api exec vitest run --shard=${{ matrix.shard }}/3
         env:
           TEST_WORKERS: '2'
+
+  e2e:
+    # The full browser run (pnpm e2e) against the e2e stack (pnpm dev:e2e), on the same local
+    # services as a developer's machine: docker-compose.yml (Postgres 5433, Redis 6380, Garage)
+    # and ClamAV. Every check, every time: a failure uploads the logs and screenshots.
+    name: Browser checks
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://gaskiya:gaskiya@localhost:5433/gaskiya
+      TEST_DATABASE_URL: postgresql://gaskiya:gaskiya@localhost:5433/gaskiya_test
+      REDIS_URL: redis://localhost:6380
+      JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
+      COOKIE_SECURE: 'true'
+      EMAIL_DRIVER: log
+      SMS_DRIVER: log
+      WHATSAPP_DRIVER: log
+      VIRUS_SCAN_DRIVER: clamav
+      CLAMAV_HOST: 127.0.0.1
+      CLAMAV_PORT: '3310'
+      BACKUP_DRIVER: 'off'
+      OPS_ENABLED: 'true'
+      OPS_JWT_SECRET: ci-only-ops-jwt-secret-not-used-anywhere-else
+      OPS_PROXY_SECRET: ci-only-ops-proxy-secret-not-used-anywhere-else
+      PAYSTACK_SECRET_KEY: ${{ secrets.E2E_PAYSTACK_TEST_SECRET_KEY }}
+    steps:
+      - name: Needs the Paystack test key
+        run: |
+          case "$PAYSTACK_SECRET_KEY" in
+            sk_test_*) ;;
+            *) echo "::error::Add the repository secret E2E_PAYSTACK_TEST_SECRET_KEY (a Paystack sk_test_ key)"; exit 1 ;;
+          esac
+      - uses: actions/checkout@v4
+      - name: Start ClamAV (it loads its virus database for a few minutes)
+        run: docker run -d --name clamav -p 127.0.0.1:3310:3310 clamav/clamav-debian:stable
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Generate the Prisma client
+        run: pnpm --filter @gaskiya/api db:generate
+      - name: Browser (Playwright's Chromium and its system libraries)
+        run: pnpm --filter @gaskiya/e2e exec playwright install --with-deps chromium
+      - name: Push keys for this run only
+        run: |
+          keys=$(pnpm --filter @gaskiya/api exec web-push generate-vapid-keys --json)
+          private=$(echo "$keys" | node -p 'JSON.parse(require("fs").readFileSync(0)).privateKey')
+          echo "::add-mask::$private"
+          {
+            echo "PUSH_DRIVER=webpush"
+            echo "WEB_PUSH_SUBJECT=mailto:ci@example.test"
+            echo "WEB_PUSH_PUBLIC_KEY=$(echo "$keys" | node -p 'JSON.parse(require("fs").readFileSync(0)).publicKey')"
+            echo "WEB_PUSH_PRIVATE_KEY=$private"
+          } >> "$GITHUB_ENV"
+      - name: Start the e2e stack
+        # The stack reads apps/api/.env; here every setting comes from the job, so it is empty.
+        # Chromium resolves any *.localhost name itself; /etc/hosts covers Node and curl.
+        run: |
+          for h in gaskiya-e2e.localhost api.gaskiya-e2e.localhost ops.gaskiya-e2e.localhost demo-chambers.gaskiya-e2e.localhost; do
+            echo "127.0.0.1 $h" | sudo tee -a /etc/hosts > /dev/null
+          done
+          touch apps/api/.env
+          nohup pnpm dev:e2e > e2e-stack.out 2>&1 &
+          for i in $(seq 1 180); do
+            if curl -fsS http://api.gaskiya-e2e.localhost:4200/health 2>/dev/null | grep -q '"gaskiya_e2e_test"' \
+              && curl -fsS -o /dev/null http://gaskiya-e2e.localhost:3200/login \
+              && curl -fsS -o /dev/null http://ops.gaskiya-e2e.localhost:3300/; then
+              echo "Stack up after $((i * 5))s"; exit 0
+            fi
+            sleep 5
+          done
+          tail -n 80 e2e-stack.out; exit 1
+      - name: Wait for ClamAV
+        run: |
+          for i in $(seq 1 120); do
+            if [ "$(printf 'zPING\0' | nc -w 3 127.0.0.1 3310 | tr -d '\0')" = PONG ]; then exit 0; fi
+            sleep 5
+          done
+          docker logs --tail 50 clamav; exit 1
+      - name: Browser checks
+        run: pnpm e2e
+      - name: Keep the logs and screenshots
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-output
+          path: |
+            e2e/.output/logs
+            e2e/.output/shots
+            e2e-stack.out
+          retention-days: 7

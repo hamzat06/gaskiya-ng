@@ -31,6 +31,16 @@ run never changes committed files.
 **Layout sweep** (not a check): `node e2e/sweep.mjs <folder> [page ...]` saves the main pages at
 390, 768, 1024, 1180, 1280 and 1440 px to `e2e/.output/sweep/<folder>/`.
 
+## In CI
+
+`.github/workflows/ci.yml`, job "Browser checks": every check on each push to `main` and by hand
+(Actions → CI → Run workflow), never on pull requests. It runs the same stack as here
+(docker-compose.yml, Garage, ClamAV, `pnpm dev:e2e`) with CI-only placeholder secrets, plus one
+repository secret, `E2E_PAYSTACK_TEST_SECRET_KEY` (a Paystack `sk_test_` key: day8a and founding
+check the hand-off to Paystack's test checkout). Without it the job stops at its first step and
+says so. On a failure it keeps `e2e/.output/logs`, the screenshots and the stack's output as the
+`e2e-output` artifact for 7 days.
+
 ## Only the e2e database, ever
 
 A check may only touch a database whose name ends in `_e2e_test`. Three things make sure of it:
