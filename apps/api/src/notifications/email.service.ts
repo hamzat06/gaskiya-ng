@@ -24,6 +24,8 @@ export interface SentMessage {
   template: string;
   subject: string;
   text: string;
+  /** Where replies go (the email's own Reply-To, else EMAIL_REPLY_TO), for tests. */
+  replyTo: string;
   /** Attachment file names, for tests. */
   attachments?: string[];
 }
@@ -73,6 +75,7 @@ export class EmailService {
     if (this.driver === 'log') {
       this.outbox.push({
         to,
+        replyTo: email.replyTo ?? env().EMAIL_REPLY_TO,
         template: email.template,
         subject: email.subject,
         text: email.text,

@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, FOUNDING_DISCOUNT, MAX_FOUNDING_FIRMS } from '@gaskiya/shared';
+import { CONTACTS, FOUNDING_DISCOUNT, MAX_FOUNDING_FIRMS } from '@gaskiya/shared';
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
 
@@ -29,7 +29,7 @@ export function FoundingBand({ placesLeft }: { placesLeft: number | null }) {
         </p>
       </div>
       <a
-        href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Founding firm place')}`}
+        href={`mailto:${CONTACTS.hello}?subject=${encodeURIComponent('Founding firm place')}`}
         className="inline-flex min-h-11 shrink-0 items-center justify-center rounded-lg border border-border-strong px-5 text-sm font-medium text-emerald-strong hover:bg-muted"
       >
         Ask us

@@ -13,7 +13,7 @@ const vapid = await vi.hoisted(async () => {
   const keys = generateVAPIDKeys();
   process.env.WEB_PUSH_PUBLIC_KEY = keys.publicKey;
   process.env.WEB_PUSH_PRIVATE_KEY = keys.privateKey;
-  process.env.WEB_PUSH_SUBJECT = 'mailto:test@gaskiya.ng';
+  process.env.WEB_PUSH_SUBJECT = 'mailto:test@example.test';
   return keys;
 });
 import { AppModule } from '../../src/app.module.js';

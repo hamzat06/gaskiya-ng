@@ -1,4 +1,4 @@
-import { MAX_ACCOUNTS, SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS, MAX_ACCOUNTS } from '@gaskiya/shared';
 import type { Metadata } from 'next';
 import { HelpArticle } from '@/components/marketing/help-page';
 
@@ -147,8 +147,8 @@ export default function AccountsAndFirmsHelp() {
 
       <h2>Still stuck?</h2>
       <p>
-        Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a> and tell us which firm and
-        email address it&apos;s about. Never send your password: we will never ask for it.
+        Email <a href={`mailto:${CONTACTS.support}`}>{CONTACTS.support}</a> and tell us which firm
+        and email address it&apos;s about. Never send your password: we will never ask for it.
       </p>
     </HelpArticle>
   );

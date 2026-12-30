@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS } from '@gaskiya/shared';
 import { Check } from 'lucide-react';
 import { TalkToUsButton } from './talk-to-us-button';
 
@@ -63,10 +63,10 @@ export function EnterpriseBand({
           <p className="text-sm text-ivory/80">
             or email{' '}
             <a
-              href={`mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent('Gaskiya Enterprise')}`}
+              href={`mailto:${CONTACTS.hello}?subject=${encodeURIComponent('Gaskiya Enterprise')}`}
               className="font-medium text-ivory underline underline-offset-4"
             >
-              {CONTACT_EMAIL}
+              {CONTACTS.hello}
             </a>
           </p>
         </div>

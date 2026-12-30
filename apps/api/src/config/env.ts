@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { CONTACTS, SENDING_FROM } from '@gaskiya/shared';
 import { z } from 'zod';
 import {
   ALL_PACK_KEYS,
@@ -82,9 +83,16 @@ const Env = z.object({
     .transform((v) => v === 'true'),
   EMAIL_DRIVER: z.enum(['log', 'resend']).default('log'),
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default('Gaskiya <no-reply@gaskiya.ng>'),
-  /** Replies to any Gaskiya email go here, not to no-reply@. */
-  EMAIL_REPLY_TO: z.string().default('Gaskiya Support <support@gaskiya.ng>'),
+  /** Resend's verified sending subdomain, apart from Zoho's gaskiya.ng (packages/shared contacts). */
+  EMAIL_FROM: z
+    .string()
+    .optional()
+    .transform((v) => v || SENDING_FROM),
+  /** Replies to account emails go here; billing and firm-to-client emails set their own. */
+  EMAIL_REPLY_TO: z
+    .string()
+    .optional()
+    .transform((v) => v || `Gaskiya Support <${CONTACTS.support}>`),
   /**
    * Virus scanning of uploads. `clamav` sends each file to a clamd daemon (CLAMAV_HOST:PORT)
    * before it can be opened. `off` (local dev, tests) marks uploads NOT_SCANNED. Required on

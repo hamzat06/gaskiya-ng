@@ -10,6 +10,7 @@ import { RedisService } from '../../src/redis/redis.service.js';
 import { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, uniq } from '../helpers/firms.js';
+import { expectRepliesToFirm } from '../helpers/mail.js';
 
 /** SPEC "Case update link for clients" (built 28 Dec 2026). */
 let app: INestApplication;
@@ -213,6 +214,7 @@ describe('Case update link: the client’s page', () => {
     expect(sent.body.sentTo).toMatch(/^c\*\*\*@example\.ng$/);
     const mail = lastTo(s.to, 'client.case-link-code')!;
     expect(mail.text).toContain(ANTI_PHISHING_LINE);
+    await expectRepliesToFirm(mail);
 
     const view = await pub().post('/case-link/view', { token, code: codeFor(s.to) });
     expect(view.status).toBe(200);
@@ -321,6 +323,7 @@ describe('Case update link: the client’s page', () => {
     const third = tokenOf(sent.body.url);
     const mail = lastTo(s.to, 'client.case-link')!;
     expect(mail.text).toContain(third);
+    await expectRepliesToFirm(mail);
     expect(mail.text).toContain(ANTI_PHISHING_LINE);
     expect(mail.text).not.toContain(SECRET);
     expect((await pub().post('/case-link/code', { token: second })).status).toBe(404);
@@ -380,7 +383,11 @@ describe('Case update link: the client’s page', () => {
       clientTitle: 'Your land matter',
       url: 'https://gaskiya.ng/case-update#x',
     });
-    const code = caseLinkCodeTemplate({ firmName: 'Okafor & Co', code: '123456' });
+    const code = caseLinkCodeTemplate({
+      firmName: 'Okafor & Co',
+      firmEmail: 'info@okafor.ng',
+      code: '123456',
+    });
     for (const m of [link, code]) {
       expect(m.text).toContain(ANTI_PHISHING_LINE);
       expect(m.html).toContain(ANTI_PHISHING_LINE);

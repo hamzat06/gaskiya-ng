@@ -8,6 +8,7 @@ import { ClientUpdatesService } from '../../src/hearings/client-updates.service.
 import { EmailService } from '../../src/notifications/email.service.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, uniq } from '../helpers/firms.js';
+import { expectRepliesToFirm } from '../helpers/mail.js';
 
 /** "Tell the client" (decided 28 Dec 2026): firm switch, who can send, client consent. */
 let app: INestApplication;
@@ -115,6 +116,7 @@ describe('Tell the client', () => {
       `${s.firm.name}: Your matter ${s.title} is next in court on ${formatDateKey(s.day)} at 10:00 am for mention.`,
     );
     expect(mail[0]!.subject).toBe(`${s.firm.name}: update on your matter`);
+    await expectRepliesToFirm(mail[0]);
     expect(mail[0]!.text).not.toContain('Privileged');
 
     const hearing = (await s.admin.get(`/cases/${s.caseId}/hearings`)).body.hearings.find(

@@ -122,9 +122,10 @@ private key (`AGE-SECRET-KEY-1…`).
 
 ## A3. Resend (Owner)
 
-Add the domain `staging.gaskiya.ng` (its own sending subdomain, so staging mail never affects
-production's reputation). Add the SPF, DKIM and return-path records it shows to DNS and wait for
-"Verified". Make a sending-only API key for it.
+Add the domain `mail.staging.gaskiya.ng` (its own sending subdomain, so staging mail never affects
+production's reputation). Add the DKIM, SPF and return-path records Resend shows (they sit under
+`mail.staging`, never on the root, so they can't clash with Zoho) and wait for "Verified". Make a
+sending-only API key for it. `EMAIL_FROM=Gaskiya Staging <notifications@mail.staging.gaskiya.ng>`.
 
 ## A4. Railway project `gaskiya-staging` (Owner creates it and links Claude; then Claude)
 
@@ -169,15 +170,14 @@ WEB_BASE_URL=https://staging.gaskiya.ng
 WEB_ORIGIN_PATTERN=^https://([a-z0-9-]+\.)?staging\.gaskiya\.ng$
 EMAIL_DRIVER=resend
 RESEND_API_KEY                                                    (A3, you)
-EMAIL_FROM=Gaskiya Staging <no-reply@staging.gaskiya.ng>
-EMAIL_REPLY_TO=Gaskiya Support <support@gaskiya.ng>
+EMAIL_FROM=Gaskiya Staging <notifications@mail.staging.gaskiya.ng>
 EMAIL_DAILY_LIMIT=100
 SMS_DRIVER=log
 WHATSAPP_DRIVER=log
 SMS_ALLOWED_NUMBERS                                               (your own numbers, for later)
 PUSH_DRIVER=webpush
 WEB_PUSH_PUBLIC_KEY, WEB_PUSH_PRIVATE_KEY                         (A2, you)
-WEB_PUSH_SUBJECT=mailto:support@gaskiya.ng
+WEB_PUSH_SUBJECT=mailto:admin@gaskiya.ng
 PAYMENTS_DRIVER=paystack
 PAYSTACK_SECRET_KEY                                               (sk_test_ only, you)
 STORAGE_DRIVER=s3
@@ -340,8 +340,22 @@ A fresh set from A2: none is shared with staging. A new backup key:
 
 ## B3. Resend (Owner)
 
-Verify `gaskiya.ng` itself; `EMAIL_FROM=Gaskiya <no-reply@gaskiya.ng>`. Set `EMAIL_DAILY_LIMIT`
-to your plan's limit.
+Mail for people (Zoho) and mail the app sends (Resend) live on different names, so they never clash
+(CLAUDE.md "Email addresses"):
+
+| Name | Record | For |
+| --- | --- | --- |
+| `gaskiya.ng` | MX (Zoho's, as its console shows) | the Zoho mailbox and its aliases |
+| `gaskiya.ng` | TXT `v=spf1 include:zoho.com ~all` (use the exact value Zoho's console gives) | the **only** SPF record on the root |
+| `<selector>._domainkey.gaskiya.ng` | TXT (Zoho's DKIM, from its console) | Zoho's signatures |
+| `resend._domainkey.mail.gaskiya.ng` | TXT (Resend's DKIM) | Resend's signatures |
+| `send.mail.gaskiya.ng` | MX + TXT SPF (or CNAMEs, as Resend shows) | Resend's return path; its SPF lives here, not on the root |
+| `_dmarc.gaskiya.ng` | TXT `v=DMARC1; p=none; rua=mailto:admin@gaskiya.ng` | reports to admin@; covers `mail.` too. Move to `p=quarantine` once the reports are clean for a few weeks. |
+
+In Resend add the domain `mail.gaskiya.ng` and copy its records exactly (only the host part, e.g.
+`send.mail`, in most DNS panels). The app sends as `Gaskiya <notifications@mail.gaskiya.ng>` (the
+default; no `EMAIL_FROM` needed); replies go to the aliases. `mail` is a reserved firm name, so the
+firm wildcard never takes it. Set `EMAIL_DAILY_LIMIT` to your plan's limit.
 
 ## B4. Railway project `gaskiya-production` (Owner; Claude proposes each command)
 
@@ -353,7 +367,7 @@ COOKIE_DOMAIN=.gaskiya.ng
 APP_BASE_DOMAIN=gaskiya.ng
 WEB_BASE_URL=https://gaskiya.ng
 WEB_ORIGIN_PATTERN=^https://([a-z0-9-]+\.)?gaskiya\.ng$
-EMAIL_FROM=Gaskiya <no-reply@gaskiya.ng>
+EMAIL_FROM                                           (unset: the default notifications@mail.gaskiya.ng)
 STORAGE_S3_BUCKET=gaskiya-prod-docs                  (+ the prod-docs token)
 BACKUP_S3_BUCKET=gaskiya-prod-backups                (+ the prod-backups token)
 BACKUP_ENCRYPTION_PUBLIC_KEY                         (the production age1… key)

@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
 import {
+  CONTACTS,
   daysBetween,
   formatBytes,
   formatDate,
@@ -11,7 +12,11 @@ import {
 } from '@gaskiya/shared';
 import { runAsFirm } from '../common/context/request-context.js';
 import { firmUrl } from '../common/urls.js';
-import { storageReminderTemplate, storageTrialTemplate } from '../notifications/email.templates.js';
+import {
+  operatorAlertTemplate,
+  storageReminderTemplate,
+  storageTrialTemplate,
+} from '../notifications/email.templates.js';
 import { EmailService } from '../notifications/email.service.js';
 import { LOGO_PATH, logoKey } from '../firms/firm-settings.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
@@ -166,12 +171,25 @@ export class StorageJobsService {
       });
       const line = `storage check${dryRun ? ' (dry run)' : ''}: ${objects.length} files, ${orphans.length} with no row (${deleted} deleted), ${missingTotal} rows missing their file`;
       this.logger.log(line);
-      if (missingTotal)
+      if (missingTotal) {
+        const firms = new Set(missing.map((m) => m.firmId)).size;
         Sentry.captureMessage(line, {
           level: 'error',
           tags: { area: 'storage', step: 'storage-check' },
-          extra: { missingTotal, firms: new Set(missing.map((m) => m.firmId)).size },
+          extra: { missingTotal, firms },
         });
+        this.email.sendInBackground({
+          to: CONTACTS.admin,
+          firmId: null,
+          email: operatorAlertTemplate({
+            subject: 'Storage check: files missing',
+            lines: [
+              `The weekly storage check found ${missingTotal} row${missingTotal === 1 ? '' : 's'} whose file is missing from the bucket, across ${firms} firm${firms === 1 ? '' : 's'}.`,
+              line,
+            ],
+          }),
+        });
+      }
       return {
         dryRun,
         objects: objects.length,

@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS } from '@gaskiya/shared';
 import type { Metadata } from 'next';
 import { CompanyDetails, LegalPage } from '@/components/marketing/legal-page';
 import { siteSettings } from '@/lib/site';
@@ -180,8 +180,8 @@ export default function PrivacyPage() {
       <p>
         Under the NDPA you can ask to see the personal data we hold about you, correct it, delete
         it, restrict or object to how we use it, or receive a copy to take elsewhere. Write to{' '}
-        {mail(SUPPORT_EMAIL)}. We will reply within 30 days. If you are unhappy with our answer, you
-        can complain to the Nigeria Data Protection Commission (NDPC).
+        {mail(CONTACTS.privacy)}. We will reply within 30 days. If you are unhappy with our answer,
+        you can complain to the Nigeria Data Protection Commission (NDPC).
       </p>
 
       <h2>Changes</h2>
@@ -192,7 +192,12 @@ export default function PrivacyPage() {
 
       <h2>Contact</h2>
       <p>
-        Privacy questions: {mail(SUPPORT_EMAIL)}. Anything else: {mail(CONTACT_EMAIL)}.
+        Privacy questions and data requests: {mail(CONTACTS.privacy)}. Help with your account:{' '}
+        {mail(CONTACTS.support)}. Anything else: {mail(CONTACTS.hello)}.
+      </p>
+      <p>
+        To report a security issue, write to {mail(CONTACTS.security)} (also in our{' '}
+        <a href="/.well-known/security.txt">security.txt</a>).
       </p>
       <CompanyDetails />
     </LegalPage>

@@ -33,7 +33,7 @@ import { waitForEmail } from '../helpers/mail.js';
 
 let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
-const OP_EMAIL = 'ops@gaskiya.ng';
+const OP_EMAIL = 'ops@example.test';
 const OP_PASSWORD = 'operator password 123';
 let n = 0;
 
@@ -181,14 +181,14 @@ describe('operator sign-in', () => {
   it('first sign-in must set up two-step; no session before that', async () => {
     await unscoped.operatorUser.create({
       data: {
-        email: 'new-op@gaskiya.ng',
+        email: 'new-op@example.test',
         name: 'New Op',
         passwordHash: await app.get(PasswordsService).hash(OP_PASSWORD),
       },
     });
     const c = consoleClient();
     const step = await c.post('/ops/auth/login', {
-      email: 'new-op@gaskiya.ng',
+      email: 'new-op@example.test',
       password: OP_PASSWORD,
     });
     expect(step.body.next).toBe('setup');
@@ -198,7 +198,7 @@ describe('operator sign-in', () => {
     expect(
       (await c.post('/ops/auth/code', { ticket: step.body.ticket, code: '123456' })).status,
     ).toBe(400);
-    await signIn(c, 'new-op@gaskiya.ng');
+    await signIn(c, 'new-op@example.test');
     expect((await c.get('/ops/dashboard')).status).toBe(200);
   });
 
@@ -218,7 +218,7 @@ describe('operator sign-in', () => {
     const c = consoleClient();
     const a = await c.post('/ops/auth/login', { email: OP_EMAIL, password: 'nope nope nope' });
     const b = await c.post('/ops/auth/login', {
-      email: 'nobody@gaskiya.ng',
+      email: 'nobody@example.test',
       password: 'nope nope nope',
     });
     expect(a.status).toBe(401);
@@ -226,13 +226,13 @@ describe('operator sign-in', () => {
     expect(a.body.error.message).toBe('Email or password is incorrect.');
     expect(b.body.error.message).toBe(a.body.error.message);
     for (let i = 0; i < 4; i++)
-      await c.post('/ops/auth/login', { email: 'nobody@gaskiya.ng', password: 'nope' });
+      await c.post('/ops/auth/login', { email: 'nobody@example.test', password: 'nope' });
     expect(
-      (await c.post('/ops/auth/login', { email: 'nobody@gaskiya.ng', password: 'nope' })).status,
+      (await c.post('/ops/auth/login', { email: 'nobody@example.test', password: 'nope' })).status,
     ).toBe(429);
     await app
       .get(RedisService)
-      .client.del('attempts:ops-login:nobody@gaskiya.ng', `attempts:ops-login:${OP_EMAIL}`);
+      .client.del('attempts:ops-login:nobody@example.test', `attempts:ops-login:${OP_EMAIL}`);
   });
 
   it('a wrong code is refused, and a code can’t be used twice', async () => {

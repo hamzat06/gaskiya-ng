@@ -36,6 +36,8 @@ const linkSelect = {
   firm: {
     select: {
       name: true,
+      // The code email's Reply-To: clients reply to their lawyers, never to Gaskiya.
+      email: true,
       plan: true,
       subscriptionStatus: true,
       closedAt: true,
@@ -123,7 +125,11 @@ export class CaseLinksPublicService {
     await this.email.send({
       to,
       firmId: link.firmId,
-      email: caseLinkCodeTemplate({ firmName: link.firm.name, code }),
+      email: caseLinkCodeTemplate({
+        firmName: link.firm.name,
+        firmEmail: link.firm.email,
+        code,
+      }),
     });
     return { sentTo: maskEmail(to), firmName: link.firm.name };
   }

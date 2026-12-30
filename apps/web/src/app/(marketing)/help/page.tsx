@@ -1,4 +1,4 @@
-import { SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS } from '@gaskiya/shared';
 import { ChevronRight } from 'lucide-react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
@@ -16,8 +16,8 @@ export default function HelpPage() {
       <h1 className="font-display text-4xl font-semibold text-evergreen sm:text-5xl">Help</h1>
       <p className="mt-4 text-lg leading-8 text-muted-foreground">
         Short guides to using Gaskiya. Can&apos;t find what you need? Email{' '}
-        <a href={`mailto:${SUPPORT_EMAIL}`} className="text-emerald-strong underline">
-          {SUPPORT_EMAIL}
+        <a href={`mailto:${CONTACTS.support}`} className="text-emerald-strong underline">
+          {CONTACTS.support}
         </a>
         .
       </p>

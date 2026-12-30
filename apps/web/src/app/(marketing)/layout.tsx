@@ -1,4 +1,4 @@
-import { CONTACT_EMAIL, SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS } from '@gaskiya/shared';
 import Link from 'next/link';
 import Script from 'next/script';
 import { Logo } from '@/components/brand/logo';
@@ -105,14 +105,20 @@ export default function MarketingLayout({ children }: { children: React.ReactNod
             <ul className="space-y-2">
               <li>
                 <span className="text-muted-foreground">Sales and general: </span>
-                <a href={`mailto:${CONTACT_EMAIL}`} className="text-emerald-strong hover:underline">
-                  {CONTACT_EMAIL}
+                <a
+                  href={`mailto:${CONTACTS.hello}`}
+                  className="text-emerald-strong hover:underline"
+                >
+                  {CONTACTS.hello}
                 </a>
               </li>
               <li>
                 <span className="text-muted-foreground">Help with your account: </span>
-                <a href={`mailto:${SUPPORT_EMAIL}`} className="text-emerald-strong hover:underline">
-                  {SUPPORT_EMAIL}
+                <a
+                  href={`mailto:${CONTACTS.support}`}
+                  className="text-emerald-strong hover:underline"
+                >
+                  {CONTACTS.support}
                 </a>
               </li>
             </ul>

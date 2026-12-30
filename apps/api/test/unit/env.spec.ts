@@ -19,7 +19,7 @@ function production(over: Record<string, string | undefined> = {}) {
     WEB_BASE_URL: 'https://gaskiya.ng',
     EMAIL_DRIVER: 'resend',
     RESEND_API_KEY: 'resend-key',
-    EMAIL_FROM: 'Gaskiya <no-reply@gaskiya.ng>',
+    EMAIL_FROM: 'Gaskiya <notifications@mail.gaskiya.ng>',
     PAYSTACK_SECRET_KEY: 'sk_live_abc123',
     PAYSTACK_WEBHOOK_SECRET: 'whsec',
     STORAGE_DRIVER: 's3',

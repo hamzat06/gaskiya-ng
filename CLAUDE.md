@@ -18,6 +18,11 @@ its auth or invite code: those are the parts the rebuild fixes.
   scratchpad. Browser checks live in `e2e/` (`pnpm e2e`, e2e/README.md); a one-off throwaway script may sit in a
   scratchpad only while it is being used and must never be needed again.
 - Before saying a task is done, run typecheck, lint and tests for the apps you touched.
+- How much to test before committing (decided 30 Dec 2026): for small changes (copy, emails, config, a single
+  screen) run lint, typecheck and only the related tests (`scripts/commit.sh "msg" <test paths>`); CI runs
+  everything on push. Run the full API suite (`all`) before committing only when a change touches permissions,
+  firm isolation, billing, storage, the database schema, migrations or `packages/shared`. Every report says which
+  was run. An explicit instruction for a given task wins over this rule.
 - Commit with `scripts/commit.sh "message" [API test paths | all]`: it runs `scripts/check.sh` (lint,
   typecheck, tests) and stops on the first failure. The `.githooks/pre-commit` hook (installed by
   `pnpm install`) refuses `.env` files and runs lint + typecheck on any other commit. Never pipe a
@@ -70,6 +75,28 @@ gaskiya-ng/
 - Jobs run on BullMQ with retries and backoff. Every job is idempotent.
 - Outside services sit behind one service each (`EmailService`, `SmsService`, `WhatsAppService`,
   `PaymentsService`, `StorageService`) so they can be mocked in tests.
+
+## Email addresses (source of truth)
+
+One Zoho mailbox with aliases on `gaskiya.ng` (decided 30 Dec 2026). In code they come only from
+`packages/shared/src/contacts.ts` (`CONTACTS`); never type one in again.
+
+| Address | Use |
+| --- | --- |
+| `hamzat@gaskiya.ng` | The founder's own. **Never** in the product, the site or the code. |
+| `admin@gaskiya.ng` | Service accounts; operator alert emails (renewal guard didn't run, storage check found missing files, nightly backup failed); DMARC reports; the web-push contact. Never shown to firms. |
+| `support@gaskiya.ng` | Help for firms: site footer "Help with your account", help pages, in-app Help → Email support (subject names the firm and its slug), terms, Reply-To on account emails (invites, codes, reminders, digests, storage warnings). |
+| `hello@gaskiya.ng` | Sales and general: site footer "Sales and general", Enterprise "Talk to us", founding band "Ask us"; Enterprise enquiries are sent here. |
+| `billing@gaskiya.ng` | Gaskiya's own billing: Reply-To and footer on subscription, trial and storage-pack emails; the billing FAQ; "extend your trial" while payments are off. |
+| `privacy@gaskiya.ng` | The privacy policy: data requests and privacy questions; the DPA contact when there is one. |
+| `security@gaskiya.ng` | `/.well-known/security.txt` (built from `CONTACTS`; move `SECURITY_TXT_EXPIRES` on yearly) and the privacy page. |
+
+- **Sending:** Resend sends from its own verified subdomain, `Gaskiya <notifications@mail.gaskiya.ng>`
+  (`SENDING_FROM`; staging: `notifications@mail.staging.gaskiya.ng` via `EMAIL_FROM`). The aliases above are
+  Reply-To and contact addresses only. The root `gaskiya.ng` keeps Zoho's MX and its single SPF record.
+- **Firm-to-client email** (invoices and their reminders, "Tell the client" updates, case update links and their
+  codes) replies to the firm's own email from its settings, never to one of ours
+  (`expectRepliesToFirm` in test/helpers/mail.ts).
 
 ## Notification channels
 

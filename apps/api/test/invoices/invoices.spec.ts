@@ -9,6 +9,7 @@ import { EmailService } from '../../src/notifications/email.service.js';
 import type { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers, uniq } from '../helpers/firms.js';
+import { expectRepliesToFirm } from '../helpers/mail.js';
 
 /** Invoicing, 4a (manual payments): totals, numbering, locks, statuses, the daily job, access. */
 let app: INestApplication;
@@ -320,6 +321,7 @@ describe('Sending by email, the PDF and the daily job', () => {
     expect(mail!.subject).toBe(`Invoice ${sent.number} from ${sent.issuer.firmName}`);
     expect(mail!.attachments).toEqual([`${sent.number}.pdf`]);
     expect(mail!.text).toContain('Account number: 0123456789');
+    await expectRepliesToFirm(mail);
     const pdf = await f.admin.get(`/invoices/${inv.id}/pdf`);
     const bytes = Buffer.isBuffer(pdf.body) ? pdf.body : Buffer.from(pdf.text ?? '');
     expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
@@ -369,6 +371,7 @@ describe('Sending by email, the PDF and the daily job', () => {
     );
     expect(reminders()).toHaveLength(1);
     expect(reminders()[0]!.attachments).toEqual([`${sent.number}.pdf`]);
+    await expectRepliesToFirm(reminders()[0]);
     await overdue.run(at(0)); // same day again: nothing more
     await overdue.run(at(3));
     expect(reminders()).toHaveLength(1);

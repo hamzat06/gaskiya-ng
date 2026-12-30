@@ -1,5 +1,5 @@
 'use client';
-import { SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS } from '@gaskiya/shared';
 import { BookOpen, CircleHelp, Keyboard, ListChecks, Mail, ScrollText } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -69,7 +69,8 @@ export function HelpMenu() {
           </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
-              window.location.href = `mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent('Help with Gaskiya')}`;
+              // The firm in the subject, so support knows which one without asking.
+              window.location.href = `mailto:${CONTACTS.support}?subject=${encodeURIComponent(`Help with Gaskiya: ${firm.name} (${firm.slug})`)}`;
             }}
           >
             <Mail aria-hidden /> Email support
@@ -80,7 +81,9 @@ export function HelpMenu() {
           >
             <ScrollText aria-hidden /> Privacy and terms
           </DropdownMenuItem>
-          <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">Support: {SUPPORT_EMAIL}</p>
+          <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground">
+            Support: {CONTACTS.support}
+          </p>
         </DropdownMenuContent>
       </DropdownMenu>
 

@@ -1,10 +1,13 @@
 import { OnWorkerEvent, Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import * as Sentry from '@sentry/nestjs';
+import { CONTACTS } from '@gaskiya/shared';
 import type { Job } from 'bullmq';
 import { runAsFirm } from '../common/context/request-context.js';
 import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
+import { EmailService } from '../notifications/email.service.js';
+import { operatorAlertTemplate } from '../notifications/email.templates.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { BillingService, RenewalBusyError } from './billing.service.js';
 import { FAKE_CUSTOMER_PREFIX } from './fake.driver.js';
@@ -41,6 +44,7 @@ export class BillingProcessor extends WorkerHost {
     private readonly billing: BillingService,
     private readonly welcome: WelcomeEmailsService,
     private readonly packs: StoragePacksService,
+    private readonly email: EmailService,
   ) {
     super();
   }
@@ -224,6 +228,17 @@ export class BillingProcessor extends WorkerHost {
       level: 'fatal',
       tags: { area: 'billing', step: 'renewal-guard', job: job.name },
       extra: { due, reason: job.failedReason },
+    });
+    this.email.sendInBackground({
+      to: CONTACTS.admin,
+      firmId: null,
+      email: operatorAlertTemplate({
+        subject: "Renewal guard didn't run",
+        lines: [
+          `The renewal guard due at ${due} failed after all its retries. A firm could be charged twice until it runs.`,
+          'Check Paystack for double subscriptions before the next renewal (RUNBOOK, console Needs attention).',
+        ],
+      }),
     });
   }
 }

@@ -3,6 +3,7 @@ import { getQueueToken } from '@nestjs/bullmq';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import type { Queue } from 'bullmq';
+import { CONTACTS } from '@gaskiya/shared';
 import request from 'supertest';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
@@ -29,10 +30,12 @@ import {
   GuardRunFailedError,
 } from '../../src/billing/guard-schedule.js';
 import { QUEUES } from '../../src/jobs/queues.js';
+import { EmailService } from '../../src/notifications/email.service.js';
 import { OpsReadService } from '../../src/ops/ops-read.service.js';
 import type { Client } from '../helpers/client.js';
 import { resetDatabase, unscoped } from '../helpers/db.js';
 import { firmHelpers } from '../helpers/firms.js';
+import { waitForEmail } from '../helpers/mail.js';
 
 let app: INestApplication;
 let h: ReturnType<typeof firmHelpers>;
@@ -378,6 +381,9 @@ describe('Renewal guard runs: retries, a second run at 12:15, an alert when a ru
     for (let i = 0; i < 50 && !alert.mock.calls.length; i++)
       await new Promise((r) => setTimeout(r, 100));
     expect(alert).toHaveBeenCalledWith(expect.objectContaining({ id, name: 'billing-guard' }));
+    // …and emails admin@ (decided 30 Dec 2026), with no firm in it.
+    const mail = await waitForEmail(app.get(EmailService), CONTACTS.admin, 'ops.alert');
+    expect(mail?.subject).toBe("[Gaskiya alert] Renewal guard didn't run");
 
     const items = await ops.attention();
     const down = items.find((i) => i.kind === 'GUARD_DOWN');

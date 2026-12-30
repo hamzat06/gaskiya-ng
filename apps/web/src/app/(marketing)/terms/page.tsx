@@ -1,4 +1,4 @@
-import { GRACE_DAYS, SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS, GRACE_DAYS } from '@gaskiya/shared';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { CompanyDetails, LegalPage } from '@/components/marketing/legal-page';
@@ -131,7 +131,7 @@ export default function TermsPage() {
 
       <h2>11. Contact</h2>
       <p>
-        Questions about these terms: <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.
+        Questions about these terms: <a href={`mailto:${CONTACTS.support}`}>{CONTACTS.support}</a>.
       </p>
       <CompanyDetails />
     </LegalPage>

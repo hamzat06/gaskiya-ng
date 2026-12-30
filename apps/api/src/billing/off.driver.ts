@@ -1,9 +1,9 @@
+import { CONTACTS } from '@gaskiya/shared';
 import { AppError } from '../common/http/app-error.js';
 import type { PaymentsDriver } from './payments.types.js';
 
 /** What anyone trying to pay is told while online payment isn't open. */
-export const PAYMENTS_CLOSED_MESSAGE =
-  "Paying online isn't open yet. Your free trial can be extended until it is: email support@gaskiya.ng.";
+export const PAYMENTS_CLOSED_MESSAGE = `Paying online isn't open yet. Your free trial can be extended until it is: email ${CONTACTS.billing}.`;
 
 const closed = () => new AppError('PAYMENTS_UNAVAILABLE', 503, PAYMENTS_CLOSED_MESSAGE);
 

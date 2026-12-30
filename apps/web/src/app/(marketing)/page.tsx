@@ -1,4 +1,4 @@
-import { CASE_LINK_DAYS, PAID_PLANS, PLANS, SUPPORT_EMAIL } from '@gaskiya/shared';
+import { CASE_LINK_DAYS, CONTACTS, PAID_PLANS, PLANS } from '@gaskiya/shared';
 import {
   ArrowRight,
   CalendarClock,
@@ -553,8 +553,11 @@ export default async function HomePage() {
                 a: (
                   <>
                     Write to{' '}
-                    <a href={`mailto:${SUPPORT_EMAIL}`} className="text-emerald-strong underline">
-                      {SUPPORT_EMAIL}
+                    <a
+                      href={`mailto:${CONTACTS.support}`}
+                      className="text-emerald-strong underline"
+                    >
+                      {CONTACTS.support}
                     </a>{' '}
                     and a person will reply.
                   </>

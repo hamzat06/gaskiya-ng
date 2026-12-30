@@ -5,6 +5,7 @@ import {
   type BillingPaymentsResponse,
   type BillingSummary,
   type ChoosePlanResponse,
+  CONTACTS,
   formatDate,
   formatNaira,
   INTERVAL_LABEL,
@@ -87,8 +88,8 @@ function Billing() {
         <Alert tone="info">
           Paying online opens soon. Until then {firm.name} keeps working on its free trial, and we
           can extend it: email{' '}
-          <a href="mailto:support@gaskiya.ng" className="font-medium underline">
-            support@gaskiya.ng
+          <a href={`mailto:${CONTACTS.billing}`} className="font-medium underline">
+            {CONTACTS.billing}
           </a>
           .
         </Alert>
@@ -286,7 +287,7 @@ function CurrentPlan({ b, onChange }: { b: BillingSummary; onChange: () => Promi
           added or changed.{' '}
           {b.paymentsOpen
             ? 'Choose a plan below to carry on straight away.'
-            : 'Email support@gaskiya.ng and we will reopen your trial.'}
+            : `Email ${CONTACTS.billing} and we will reopen your trial.`}
         </p>
       </>
     );

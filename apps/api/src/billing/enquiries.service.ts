@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { CONTACT_EMAIL, type EnterpriseEnquiryBody, FIRM_SIZE_LABEL } from '@gaskiya/shared';
+import { CONTACTS, type EnterpriseEnquiryBody, FIRM_SIZE_LABEL } from '@gaskiya/shared';
 import type { z } from 'zod';
 import { RequestContextStore } from '../common/context/request-context.js';
 import { EmailService } from '../notifications/email.service.js';
@@ -43,7 +43,7 @@ export class EnquiriesService {
       },
     });
     this.email.sendInBackground({
-      to: CONTACT_EMAIL,
+      to: CONTACTS.hello,
       firmId: firm?.id ?? null,
       email: enterpriseEnquiryTemplate({
         ...body,

@@ -1,8 +1,8 @@
 import {
+  CONTACTS,
   GRACE_DAYS,
   PAID_PLANS,
   PLANS,
-  SUPPORT_EMAIL,
   formatNaira,
   planPriceKobo,
 } from '@gaskiya/shared';
@@ -90,8 +90,11 @@ export default async function PricingPage() {
                   <>
                     Yes. Paystack emails a receipt for every payment, and admins can see past
                     payments in Settings → Billing. For an invoice, write to{' '}
-                    <a href={`mailto:${SUPPORT_EMAIL}`} className="text-emerald-strong underline">
-                      {SUPPORT_EMAIL}
+                    <a
+                      href={`mailto:${CONTACTS.billing}`}
+                      className="text-emerald-strong underline"
+                    >
+                      {CONTACTS.billing}
                     </a>{' '}
                     from your billing email and we’ll send one.
                   </>

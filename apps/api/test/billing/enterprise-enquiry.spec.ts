@@ -1,6 +1,6 @@
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
-import { CONTACT_EMAIL } from '@gaskiya/shared';
+import { CONTACTS } from '@gaskiya/shared';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { AppModule } from '../../src/app.module.js';
 import { configureApp } from '../../src/configure-app.js';
@@ -66,7 +66,7 @@ describe('Enterprise enquiry', () => {
     const mail = outbox.find(
       (m) => m.template === 'enterprise-enquiry' && m.text.includes(body.email),
     );
-    expect(mail?.to).toBe(CONTACT_EMAIL);
+    expect(mail?.to).toBe(CONTACTS.hello);
     expect(mail?.subject).toBe(`Enterprise enquiry: ${body.firmName}`);
     expect(mail?.text).toContain('51 to 100 people');
     expect(outbox.some((m) => m.to === body.email)).toBe(false);

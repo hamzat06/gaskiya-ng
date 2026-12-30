@@ -1,4 +1,4 @@
-import { ANTI_PHISHING_LINE, CASE_LINK_CODE_MINUTES, SUPPORT_EMAIL } from '@gaskiya/shared';
+import { ANTI_PHISHING_LINE, CASE_LINK_CODE_MINUTES, CONTACTS } from '@gaskiya/shared';
 /**
  * Transactional email content. Plain words, one action each. HTML is kept simple for every
  * mail client; the text version is always sent too.
@@ -8,7 +8,10 @@ export interface RenderedEmail {
   subject: string;
   text: string;
   html: string;
-  /** Replies go here instead of EMAIL_REPLY_TO (an Enterprise enquiry: reply to the enquirer). */
+  /**
+   * Replies go here instead of EMAIL_REPLY_TO: billing@ for Gaskiya's billing emails, the firm's
+   * own email for anything a firm sends its clients, the enquirer for an Enterprise enquiry.
+   */
   replyTo?: string;
 }
 
@@ -18,7 +21,22 @@ const esc = (s: string) =>
     (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!,
   );
 
-const supportFooter = `Questions? Reply to this email or write to <a href="mailto:${SUPPORT_EMAIL}" style="color:#047857">${SUPPORT_EMAIL}</a>.`;
+const footerFor = (address: string) =>
+  `Questions? Reply to this email or write to <a href="mailto:${address}" style="color:#047857">${address}</a>.`;
+const supportFooter = footerFor(CONTACTS.support);
+
+/**
+ * Gaskiya's own billing emails (subscription, trial, storage packs, seats): replies go to
+ * billing@, and the footer says so (decided 30 Dec 2026). Account emails keep support@ (EMAIL_REPLY_TO).
+ */
+export const BILLING_REPLY_TO = `Gaskiya Billing <${CONTACTS.billing}>`;
+function billing(email: RenderedEmail): RenderedEmail {
+  return {
+    ...email,
+    replyTo: BILLING_REPLY_TO,
+    html: email.html.replace(supportFooter, footerFor(CONTACTS.billing)),
+  };
+}
 
 function layout(title: string, body: string, footer = supportFooter): string {
   return `<!doctype html><html><body style="margin:0;background:#f7f5ee;font-family:Inter,Arial,sans-serif;color:#1a1f1d">
@@ -200,7 +218,7 @@ export function paymentFailedTemplate(p: {
   graceUntil: string;
   link: string;
 }): RenderedEmail {
-  return {
+  return billing({
     template: 'billing.payment-failed',
     subject: `Payment for ${p.firmName}'s Gaskiya plan didn't go through`,
     text: `Hello,\n\nWe couldn't take the renewal payment for ${p.firmName}'s Gaskiya plan. Everything keeps working until ${p.graceUntil}. After that, Gaskiya becomes read-only until a payment goes through.\n\nPay now in Settings → Billing: ${p.link}`,
@@ -208,7 +226,7 @@ export function paymentFailedTemplate(p: {
       "Your renewal payment didn't go through",
       `<p>We couldn't take the renewal payment for ${esc(p.firmName)}'s Gaskiya plan. Everything keeps working until <strong>${esc(p.graceUntil)}</strong>. After that, Gaskiya becomes read-only until a payment goes through.</p><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Pay now</a></p>`,
     ),
-  };
+  });
 }
 
 /**
@@ -224,7 +242,7 @@ export function foundingStepDownTemplate(p: {
   link: string;
 }): RenderedEmail {
   const line = `Your founding price changes from ${p.change} on ${p.on}. You keep 25% off for as long as you stay subscribed.`;
-  return {
+  return billing({
     template: 'billing.founding-step-down',
     subject: `${p.firmName}'s founding price changes on ${p.on}`,
     text: `Hello,\n\n${line}\n\nThank you for being one of Gaskiya's founding firms. See your plan in Settings → Billing: ${p.link}`,
@@ -232,7 +250,7 @@ export function foundingStepDownTemplate(p: {
       'Your founding price is changing',
       `<p>${esc(line)}</p><p>Thank you for being one of Gaskiya's founding firms.</p><p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">See your plan</a></p>`,
     ),
-  };
+  });
 }
 
 /** What a trial email says while online payment isn't open (PAYMENTS_DRIVER=off). */
@@ -251,7 +269,7 @@ export function subscriptionEndedTemplate(p: {
 }): RenderedEmail {
   const what = p.trial ? 'free trial' : 'Gaskiya plan';
   const open = p.paymentsOpen ?? true;
-  return {
+  return billing({
     template: 'billing.ended',
     subject: `${p.firmName}'s ${what} has ended`,
     text: `Hello,\n\n${p.firmName}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.\n\n${open ? `Choose a plan to carry on: ${p.link}` : PAYMENTS_SOON}`,
@@ -259,7 +277,7 @@ export function subscriptionEndedTemplate(p: {
       `Your ${what} has ended`,
       `<p>${esc(p.firmName)}'s ${what} has ended, so Gaskiya is now read-only: everyone can still see cases, hearings and documents, but nothing can be added or changed.</p>${open ? `<p><a href="${esc(p.link)}" style="color:#047857;font-weight:600">Choose a plan</a></p>` : `<p>${esc(PAYMENTS_SOON)}</p>`}`,
     ),
-  };
+  });
 }
 
 /** To a firm's Admins when Gaskiya extends their trial from the console (30 Dec 2026). */
@@ -273,7 +291,7 @@ export function trialExtendedTemplate(p: {
   const next = p.paymentsOpen
     ? `Choose a plan any time before then to keep everything working: ${p.link}`
     : 'Paying online opens soon; we will let you know before your trial ends.';
-  return {
+  return billing({
     template: 'billing.trial_extended',
     subject: `${p.firmName}'s free trial now runs to ${p.endsOn}`,
     text: `Hello,\n\nWe've extended ${p.firmName}'s free trial on Gaskiya. Everything keeps working until the end of ${p.endsOn}.\n\n${next}`,
@@ -285,7 +303,7 @@ export function trialExtendedTemplate(p: {
           : `<p>Paying online opens soon; we will let you know before your trial ends.</p>`
       }`,
     ),
-  };
+  });
 }
 
 // ───────────── Two-step login ─────────────
@@ -493,10 +511,12 @@ export function storagePackBoughtTemplate(p: {
   byName: string;
   storageUrl: string;
 }): RenderedEmail {
-  return notice('storage.pack-bought', `${p.pack} of storage added for ${p.firmName}`, p.name, [
-    `${p.byName} added a ${p.pack} storage pack for ${p.firmName}, at ${p.price}. It renews on ${p.renewsOn} on the plan's card; Paystack emails a receipt for each payment.`,
-    `See your storage and packs, or stop a pack renewing: ${p.storageUrl}`,
-  ]);
+  return billing(
+    notice('storage.pack-bought', `${p.pack} of storage added for ${p.firmName}`, p.name, [
+      `${p.byName} added a ${p.pack} storage pack for ${p.firmName}, at ${p.price}. It renews on ${p.renewsOn} on the plan's card; Paystack emails a receipt for each payment.`,
+      `See your storage and packs, or stop a pack renewing: ${p.storageUrl}`,
+    ]),
+  );
 }
 
 /** A pack's renewal payment failed: it keeps counting until the grace ends. */
@@ -509,15 +529,17 @@ export function storagePackFailedTemplate(p: {
   billingUrl: string;
   storageUrl: string;
 }): RenderedEmail {
-  return notice(
-    'storage.pack-payment-failed',
-    `Payment for ${p.firmName}'s ${p.pack} storage pack didn't go through`,
-    p.name,
-    [
-      `We couldn't take the renewal payment for ${p.firmName}'s ${p.pack} storage pack. The extra storage keeps counting until ${p.graceUntil}; after that it stops, and uploads are blocked if the firm is over its limit. Nothing is deleted.`,
-      `Update the card in Settings → Billing: ${p.billingUrl}`,
-      `Your storage and packs: ${p.storageUrl}`,
-    ],
+  return billing(
+    notice(
+      'storage.pack-payment-failed',
+      `Payment for ${p.firmName}'s ${p.pack} storage pack didn't go through`,
+      p.name,
+      [
+        `We couldn't take the renewal payment for ${p.firmName}'s ${p.pack} storage pack. The extra storage keeps counting until ${p.graceUntil}; after that it stops, and uploads are blocked if the firm is over its limit. Nothing is deleted.`,
+        `Update the card in Settings → Billing: ${p.billingUrl}`,
+        `Your storage and packs: ${p.storageUrl}`,
+      ],
+    ),
   );
 }
 
@@ -530,10 +552,12 @@ export function storagePackEndedTemplate(p: {
   limit: string;
   storageUrl: string;
 }): RenderedEmail {
-  return notice('storage.pack-ended', `${p.firmName}'s ${p.pack} storage pack has ended`, p.name, [
-    `${p.firmName}'s ${p.pack} storage pack has ended. The firm now uses ${p.used} of ${p.limit}. Nothing is deleted; if the firm is over its limit, uploads are blocked until space is freed or storage is added.`,
-    `Your storage and packs: ${p.storageUrl}`,
-  ]);
+  return billing(
+    notice('storage.pack-ended', `${p.firmName}'s ${p.pack} storage pack has ended`, p.name, [
+      `${p.firmName}'s ${p.pack} storage pack has ended. The firm now uses ${p.used} of ${p.limit}. Nothing is deleted; if the firm is over its limit, uploads are blocked until space is freed or storage is added.`,
+      `Your storage and packs: ${p.storageUrl}`,
+    ]),
+  );
 }
 
 export function memberRemovedTemplate(p: {
@@ -635,11 +659,13 @@ export function seatsOverTemplate(p: {
     lines.push(
       `The firm is still ${p.over} seat${p.over === 1 ? '' : 's'} over. Everyone keeps access for now, but nobody new can be added until you remove ${p.over} ${p.over === 1 ? 'person' : 'people'}: ${p.membersUrl}`,
     );
-  return notice(
-    'billing.seats-over',
-    `${p.firmName} has more people than its plan allows`,
-    'there',
-    lines,
+  return billing(
+    notice(
+      'billing.seats-over',
+      `${p.firmName} has more people than its plan allows`,
+      'there',
+      lines,
+    ),
   );
 }
 
@@ -868,9 +894,14 @@ export function caseLinkTemplate(p: {
 }
 
 /** The 6-digit code for one visit to a case update link. */
-export function caseLinkCodeTemplate(p: { firmName: string; code: string }): RenderedEmail {
+export function caseLinkCodeTemplate(p: {
+  firmName: string;
+  firmEmail: string;
+  code: string;
+}): RenderedEmail {
   return {
     template: 'client.case-link-code',
+    replyTo: p.firmEmail,
     subject: `${p.code} is your code to view your case update`,
     text: `Your code to view your case update from ${p.firmName} is ${p.code}. It expires in ${CASE_LINK_CODE_MINUTES} minutes.\n\n${ANTI_PHISHING_LINE}\n\nIf you didn't open the link, you can ignore this email.`,
     html: layout(
@@ -912,4 +943,22 @@ export function exportNoticeTemplate(p: {
     `${p.who} exported ${p.what} from ${p.firmName} on Gaskiya, limited to what they can see.`,
     `You're told because the export has more than 50 rows. Every export is in the audit log: ${p.url}`,
   ]);
+}
+
+/**
+ * An operator alert to admin@ (decided 30 Dec 2026), alongside Sentry: the renewal guard didn't
+ * run, the storage check found rows without their file, the nightly backup failed. Counts and
+ * times only, never client data; the details are in Sentry and the console.
+ */
+export function operatorAlertTemplate(p: { subject: string; lines: string[] }): RenderedEmail {
+  return {
+    template: 'ops.alert',
+    subject: `[Gaskiya alert] ${p.subject}`,
+    text: `${p.lines.join('\n\n')}\n\nDetails: Sentry and the operator console (Needs attention).`,
+    html: layout(
+      p.subject,
+      p.lines.map((l) => `<p>${esc(l)}</p>`).join(''),
+      'Details: Sentry and the operator console (Needs attention). Sent by Gaskiya’s scheduled jobs.',
+    ),
+  };
 }
