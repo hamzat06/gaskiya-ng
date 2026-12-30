@@ -4,6 +4,14 @@ import { resolve } from 'node:path';
 import type { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+
+// The operator console's module only exists with OPS_ENABLED (src/app.module.ts): this file reads
+// its alerts, so it switches it on itself, before AppModule is imported.
+vi.hoisted(() => {
+  process.env.OPS_ENABLED = 'true';
+  process.env.OPS_JWT_SECRET = 'ops-jwt-secret-for-tests-0123456789abcdef';
+  process.env.OPS_PROXY_SECRET = 'ops-proxy-secret-for-tests-0123456789abcd';
+});
 import { AppModule } from '../../src/app.module.js';
 import { TRIAL } from '@gaskiya/shared';
 import { TrashService } from '../../src/cases/trash.service.js';

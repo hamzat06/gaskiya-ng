@@ -136,6 +136,9 @@ gaskiya-ng/
   documents, hearings).
 - Auth tests: verification enforced, invite flow, refresh-token reuse detection, generic login errors.
 - Use a separate test database. Never run tests against production.
+- API tests read only the committed `apps/api/test/test.env`, never `apps/api/.env`, so a laptop run behaves like
+  CI. A test that needs a module or driver that is off there (the ops console, webpush, s3) switches it on itself,
+  before `AppModule` is imported (`vi.hoisted`); a test of the off case sets it off explicitly.
 - Test files run in parallel (4 workers locally, `TEST_WORKERS` to change; CI: 3 shards × 2). Each worker has its own
   copy of the test database (`<name>_w<N>_test`), Redis prefix and file folder (`test/helpers/workers.ts`). Wait for an
   email with `waitForEmail` (test/helpers/mail.ts), not a fixed sleep; keep a fixed wait only to show nothing was sent.

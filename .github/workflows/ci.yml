@@ -61,25 +61,11 @@ jobs:
         ports: ['6379:6379']
         options: >-
           --health-cmd "redis-cli ping" --health-interval 2s --health-timeout 5s --health-retries 30
+    # Everything else comes from apps/api/test/test.env, as on a laptop; only the addresses differ.
     env:
-      NODE_ENV: test
       DATABASE_URL: postgresql://gaskiya:gaskiya@localhost:5432/gaskiya_test
       TEST_DATABASE_URL: postgresql://gaskiya:gaskiya@localhost:5432/gaskiya_test
       REDIS_URL: redis://localhost:6379
-      JWT_ACCESS_SECRET: ci-only-access-secret-not-used-anywhere-else
-      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere-else
-      COOKIE_DOMAIN: .gaskiya.localhost
-      COOKIE_SECURE: 'true'
-      APP_BASE_DOMAIN: gaskiya.localhost
-      WEB_BASE_URL: http://gaskiya.localhost:3000
-      WEB_ORIGIN_PATTERN: ^http://([a-z0-9-]+\.)?gaskiya\.localhost:3000$
-      EMAIL_DRIVER: log
-      SMS_DRIVER: log
-      WHATSAPP_DRIVER: log
-      PUSH_DRIVER: log
-      VIRUS_SCAN_DRIVER: 'off'
-      BACKUP_DRIVER: 'off'
-      OPS_ENABLED: 'false'
       # The backup tests need pg_dump at least as new as the server (17).
       PG_BIN_DIR: /usr/lib/postgresql/17/bin
     steps:

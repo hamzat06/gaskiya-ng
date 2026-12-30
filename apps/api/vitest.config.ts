@@ -1,7 +1,16 @@
-import 'dotenv/config';
+import { resolve } from 'node:path';
+import { config } from 'dotenv';
 import swc from 'unplugin-swc';
 import { defineConfig } from 'vitest/config';
 import { testWorkers } from './test/helpers/workers.js';
+
+// The tests' settings come from the committed test/test.env, never apps/api/.env (decided 30 Dec
+// 2026: a developer's .env made tests pass locally that failed in CI). DOTENV_CONFIG_PATH points
+// every later `dotenv/config` (src/config/env.ts in each worker, prisma.config.ts in the migrate
+// step) at the same file. Values already in the environment (CI's addresses) win.
+const TEST_ENV = resolve(import.meta.dirname, 'test/test.env');
+process.env.DOTENV_CONFIG_PATH = TEST_ENV;
+config({ path: TEST_ENV, quiet: true });
 
 // Tests only ever run against a database whose name ends in "_test".
 const testUrl = process.env.TEST_DATABASE_URL;
