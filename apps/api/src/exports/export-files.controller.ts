@@ -4,7 +4,7 @@ import { Public } from '../common/auth/decorators.js';
 import { readFileToken } from '../documents/file-links.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { sendStored } from '../storage/send-stored.js';
-import { StorageService } from '../storage/storage.service.js';
+import { firmOfKey, StorageService } from '../storage/storage.service.js';
 
 const EXPIRED =
   'This link has expired or is not valid. Links work for 5 minutes, and exports are kept for 24 hours: go back to Gaskiya and download it again.';
@@ -41,7 +41,8 @@ export class ExportFilesController {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (!row?.fileKey) {
+    // The file must be the linked firm's too, not only the row (belt and braces).
+    if (!row?.fileKey || firmOfKey(row.fileKey) !== link?.f) {
       res.status(404).type('text/plain; charset=utf-8').send(EXPIRED);
       return;
     }

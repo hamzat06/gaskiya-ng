@@ -3,7 +3,7 @@ import type { Response } from 'express';
 import { Public } from '../common/auth/decorators.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { sendStored } from '../storage/send-stored.js';
-import { StorageService } from '../storage/storage.service.js';
+import { firmOfKey, StorageService } from '../storage/storage.service.js';
 import { readFileToken } from './file-links.js';
 
 const EXPIRED =
@@ -45,7 +45,8 @@ export class FilesController {
     res.setHeader('Cache-Control', 'private, no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader('X-Content-Type-Options', 'nosniff');
-    if (!link || !doc) {
+    // The file must be the linked firm's too, not only the row (belt and braces).
+    if (!link || !doc || firmOfKey(doc.storageKey) !== link.f) {
       res.status(404).type('text/plain; charset=utf-8').send(EXPIRED);
       return;
     }

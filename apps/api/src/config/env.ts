@@ -156,8 +156,11 @@ const Env = z.object({
   BUNNY_STORAGE_KEY: z.string().optional(),
   /** Empty for the main region (Falkenstein); otherwise e.g. "uk", "ny", "jh". */
   BUNNY_STORAGE_REGION: z.string().optional(),
-  /** Signs 5-minute download links. Required outside development and tests. */
-  BUNNY_SIGNING_KEY: z
+  /**
+   * Signs the API's own 5-minute download links (HMAC; was BUNNY_SIGNING_KEY until 30 Dec 2026).
+   * Required outside development and tests.
+   */
+  FILE_LINK_SIGNING_KEY: z
     .string()
     .min(32)
     .optional()
@@ -277,10 +280,10 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
     );
   }
   if (
-    !parsed.data.BUNNY_SIGNING_KEY &&
+    !parsed.data.FILE_LINK_SIGNING_KEY &&
     (parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging')
   ) {
-    throw new Error('Invalid environment variables: BUNNY_SIGNING_KEY');
+    throw new Error('Invalid environment variables: FILE_LINK_SIGNING_KEY');
   }
   if (
     !parsed.data.TOTP_ENCRYPTION_KEY &&
@@ -404,7 +407,15 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
   if (deployed) {
     const wrong = [
       parsed.data.PAYMENTS_DRIVER === 'fake' && 'PAYMENTS_DRIVER (must be paystack or off)',
-      parsed.data.STORAGE_DRIVER === 'local' && 'STORAGE_DRIVER (must be s3)',
+      parsed.data.STORAGE_DRIVER !== 's3' && 'STORAGE_DRIVER (must be s3)',
+      // Cloudflare R2 in the EU jurisdiction only (decided 30 Dec 2026): never another store,
+      // and never a bucket outside the EU.
+      parsed.data.STORAGE_DRIVER === 's3' &&
+        !isEuR2(parsed.data.STORAGE_S3_ENDPOINT) &&
+        'STORAGE_S3_ENDPOINT (must be https://<account id>.eu.r2.cloudflarestorage.com)',
+      parsed.data.BACKUP_DRIVER === 's3' &&
+        !isEuR2(parsed.data.BACKUP_S3_ENDPOINT) &&
+        'BACKUP_S3_ENDPOINT (must be https://<account id>.eu.r2.cloudflarestorage.com)',
       parsed.data.EMAIL_DRIVER !== 'resend' && 'EMAIL_DRIVER (must be resend)',
       !parsed.data.COOKIE_SECURE && 'COOKIE_SECURE (must be true)',
       !parsed.data.COOKIE_DOMAIN.startsWith('.') && 'COOKIE_DOMAIN (must start with a dot)',
@@ -412,6 +423,11 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
     if (wrong.length) throw new Error(`Invalid environment variables: ${wrong.join(', ')}`);
   }
   return parsed.data;
+}
+
+/** Cloudflare R2's S3 endpoint for an EU-jurisdiction bucket: https://<account id>.eu.r2… */
+export function isEuR2(endpoint: string | undefined): boolean {
+  return !!endpoint && /^https:\/\/[0-9a-f]{32}\.eu\.r2\.cloudflarestorage\.com\/?$/.test(endpoint);
 }
 
 export function inspectorEnabled(): boolean {

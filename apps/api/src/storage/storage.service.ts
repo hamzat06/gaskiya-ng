@@ -13,6 +13,7 @@ import {
 import { InjectQueue } from '@nestjs/bullmq';
 import { Injectable, Logger } from '@nestjs/common';
 import type { Queue } from 'bullmq';
+import { RequestContextStore } from '../common/context/request-context.js';
 import { env } from '../config/env.js';
 import { QUEUES } from '../jobs/queues.js';
 import { isNotFound, s3Client } from './s3.js';
@@ -22,6 +23,25 @@ export interface StoredObject {
   key: string;
   bytes: number;
   lastModified: Date;
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/**
+ * The firm a key belongs to, from its shape: "<firm id>/…" (documents, logos) or
+ * "imports|exports/<firm id>/…". Null for a key of no firm's.
+ */
+export function firmOfKey(key: string): string | null {
+  const [first = '', second = ''] = key.split('/');
+  if (first === 'imports' || first === 'exports') return UUID.test(second) ? second : null;
+  return UUID.test(first) ? first : null;
+}
+
+/** Thrown when code acting for one firm names another firm's file. */
+export class ForeignStorageKeyError extends Error {
+  constructor() {
+    super('Storage key belongs to another firm');
+  }
 }
 
 /** A stored file opened for reading: streamed, never held whole in memory. */
@@ -49,6 +69,17 @@ export class StorageService {
 
   constructor(@InjectQueue(QUEUES.storage) private readonly queue: Queue) {}
 
+  /**
+   * Firm isolation for files (decided 30 Dec 2026): while acting for a firm (a request or
+   * runAsFirm), only that firm's keys can be read, written or deleted. System jobs with no firm
+   * (the storage check, retried deletes) are not limited.
+   */
+  private own(key: string): string {
+    const firm = RequestContextStore.firmId();
+    if (firm && firmOfKey(key) !== firm) throw new ForeignStorageKeyError();
+    return key;
+  }
+
   private s3(): { client: S3Client; bucket: string } {
     const e = env();
     this.client ??= s3Client({
@@ -62,6 +93,7 @@ export class StorageService {
 
   /** Stores a file from disk as a stream (uploads): never read into memory. */
   async putFile(key: string, path: string, contentType: string): Promise<void> {
+    this.own(key);
     const { size } = await stat(path);
     if (this.driver === 'local') {
       const dst = this.localPath(key);
@@ -98,6 +130,7 @@ export class StorageService {
 
   /** Opens a stored file as a stream (downloads, the virus scan): never read into memory. */
   async getStream(key: string): Promise<StoredStream> {
+    this.own(key);
     if (this.driver === 'local') {
       const path = this.localPath(key);
       const { size } = await stat(path);
@@ -120,6 +153,7 @@ export class StorageService {
   }
 
   async put(key: string, body: Buffer, contentType: string): Promise<void> {
+    this.own(key);
     if (this.driver === 's3') {
       const { client, bucket } = this.s3();
       await client.send(
@@ -143,6 +177,7 @@ export class StorageService {
   }
 
   async get(key: string): Promise<Buffer> {
+    this.own(key);
     if (this.driver === 'local') return readFile(this.localPath(key));
     if (this.driver === 's3') {
       const { client, bucket } = this.s3();
@@ -159,6 +194,7 @@ export class StorageService {
 
   /** Idempotent: deleting a file that is already gone is fine. */
   async delete(key: string): Promise<void> {
+    this.own(key);
     if (this.driver === 'local') {
       await rm(this.localPath(key), { force: true });
       return;
@@ -296,12 +332,12 @@ export class StorageService {
 }
 
 /**
- * The key that signs download links. Outside development and tests BUNNY_SIGNING_KEY is required
+ * The key that signs download links. Outside development and tests FILE_LINK_SIGNING_KEY is required
  * (checked at boot); locally it falls back to a key derived from the access-token secret.
  */
 export function signingKey(): string {
   return (
-    env().BUNNY_SIGNING_KEY ??
+    env().FILE_LINK_SIGNING_KEY ??
     createHmac('sha256', env().JWT_ACCESS_SECRET).update('gaskiya:file-links').digest('hex')
   );
 }
