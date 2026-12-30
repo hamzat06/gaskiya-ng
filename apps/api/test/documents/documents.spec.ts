@@ -229,7 +229,7 @@ describe('Private files and signed links', () => {
     const link = await lawyer.person.get(`/documents/${doc.id}/link`);
     expect(link.status).toBe(200);
     expect(link.body.path).toMatch(/^\/files\//);
-    expect(link.body.path).not.toMatch(/b-cdn|bunny/);
+    expect(link.body.path).not.toMatch(/b-cdn|bunny|cloudflarestorage|r2\.dev/);
     const ttl = new Date(link.body.expiresAt).getTime() - Date.now();
     expect(ttl).toBeGreaterThan(4.5 * 60_000);
     expect(ttl).toBeLessThanOrEqual(5 * 60_000);

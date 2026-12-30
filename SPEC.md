@@ -6,7 +6,7 @@ Dec 26, 2026 · @Opreet Technology Limited
 
 Gaskiya 2.0 is a from-scratch rebuild of the first Gaskiya build: practice management for Nigerian law firms, with Slack-style accounts and the first build’s security gaps fixed by design. Phase 1 reaches the 6 test lawyers on **5 January 2027**.
 
-- **Stack:** pnpm 10 workspace monorepo. `apps/api` = NestJS 11 + Prisma 7 + Postgres (pgvector). `apps/web` = Next.js 16 + React 19. Redis + BullMQ for jobs. Bunny Storage for files. Resend for email, Termii for SMS and WhatsApp, Paystack for payments.
+- **Stack:** pnpm 10 workspace monorepo. `apps/api` = NestJS 11 + Prisma 7 + Postgres (pgvector). `apps/web` = Next.js 16 + React 19. Redis + BullMQ for jobs. Cloudflare R2 (EU jurisdiction) for files and backups (changed 30 Dec 2026 from Bunny Storage). Resend for email, Termii for SMS and WhatsApp, Paystack for payments.
 - **Hosting:** API, Postgres and Redis on Railway. The web app goes on Railway or Vercel, decided by the day-1 wildcard-domain test.
 - **Tenancy:** every firm has its own subdomain (`myfirm.gaskiya.ng`); all firm data is scoped by `firm_id`.
 - **Accounts:** one person = one account (one email, one password) that can belong to many firms.
@@ -46,7 +46,7 @@ gaskiya/
 | UI | Tailwind CSS v4, shadcn/ui on Radix | Brand tokens from the logo palette |
 | Data and forms | TanStack Query, react-hook-form, Zod 4 | Forms use the Zod schemas from `@gaskiya/shared` |
 | Tenancy routing | `proxy.ts` reads the slug from `{slug}.gaskiya.ng` | API checks membership on every request |
-| Files | Bunny Storage, private zone, signed links | Never public CDN paths |
+| Files | Cloudflare R2, EU, private bucket; the API's own 5-minute signed links, streamed (changed 30 Dec 2026 from Bunny Storage) | Never public bucket or CDN paths |
 | Email / SMS / WhatsApp | Resend / Termii / Termii |  |
 | Payments | Paystack | Firm subscriptions and client invoice links |
 | API hosting | Railway, `railway.toml`, migrations on boot | Postgres and Redis in the same Railway project |
@@ -460,7 +460,7 @@ Phase 3 is new ground, so each item gets its own short spec once testers have us
 
 These are Phase 1 requirements: cheap to build now, expensive to add once firms have real data in the system.
 
-- [x] **Private documents.** Files live in a private Bunny Storage zone, never on a public CDN path. Downloads go through the API, which checks membership and case access, then returns a signed link that expires in 5 minutes.
+- [x] **Private documents.** Files live in a private Cloudflare R2 bucket in the EU (changed 30 Dec 2026 from a Bunny Storage zone), never on a public path. Downloads go through the API, which checks membership and case access, then returns a signed link that expires in 5 minutes.
 - [x] **Firm isolation.** Every Prisma query on firm data includes `firm_id` from the active membership (a Prisma extension or repository layer adds it). Automated tests prove firm A cannot read or change firm B’s records.
 - [x] **Soft delete.** Cases, clients, documents and invoices go to a trash for 30 days; Admins can restore; a daily job deletes them for good after 30 days.
 - [x] **Delete for good from Trash** (decided 29 Dec 2026): Trash shows each document's size, each case's files and the total. Admins can "Delete forever" one document or "Empty Trash" (every document in Trash; cases, clients and draft invoices stay for their 30 days, and a trashed case keeps its files). Both ask first ("This can't be undone"), delete the stored file and then the row, and are audited with counts and sizes only.
@@ -475,7 +475,7 @@ These are Phase 1 requirements: cheap to build now, expensive to add once firms 
 - [x] **Passwords and codes.** Passwords hashed with argon2 or bcrypt; email codes hashed, single-use, limited to 5 wrong tries.
 - [x] **Secrets.** All keys in environment variables; nothing committed to the repo.
 - [x] **No test accounts in production** (added 28 Dec 2026). Demo data and test accounts are only created when `NODE_ENV` is development or test: `db:seed:demo` and the test helpers refuse otherwise (`db:seed` only upserts courts and runs everywhere). The known test passwords (`src/auth/test-passwords.ts`) are refused in production wherever a password is chosen (sign-up, reset, change, invite, `ops:create-operator`), and every account that uses one is flagged. Production refuses to start while any account is flagged; `ALLOW_TEST_PASSWORD_ACCOUNTS=true` overrides it in an emergency only. `passwords:flag-test` checks existing hashes and sets the flag.
-- [ ] **Code ownership.** Repo, domain, hosting, Paystack, Termii, Resend and Bunny accounts are all in your own name, not Pgold’s.
+- [ ] **Code ownership.** Repo, domain, hosting, Paystack, Termii, Resend and Cloudflare accounts are all in your own name, not Pgold’s.
 
 Ticked 28 Dec 2026 after an audit of every box against the code and tests. The three open boxes need the deploy: switch on Railway backups and run one restore from the R2 backups bucket; set the Sentry DSNs and the uptime checks; confirm every account is in your own name.
 
@@ -548,7 +548,7 @@ These depend on other companies and take days regardless of how fast the code mo
 - [ ] **Termii:** SMS sender ID “Gaskiya” registered.
 - [ ] **Termii / WhatsApp:** business account and message templates submitted for approval (hearing reminder, client update, invoice reminder).
 - [ ] **Paystack:** business verification for live mode; recurring plans for Solo, Chambers, Firm and Pro, monthly and annual, plus the founding plans at 50% and 25% off (found or created by name on first use, or set with `PAYSTACK_PLAN_*`).
-- [ ] **Bunny:** private storage zone and token authentication set up.
+- [ ] **Cloudflare R2:** EU-jurisdiction buckets for documents and backups, public access off, a 14-day lock on the backups `db/` prefix, tokens scoped per bucket (docs/RUNBOOK.md).
 - [ ] **Legal pages:** terms of service and privacy policy reviewed by one of your tester lawyers before live payments.
 
 ## Parity checklist and later

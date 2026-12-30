@@ -13,9 +13,13 @@ export const metadata: Metadata = {
 const mail = (address: string) => <a href={`mailto:${address}`}>{address}</a>;
 
 export default function PrivacyPage() {
-  const { umamiWebsiteId } = siteSettings();
+  const { umamiWebsiteId, demoVideoUrl } = siteSettings();
+  // Bunny is named only while the demo video is hosted there (Bunny Stream).
+  const bunnyVideo =
+    !!demoVideoUrl &&
+    /(\.|\/\/)(mediadelivery\.net|b-cdn\.net|bunny\.net)(\/|$)/.test(demoVideoUrl);
   return (
-    <LegalPage title="Privacy policy" updated="29 December 2026">
+    <LegalPage title="Privacy policy" updated="30 December 2026">
       <p>
         Gaskiya is practice-management software for Nigerian law firms. This policy explains what
         personal data we handle, why, who we share it with and the rights you have under the Nigeria
@@ -88,23 +92,33 @@ export default function PrivacyPage() {
       </p>
       <ul>
         <li>
-          <strong>Paystack</strong>: card payments and subscriptions.
+          <strong>Railway</strong>: hosting for the application and its database. The database is
+          kept in the European Union (Railway’s EU West region, Amsterdam).
         </li>
         <li>
-          <strong>Resend</strong>: sending email.
+          <strong>Cloudflare</strong>: private storage for documents and for encrypted database
+          backups, kept in the European Union.
         </li>
         <li>
-          <strong>Bunny</strong>: private storage for documents and backups.
+          <strong>Resend</strong>: sending email, such as invitations, sign-in codes, reminders and
+          billing notices. It receives each email’s address and contents.
         </li>
         <li>
-          <strong>Railway</strong>: hosting for the application and its database.
+          <strong>Sentry</strong>: error reports, so we can fix faults. We send technical details of
+          the error and never the contents of a firm’s records.
         </li>
         <li>
-          <strong>Sentry</strong>: error reports.
+          <strong>Paystack</strong>: card payments and subscriptions. Card details go to Paystack
+          and never reach Gaskiya.
         </li>
         <li>
           <strong>Termii</strong>: SMS and WhatsApp messages, once those channels are switched on.
         </li>
+        {bunnyVideo ? (
+          <li>
+            <strong>Bunny</strong>: playing our demo video, when you choose to watch it.
+          </li>
+        ) : null}
         {umamiWebsiteId ? (
           <li>
             <strong>Umami</strong>: counting visits to our public pages (not the app), without
@@ -113,8 +127,9 @@ export default function PrivacyPage() {
         ) : null}
       </ul>
       <p>
-        Some of these providers store data outside Nigeria. Where they do, we rely on the safeguards
-        the NDPA allows for transfers abroad.
+        Resend, Sentry, Paystack and Termii may store data outside Nigeria and outside the European
+        Union. Where any provider stores data outside Nigeria, we rely on the safeguards the NDPA
+        allows for transfers abroad.
       </p>
 
       <h2>How we protect it</h2>

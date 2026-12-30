@@ -49,7 +49,7 @@ export class StorageJobsService {
   ) {}
 
   /**
-   * The weekly storage check (Sunday 03:30 Lagos): lists the private zone and compares it with
+   * The weekly storage check (Sunday 03:30 Lagos): lists the private bucket and compares it with
    * the database. Files no row points at (documents, logos, imports, exports, unfinished writes)
    * and older than 24 hours are deleted; rows whose file is missing are reported (Sentry and the
    * console's Operations). `dryRun` deletes nothing. `firmIds` limits it to those firms' files

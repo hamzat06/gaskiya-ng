@@ -101,9 +101,10 @@ gaskiya-ng/
 - Passwords: bcrypt or argon2. Email codes: hashed, single-use, max 5 wrong tries.
 - Refresh tokens: stored as SHA-256 hashes, rotated on every use; reuse revokes the whole family.
 - Cookies `gsk_access`, `gsk_refresh`: httpOnly, Secure, SameSite=Lax, domain `.gaskiya.ng`.
-- Documents live in a **private** Bunny Storage zone. Downloads go through the API: check membership
-  and case access, then return a signed link that expires in 5 minutes. Never store or return a public
-  CDN URL for a document.
+- Documents live in a **private** Cloudflare R2 bucket in the EU jurisdiction (decided 30 Dec 2026; the local
+  Garage in development, browser checks and CI). Downloads go through the API: check membership and case access,
+  then return the API's own signed link that expires in 5 minutes, and stream the file. Never store or return a
+  bucket or public URL for a document, and never turn on public access (r2.dev or a custom domain) for a bucket.
 - Plan limits, roles and seats are enforced in the API, not only by hiding buttons.
 - Audit log is insert-only. No update or delete path exists, for anyone.
 - Never log request bodies that may contain client data.
@@ -162,9 +163,11 @@ SMS_ALLOWED_NUMBERS (staging only), PUSH_DRIVER (log|webpush), WEB_PUSH_PUBLIC_K
 WEB_PUSH_SUBJECT (mailto: or https:), PAYMENTS_DRIVER, PAYSTACK_SECRET_KEY, PAYSTACK_WEBHOOK_SECRET,
 PAYSTACK_PLAN_<PLAN>_<INTERVAL>[_FOUNDING] (optional plan codes; found by name when unset),
 VIRUS_SCAN_DRIVER (clamav required on staging/production), CLAMAV_HOST, CLAMAV_PORT,
-STORAGE_DRIVER, STORAGE_LOCAL_DIR, BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY, BUNNY_STORAGE_REGION,
-BUNNY_SIGNING_KEY, BACKUP_DRIVER (bunny required on staging/production), BACKUP_LOCAL_DIR,
-BACKUP_ENCRYPTION_KEY, BUNNY_BACKUP_ZONE, BUNNY_BACKUP_KEY, BUNNY_BACKUP_REGION, PG_BIN_DIR, SENTRY_DSN, SENTRY_ENVIRONMENT,
+STORAGE_DRIVER (local|s3; s3 on EU R2 required on staging/production), STORAGE_LOCAL_DIR, STORAGE_S3_ENDPOINT,
+STORAGE_S3_BUCKET, STORAGE_S3_ACCESS_KEY_ID, STORAGE_S3_SECRET_ACCESS_KEY, FILE_LINK_SIGNING_KEY,
+BACKUP_DRIVER (off|local|s3; s3 required on staging/production), BACKUP_LOCAL_DIR, BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET,
+BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY, BACKUP_ENCRYPTION_PUBLIC_KEY (age public key only; the private
+key never goes on a server), PG_BIN_DIR, SENTRY_DSN, SENTRY_ENVIRONMENT,
 INSPECTOR_ENABLED, INSPECTOR_TOKEN, OPS_ENABLED (true only on ops-api), OPS_JWT_SECRET, OPS_PROXY_SECRET,
 EMAIL_DAILY_LIMIT (counts Resend sends only), ALLOW_TEST_PASSWORD_ACCOUNTS (emergency only; leave unset),
 FOUNDING_OFFER_PUBLIC (true shows "X of 10 places left" on pricing; default false)
@@ -184,4 +187,5 @@ OPS_API_URL (the private ops-api address), OPS_PROXY_SECRET (same value as ops-a
 - Ops: a second API deployment `ops-api` (`OPS_ENABLED=true`) on the private network only, plus `apps/ops`
   on `ops.gaskiya.ng` whose proxy forwards `/ops/*` to it. The public `api` runs with `OPS_ENABLED=false`.
 - Web: Railway or Vercel, whichever passes the day-1 wildcard subdomain + SSL test.
-- Nightly `pg_dump` job copies a dump to the private Bunny backup zone; keep 14 days.
+- Nightly `pg_dump` job encrypts the dump with age and copies it to its own private R2 bucket (EU) under `db/`;
+  a 14-day bucket lock keeps each one, and pruning removes them after 15 days.

@@ -54,7 +54,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 
 ## From 1 Jan (documents)
 
-- Downloads stream through the API from a 5-minute HMAC-signed link (decision 1). If large files strain the API, switch to a private Bunny pull zone with Bunny token authentication (5-minute expiry), using `BUNNY_SIGNING_KEY`.
+- Downloads stream through the API from a 5-minute HMAC-signed link (decision 1). If large files strain the API, hand out 5-minute presigned R2 links instead (files moved to Cloudflare R2 on 30 Dec 2026; the API streams them now).
 - Renaming a document or changing its type after upload (decision 5). Built 27 Dec (Phase 1 extras): the uploader or an Admin; the extension is kept.
 - OCR for scanned PDFs and photos. Today they get `NO_TEXT` and won't appear in document search.
 - Text from old Word `.doc` files: accepted and stored, but no text is pulled out (only `.docx`, PDF and plain text are).
@@ -104,7 +104,7 @@ Our own NestJS module (`apps/api/src/inspector`), approved by the user on 26 Dec
 - Legal review: privacy policy and terms are marked "Draft" on the page. A tester lawyer reviews both before live payments (SPEC "Outside services"), then remove the Draft note and update the date.
 - Business address and registration (CAC) number: not shown anywhere yet. Add to the footer, terms and privacy once settled; the NDPA expects a controller to say who it is.
 - VAT: prices are shown without any VAT statement. Confirm with an accountant whether Gaskiya charges VAT and say "prices include/exclude VAT" on the pricing page and receipts.
-- Data locations: the privacy policy says some providers store data outside Nigeria. Name the regions (Railway, Bunny, Resend, Sentry) once the hosting regions are chosen at deploy, and check NDPA transfer rules.
+- Data locations: the privacy policy says some providers store data outside Nigeria. Documents and backups (R2 EU) and the database (Railway EU West) are named as kept in the EU (30 Dec 2026). Still to name: Resend, Sentry, Paystack and Termii regions once confirmed from their accounts and docs; check NDPA transfer rules.
 - Privacy promises to make good on: database backups kept 14 days (built in the 4 Jan row); deleting a leaving firm's records is built (Settings → Firm → Close this firm, 28 Dec); exporting them comes with Phase 2 Excel export. Note in the privacy policy that backups holding a closed firm's data expire within 14 days of its deletion.
 - Price-change notice: the terms promise 30 days' email notice before a price change. There's no tooling for that yet; do it by hand if prices change.
 - Dark mode (app and website): light only for now (CLAUDE.md). Needs dark brand tokens that still pass 4.5:1, dark screenshots, and checks in both modes. Revisit if testers ask.

@@ -221,11 +221,11 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 
 ### Needs the deploy (on hold until you say)
 
-- [ ] Railway database backups on, and one restore tested from the Bunny backup zone.
+- [ ] Railway database backups on, and one restore tested from the R2 backups bucket (`pnpm --filter @gaskiya/api backup:restore-check --identity <key file> --env-file <file>`, README "Backups").
 - [ ] Sentry on API and web, and uptime checks on the API and login page.
 - [ ] Wildcard subdomain and SSL test on the host.
 - [ ] Real Paystack webhooks (need a public address).
-- [ ] Every account (repo, domain, hosting, Paystack, Termii, Resend, Bunny) in your own name.
+- [ ] Every account (repo, domain, hosting, Paystack, Termii, Resend, Cloudflare) in your own name.
 
 ### Verify on staging
 
@@ -239,7 +239,7 @@ Ticked items match the ticked boxes in SPEC.md, each checked against the code an
 - [ ] Resend domain verified (SPF, DKIM).
 - [ ] Termii sender ID "Gaskiya"; WhatsApp business account and templates.
 - [ ] Paystack live-mode verification.
-- [ ] Bunny private storage zone and token auth.
+- [ ] Cloudflare R2 (EU) buckets: no public access, backups lock, per-bucket tokens.
 - [ ] A tester lawyer reviews the terms and privacy policy before live payments.
 
 ### Smaller open items (LATER.md)

@@ -40,6 +40,13 @@ for (const [name, vp] of [['laptop', { width: 1440, height: 900 }], ['phone', { 
     const bad = await p.evaluate(contrast);
     ok(bad.length === 0, `${name} ${path} text contrast${bad.length ? ': ' + bad.join(' | ') : ''}`);
     if (path === '/privacy' || path === '/terms') ok(await p.getByRole('note').getByText('Draft.').isVisible(), `${name} ${path} marked Draft`);
+    if (path === '/privacy') {
+      // Providers (decided 30 Dec 2026): only documents, backups and the database are said to be in the EU.
+      const text = await p.locator('main').innerText();
+      ok(/Cloudflare[^\n]*documents[^\n]*European Union/.test(text) && /Railway[^\n]*European Union/.test(text), `${name} privacy: documents, backups and database kept in the EU`);
+      ok(!/Bunny/.test(text) || /Bunny[^\n]*demo video/.test(text), `${name} privacy: Bunny only for the demo video`);
+      ok(!/(Resend|Sentry|Paystack)[^\n]*kept in the European Union/.test(text), `${name} privacy: no EU claim for Resend, Sentry or Paystack`);
+    }
     const og = await p.locator('meta[property="og:image"]').getAttribute('content');
     ok(!!og && og.includes('opengraph-image'), `${name} ${path} has og:image`);
     // every image loaded

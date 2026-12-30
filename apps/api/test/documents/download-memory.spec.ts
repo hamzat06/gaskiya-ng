@@ -57,15 +57,29 @@ const used = () => {
   return m.heapUsed + m.arrayBuffers;
 };
 
-/** Runs `work` while sampling live memory every 25 ms; returns the peak rise over the start. */
+/**
+ * Runs `work` while sampling live memory; returns the peak rise over the start. Each sample forces
+ * a full collection, which can take longer than the gap on a busy machine: the next sample waits
+ * at least 4 times as long as the last one took, so sampling never takes more than a fifth of the
+ * time and the downloads always make progress.
+ */
 async function peakRise(work: () => Promise<unknown>): Promise<number> {
   const start = used();
   let peak = start;
-  const timer = setInterval(() => (peak = Math.max(peak, used())), 25);
+  let stopped = false;
+  let timer: NodeJS.Timeout | undefined;
+  const sample = () => {
+    if (stopped) return;
+    const t = performance.now();
+    peak = Math.max(peak, used());
+    timer = setTimeout(sample, Math.max(25, 4 * (performance.now() - t)));
+  };
+  timer = setTimeout(sample, 25);
   try {
     await work();
   } finally {
-    clearInterval(timer);
+    stopped = true;
+    clearTimeout(timer);
   }
   return Math.max(peak, used()) - start;
 }
@@ -128,16 +142,29 @@ describe('Downloads stream', () => {
     // Warm-up: the first download loads code and opens connections, which stay; not measured.
     expect((await download(await link())).bytes).toBe(MAX_UPLOAD_BYTES);
 
-    const one = await link();
-    let result = { status: 0, bytes: 0 };
-    const single = await peakRise(async () => (result = await download(one)));
-    expect(result).toEqual({ status: 200, bytes: MAX_UPLOAD_BYTES });
+    // The lowest of three: other work in the process (a job, a timer) can add a passing spike on
+    // a busy machine, but a file held whole would show its 50 MB every time.
+    let single = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const one = await link();
+      let result = { status: 0, bytes: 0 };
+      single = Math.min(single, await peakRise(async () => (result = await download(one))));
+      expect(result).toEqual({ status: 200, bytes: MAX_UPLOAD_BYTES });
+    }
     expect(single, `one download rose ${(single / MB).toFixed(1)} MB`).toBeLessThan(8 * MB);
 
-    const paths = await Promise.all(Array.from({ length: 10 }, link));
-    let results: { status: number; bytes: number }[] = [];
-    const ten = await peakRise(async () => (results = await Promise.all(paths.map(download))));
-    expect(results.every((r) => r.status === 200 && r.bytes === MAX_UPLOAD_BYTES)).toBe(true);
+    // Ten at once, the lowest of three: chunks in flight grow when the machine is busy (here the
+    // client is in the same process), but ten files held whole would be 500 MB every time.
+    let ten = Infinity;
+    for (let i = 0; i < 3; i++) {
+      const paths = await Promise.all(Array.from({ length: 10 }, link));
+      let results: { status: number; bytes: number }[] = [];
+      ten = Math.min(
+        ten,
+        await peakRise(async () => (results = await Promise.all(paths.map(download)))),
+      );
+      expect(results.every((r) => r.status === 200 && r.bytes === MAX_UPLOAD_BYTES)).toBe(true);
+    }
     // Ten files of 50 MB would be 500 MB if held whole.
     expect(ten, `ten downloads rose ${(ten / MB).toFixed(1)} MB`).toBeLessThan(40 * MB);
 

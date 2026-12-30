@@ -7,7 +7,7 @@
 2. Open the spec doc → export it as Markdown → save it as `gaskiya/SPEC.md`.
 3. Put `CLAUDE.md` in `gaskiya/`, and create an empty `LATER.md`.
 4. Create a new GitHub repo under your own account and push these three files.
-5. Make sure your Railway, Bunny, Resend, Termii and Paystack accounts are in your own name.
+5. Make sure your Railway, Cloudflare, Resend, Termii and Paystack accounts are in your own name.
 6. Start the approvals in the spec's "External approvals" section today (Termii and WhatsApp take
    the longest).
 

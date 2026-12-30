@@ -143,19 +143,14 @@ const Env = z.object({
    * local: files in STORAGE_LOCAL_DIR on this machine (API tests).
    * s3: an S3-compatible bucket: Cloudflare R2 on staging and production, the local Garage
    *   (docker-compose.yml, `pnpm storage:setup`) in development, browser checks and CI.
-   * bunny: the old private zone, until it is removed.
    */
-  STORAGE_DRIVER: z.enum(['local', 's3', 'bunny']).default('local'),
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_LOCAL_DIR: z.string().default('.storage'),
   /** e.g. https://<account id>.eu.r2.cloudflarestorage.com, or http://127.0.0.1:3900 locally. */
   STORAGE_S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
   STORAGE_S3_BUCKET: z.string().optional(),
   STORAGE_S3_ACCESS_KEY_ID: z.string().optional(),
   STORAGE_S3_SECRET_ACCESS_KEY: z.string().optional(),
-  BUNNY_STORAGE_ZONE: z.string().optional(),
-  BUNNY_STORAGE_KEY: z.string().optional(),
-  /** Empty for the main region (Falkenstein); otherwise e.g. "uk", "ny", "jh". */
-  BUNNY_STORAGE_REGION: z.string().optional(),
   /**
    * Signs the API's own 5-minute download links (HMAC; was BUNNY_SIGNING_KEY until 30 Dec 2026).
    * Required outside development and tests.
@@ -259,14 +254,6 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
     // Names only, never values.
     const names = parsed.error.issues.map((i) => i.path.join('.')).join(', ');
     throw new Error(`Invalid environment variables: ${names}`);
-  }
-  if (
-    parsed.data.STORAGE_DRIVER === 'bunny' &&
-    (!parsed.data.BUNNY_STORAGE_ZONE || !parsed.data.BUNNY_STORAGE_KEY)
-  ) {
-    throw new Error(
-      'Invalid environment variables: BUNNY_STORAGE_ZONE, BUNNY_STORAGE_KEY (needed when STORAGE_DRIVER=bunny)',
-    );
   }
   if (
     parsed.data.STORAGE_DRIVER === 's3' &&

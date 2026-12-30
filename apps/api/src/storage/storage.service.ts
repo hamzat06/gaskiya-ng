@@ -2,7 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, relative, resolve, sep } from 'node:path';
-import { Readable } from 'node:stream';
+import type { Readable } from 'node:stream';
 import {
   DeleteObjectCommand,
   GetObjectCommand,
@@ -55,7 +55,6 @@ export interface StoredStream {
  * STORAGE_DRIVER:
  * - local: files under STORAGE_LOCAL_DIR on this machine (API tests).
  * - s3: a private bucket: Cloudflare R2 on staging and production, the local Garage elsewhere.
- * - bunny: the old private Bunny Storage zone, until it is removed.
  * Files are never on a public address: downloads go through the API's own signed links.
  * Keys are random paths chosen by the API (never a file name a person typed).
  * Large files move as streams (putFile, getStream); put and get are for small ones (logos,
@@ -101,31 +100,16 @@ export class StorageService {
       await copyFile(path, dst);
       return;
     }
-    if (this.driver === 's3') {
-      const { client, bucket } = this.s3();
-      await client.send(
-        new PutObjectCommand({
-          Bucket: bucket,
-          Key: key,
-          Body: createReadStream(path),
-          ContentLength: size,
-          ContentType: contentType,
-        }),
-      );
-      return;
-    }
-    const res = await fetch(this.bunnyUrl(key), {
-      method: 'PUT',
-      headers: {
-        AccessKey: env().BUNNY_STORAGE_KEY!,
-        'Content-Type': contentType,
-        'Content-Length': String(size),
-      },
-      body: Readable.toWeb(createReadStream(path)) as ReadableStream,
-      duplex: 'half',
-      signal: AbortSignal.timeout(300_000),
-    } as RequestInit);
-    if (!res.ok) throw new Error(`Storage upload failed (${res.status})`);
+    const { client, bucket } = this.s3();
+    await client.send(
+      new PutObjectCommand({
+        Bucket: bucket,
+        Key: key,
+        Body: createReadStream(path),
+        ContentLength: size,
+        ContentType: contentType,
+      }),
+    );
   }
 
   /** Opens a stored file as a stream (downloads, the virus scan): never read into memory. */
@@ -136,60 +120,31 @@ export class StorageService {
       const { size } = await stat(path);
       return { body: createReadStream(path), bytes: size };
     }
-    if (this.driver === 's3') {
-      const { client, bucket } = this.s3();
-      const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-      return { body: r.Body as Readable, bytes: Number(r.ContentLength ?? 0) };
-    }
-    const res = await fetch(this.bunnyUrl(key), {
-      headers: { AccessKey: env().BUNNY_STORAGE_KEY! },
-      signal: AbortSignal.timeout(300_000),
-    });
-    if (!res.ok || !res.body) throw new Error(`Storage read failed (${res.status})`);
-    return {
-      body: Readable.fromWeb(res.body as never),
-      bytes: Number(res.headers.get('content-length') ?? 0),
-    };
+    const { client, bucket } = this.s3();
+    const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    return { body: r.Body as Readable, bytes: Number(r.ContentLength ?? 0) };
   }
 
   async put(key: string, body: Buffer, contentType: string): Promise<void> {
     this.own(key);
-    if (this.driver === 's3') {
-      const { client, bucket } = this.s3();
-      await client.send(
-        new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
-      );
-      return;
-    }
     if (this.driver === 'local') {
       const path = this.localPath(key);
       await mkdir(dirname(path), { recursive: true });
       await writeFile(path, body);
       return;
     }
-    const res = await fetch(this.bunnyUrl(key), {
-      method: 'PUT',
-      headers: { AccessKey: env().BUNNY_STORAGE_KEY!, 'Content-Type': contentType },
-      body: new Uint8Array(body),
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (!res.ok) throw new Error(`Storage upload failed (${res.status})`);
+    const { client, bucket } = this.s3();
+    await client.send(
+      new PutObjectCommand({ Bucket: bucket, Key: key, Body: body, ContentType: contentType }),
+    );
   }
 
   async get(key: string): Promise<Buffer> {
     this.own(key);
     if (this.driver === 'local') return readFile(this.localPath(key));
-    if (this.driver === 's3') {
-      const { client, bucket } = this.s3();
-      const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
-      return Buffer.from(await r.Body!.transformToByteArray());
-    }
-    const res = await fetch(this.bunnyUrl(key), {
-      headers: { AccessKey: env().BUNNY_STORAGE_KEY! },
-      signal: AbortSignal.timeout(120_000),
-    });
-    if (!res.ok) throw new Error(`Storage read failed (${res.status})`);
-    return Buffer.from(await res.arrayBuffer());
+    const { client, bucket } = this.s3();
+    const r = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
+    return Buffer.from(await r.Body!.transformToByteArray());
   }
 
   /** Idempotent: deleting a file that is already gone is fine. */
@@ -199,21 +154,12 @@ export class StorageService {
       await rm(this.localPath(key), { force: true });
       return;
     }
-    if (this.driver === 's3') {
-      const { client, bucket } = this.s3();
-      try {
-        await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-      } catch (e) {
-        if (!isNotFound(e)) throw e;
-      }
-      return;
+    const { client, bucket } = this.s3();
+    try {
+      await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    } catch (e) {
+      if (!isNotFound(e)) throw e;
     }
-    const res = await fetch(this.bunnyUrl(key), {
-      method: 'DELETE',
-      headers: { AccessKey: env().BUNNY_STORAGE_KEY! },
-      signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok && res.status !== 404) throw new Error(`Storage delete failed (${res.status})`);
   }
 
   /**
@@ -234,16 +180,14 @@ export class StorageService {
   }
 
   /**
-   * Every stored file under each prefix ("" for the whole zone), folder by folder. For the weekly
+   * Every stored file under each prefix ("" for the whole bucket), folder by folder. For the weekly
    * storage check; keys only, never file contents.
    */
   async list(prefixes: string[] = ['']): Promise<StoredObject[]> {
     const out: StoredObject[] = [];
     for (const prefix of prefixes) {
       if (this.driver === 'local') await this.listLocal(prefix, out);
-      else if (this.driver === 's3')
-        await this.listS3(prefix ? prefix.replace(/\/?$/, '/') : '', out);
-      else await this.listBunny(prefix.replace(/\/?$/, prefix ? '/' : ''), out);
+      else await this.listS3(prefix ? prefix.replace(/\/?$/, '/') : '', out);
     }
     return out;
   }
@@ -286,48 +230,11 @@ export class StorageService {
     } while (token);
   }
 
-  /** Bunny's listing: one folder per request ("/zone/path/"), with sub-folders marked. */
-  private async listBunny(folder: string, out: StoredObject[]) {
-    const res = await fetch(`${this.bunnyUrl(folder).replace(/\/?$/, '/')}`, {
-      headers: { AccessKey: env().BUNNY_STORAGE_KEY!, Accept: 'application/json' },
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (res.status === 404) return;
-    if (!res.ok) throw new Error(`Storage listing failed (${res.status})`);
-    const items = (await res.json()) as {
-      ObjectName: string;
-      IsDirectory: boolean;
-      Length: number;
-      LastChanged: string;
-    }[];
-    for (const i of items) {
-      const key = `${folder}${i.ObjectName}`;
-      if (i.IsDirectory) await this.listBunny(`${key}/`, out);
-      else
-        out.push({
-          key,
-          bytes: i.Length,
-          // Bunny's times are UTC without a zone mark.
-          lastModified: new Date(
-            /Z|[+-]\d\d:?\d\d$/.test(i.LastChanged) ? i.LastChanged : `${i.LastChanged}Z`,
-          ),
-        });
-    }
-  }
-
   private localPath(key: string): string {
     const root = resolve(env().STORAGE_LOCAL_DIR);
     const path = resolve(root, key);
     if (!path.startsWith(root + sep)) throw new Error('Bad storage key');
     return path;
-  }
-
-  private bunnyUrl(key: string): string {
-    const region = env().BUNNY_STORAGE_REGION;
-    const host =
-      region && region !== 'de' ? `${region}.storage.bunnycdn.com` : 'storage.bunnycdn.com';
-    const path = key.split('/').map(encodeURIComponent).join('/');
-    return `https://${host}/${encodeURIComponent(env().BUNNY_STORAGE_ZONE!)}/${path}`;
   }
 }
 
