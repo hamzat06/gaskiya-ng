@@ -111,36 +111,51 @@ Two layers (SPEC "Backups"):
 
 1. **Railway's own database backups.** Switch them on in the Postgres service's Backups tab when
    deploying (daily, kept 7 days or more).
-2. **A nightly encrypted dump in a separate private Bunny zone.** At 02:00 Lagos the API runs
-   `pg_dump`, encrypts the file with AES-256-GCM, and uploads it as `db/gaskiya-YYYY-MM-DD.dump.enc`.
-   Backups older than 14 days are deleted. A day that already has a backup is skipped, so retries
-   are safe. If every retry fails, the error goes to Sentry.
+2. **A nightly encrypted dump in a private bucket of its own** (Cloudflare R2, EU; decided 30 Dec
+   2026). At 02:00 Lagos the API runs `pg_dump`, encrypts the file with
+   [age](https://age-encryption.org) to a public key, and uploads it as
+   `db/gaskiya-YYYY-MM-DD.dump.age`. The server holds only the public key: it can make backups but
+   never read one. A day that already has a backup is skipped, so retries are safe. If every retry
+   fails, the error goes to Sentry.
+3. **The bucket lock.** The backups bucket has a 14-day retention rule on `db/`: nobody, not even
+   a leaked key, can delete a backup younger than 14 days. The API deletes backups once they are
+   15 days old (a day past the lock, so a delete is never refused; if one is, it waits for the
+   next night).
 
 Settings on the API:
 
-- `BACKUP_DRIVER=bunny` (staging and production refuse to start without it), `BUNNY_BACKUP_ZONE`,
-  `BUNNY_BACKUP_KEY` and, ideally, `BUNNY_BACKUP_REGION` set to a different region from documents.
-- `BACKUP_ENCRYPTION_KEY`: make it with `openssl rand -base64 32`. **Keep a copy outside Railway**
-  (a password manager the partners can reach). Without it no backup can be read.
+- `BACKUP_DRIVER=s3` (staging and production refuse to start without it), `BACKUP_S3_ENDPOINT`,
+  `BACKUP_S3_BUCKET` (never the documents bucket), `BACKUP_S3_ACCESS_KEY_ID` and
+  `BACKUP_S3_SECRET_ACCESS_KEY` (a token for that bucket only).
+- `BACKUP_ENCRYPTION_PUBLIC_KEY`: the `age1…` line from `age-keygen` (docs/RUNBOOK.md, "Backup
+  key"). **The private key never goes on Railway.** The owner keeps it (a password manager plus
+  an offline copy); without it no backup can be read. Development and tests use a key derived
+  from `JWT_ACCESS_SECRET`.
 - `pg_dump` and `pg_restore` must be the database's major version (decided 29 Dec 2026). The API
   checks at start and before every backup: it uses `PG_BIN_DIR` if set (it must match), else the
   tools on PATH, else the usual install place for that version (Homebrew `postgresql@17`, Debian
   `/usr/lib/postgresql/17`). Staging and production refuse to start without matching tools; locally
   the API logs what to set. `nixpacks.toml` installs the Postgres 17 tools on Railway.
 
-Commands (on the server use `node dist/src/cli/backup-now.js` and `restore-check.js`):
+Commands:
 
-- `pnpm --filter @gaskiya/api backup:now`: takes today's backup straight away.
-- `pnpm --filter @gaskiya/api backup:restore-check`: restores the newest backup into a scratch
-  database (`<name>_restore_check`), compares every table with the live one, then drops it. It
-  never touches the live database.
+- `pnpm --filter @gaskiya/api backup:now` (on the server `node dist/src/cli/backup-now.js`):
+  takes today's backup straight away.
+- `pnpm --filter @gaskiya/api backup:restore-check --identity <key file> --env-file <file>`: the
+  restore drill, **on your own machine** (the private key stays with you). `--env-file` holds the
+  backups bucket's settings (a read-only token is enough). It downloads the newest backup,
+  decrypts it, restores it into a scratch database on your local Postgres
+  (`<name>_restore_check`), checks its tables and migrations, then drops it.
+- `pnpm --filter @gaskiya/api backup:fetch --identity <key file> --env-file <file> --out db.dump`:
+  a decrypted dump, for a real restore (docs/RUNBOOK.md, "Restore a backup").
 
 **Restore test: once a month**, and after any Postgres upgrade. Record it here.
 
-| Date        | Where | Backup                               | Result                              |
-| ----------- | ----- | ------------------------------------ | ----------------------------------- |
-| 28 Dec 2026 | Local | gaskiya-2026-12-28.dump.enc (8.4 MB) | Passed: 30 tables, all counts equal |
+| Date        | Where             | Backup                                | Result                              |
+| ----------- | ----------------- | ------------------------------------- | ----------------------------------- |
+| 28 Dec 2026 | Local             | gaskiya-2026-12-28.dump.enc (8.4 MB)  | Passed: 30 tables, all counts equal |
+| 30 Dec 2026 | Local Garage (s3) | API tests: dump, age, upload, restore | Passed (test/backups)               |
 
-To restore for real (only after a decision to roll back): download the file, decrypt it with
-`decryptFile` from `apps/api/src/backups/backup-crypto.ts`, then
-`pg_restore --no-owner --no-acl --clean --dbname <target> db.dump`.
+To restore for real (only after a decision to roll back): docs/RUNBOOK.md, "Restore a backup"
+(`backup:fetch`, or any age tool: `age -d -i key.txt gaskiya-….dump.age > db.dump`, then
+`pg_restore --no-owner --no-acl --clean --dbname <target> db.dump`).

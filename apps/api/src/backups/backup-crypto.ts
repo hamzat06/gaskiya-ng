@@ -1,57 +1,83 @@
-import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:crypto';
+import { createHmac } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
-import { open, stat } from 'node:fs/promises';
+import { open, readFile } from 'node:fs/promises';
+import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { bech32 } from '@scure/base';
+import { Decrypter, Encrypter, identityToRecipient } from 'age-encryption';
 import { env } from '../config/env.js';
 
 /**
- * Backup files: "GSKBAK01" (8 bytes), a 12-byte IV, the AES-256-GCM ciphertext of the dump, and
- * the 16-byte tag. Streamed, so a large dump never sits in memory. A changed or truncated file
- * fails to decrypt instead of restoring something wrong.
+ * Backup encryption (decided 30 Dec 2026): age (age-encryption.org), to a public key. The server
+ * holds only the public key (BACKUP_ENCRYPTION_PUBLIC_KEY), so it can make backups but never read
+ * one; the owner keeps the private key ("AGE-SECRET-KEY-1…") off Railway, and a restore asks for
+ * it. Any age tool reads the files: `age -d -i key.txt gaskiya-2027-01-04.dump.age > db.dump`.
+ * Streamed both ways, so a large dump never sits in memory.
  */
-const MAGIC = Buffer.from('GSKBAK01');
-const IV_BYTES = 12;
-const TAG_BYTES = 16;
+export const AGE_HEADER = 'age-encryption.org/v1\n';
 
-/** BACKUP_ENCRYPTION_KEY; in development and tests a key derived from the token secret. */
-export function backupKey(): Buffer {
-  const k = env().BACKUP_ENCRYPTION_KEY;
-  if (k) return Buffer.from(k, 'base64');
+/**
+ * Development and tests only: a private key derived from JWT_ACCESS_SECRET, so local backups work
+ * without setting a key. Never on staging or production (they must set the public key).
+ */
+export function devIdentity(): string {
   const e = env().NODE_ENV;
-  if (e !== 'development' && e !== 'test') throw new Error('BACKUP_ENCRYPTION_KEY is not set');
-  return createHmac('sha256', env().JWT_ACCESS_SECRET).update('gaskiya:backups').digest();
+  if (e !== 'development' && e !== 'test')
+    throw new Error('Restoring a backup needs the private key: --identity <file>');
+  const seed = createHmac('sha256', env().JWT_ACCESS_SECRET).update('gaskiya:backups').digest();
+  return bech32.encode('age-secret-key-', bech32.toWords(seed), false).toUpperCase();
 }
 
-export async function encryptFile(src: string, dst: string, key = backupKey()): Promise<void> {
-  const iv = randomBytes(IV_BYTES);
-  const cipher = createCipheriv('aes-256-gcm', key, iv);
-  const out = createWriteStream(dst);
-  out.write(Buffer.concat([MAGIC, iv]));
-  await pipeline(createReadStream(src), cipher, out, { end: false });
-  await new Promise<void>((resolve, reject) =>
-    out.end(cipher.getAuthTag(), (err?: Error | null) => (err ? reject(err) : resolve())),
-  );
+/** The key every backup is encrypted to. */
+export async function backupRecipient(): Promise<string> {
+  return env().BACKUP_ENCRYPTION_PUBLIC_KEY ?? identityToRecipient(devIdentity());
 }
 
-export async function decryptFile(src: string, dst: string, key = backupKey()): Promise<void> {
-  const { size } = await stat(src);
-  const head = MAGIC.length + IV_BYTES;
-  if (size < head + TAG_BYTES) throw new Error('Not a Gaskiya backup (too short)');
-  const fh = await open(src, 'r');
-  const front = Buffer.alloc(head);
-  const tag = Buffer.alloc(TAG_BYTES);
+/** The private key from an age key file (age-keygen's format: comments, then the key). */
+export async function readIdentity(path: string): Promise<string> {
+  const key = (await readFile(path, 'utf8'))
+    .split('\n')
+    .map((l) => l.trim())
+    .find((l) => l.startsWith('AGE-SECRET-KEY-'));
+  if (!key) throw new Error(`No age private key (AGE-SECRET-KEY-…) in ${path}`);
+  return key;
+}
+
+const toWeb = (path: string) =>
+  Readable.toWeb(createReadStream(path)) as unknown as ReadableStream<Uint8Array>;
+const fromWeb = (s: ReadableStream<Uint8Array>) => Readable.fromWeb(s as never);
+
+export async function encryptFile(src: string, dst: string, recipient?: string): Promise<void> {
+  const e = new Encrypter();
+  e.addRecipient(recipient ?? (await backupRecipient()));
+  await pipeline(fromWeb(await e.encrypt(toWeb(src))), createWriteStream(dst));
+}
+
+/** Fails, writing nothing usable, for another key or a changed or cut-short file. */
+export async function decryptFile(src: string, dst: string, identity: string): Promise<void> {
+  const d = new Decrypter();
+  d.addIdentity(identity);
+  let plain: ReadableStream<Uint8Array>;
   try {
-    await fh.read(front, 0, head, 0);
-    await fh.read(tag, 0, TAG_BYTES, size - TAG_BYTES);
+    plain = await d.decrypt(toWeb(src));
+  } catch (e) {
+    if (/no identity matched/i.test((e as Error).message))
+      throw new Error(
+        'This backup was encrypted to another key: pass its private key with --identity <file>',
+      );
+    throw e;
+  }
+  await pipeline(fromWeb(plain), createWriteStream(dst));
+}
+
+/** True when a file is an age file: nothing else is ever uploaded as a backup. */
+export async function isEncrypted(path: string): Promise<boolean> {
+  const fh = await open(path, 'r');
+  try {
+    const head = Buffer.alloc(AGE_HEADER.length);
+    await fh.read(head, 0, head.length, 0);
+    return head.toString('latin1') === AGE_HEADER;
   } finally {
     await fh.close();
   }
-  if (!front.subarray(0, MAGIC.length).equals(MAGIC)) throw new Error('Not a Gaskiya backup');
-  const decipher = createDecipheriv('aes-256-gcm', key, front.subarray(MAGIC.length));
-  decipher.setAuthTag(tag);
-  await pipeline(
-    createReadStream(src, { start: head, end: size - TAG_BYTES - 1 }),
-    decipher,
-    createWriteStream(dst),
-  );
 }

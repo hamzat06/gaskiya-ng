@@ -10,7 +10,7 @@ import { createBaseClient } from '../prisma/prisma.factory.js';
  */
 async function main() {
   if (env().BACKUP_DRIVER === 'off') {
-    console.error('BACKUP_DRIVER is off. Set it to local or bunny.');
+    console.error('BACKUP_DRIVER is off. Set it to local or s3.');
     process.exitCode = 1;
     return;
   }
@@ -25,6 +25,8 @@ async function main() {
   );
   if (r.pruned.length)
     console.log(`Removed ${r.pruned.length} older backup(s): ${r.pruned.join(', ')}`);
+  if (r.kept.length)
+    console.log(`Not removed yet (the store refused; tried again tomorrow): ${r.kept.join(', ')}`);
 }
 
 main().catch((e: unknown) => {

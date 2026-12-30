@@ -164,21 +164,28 @@ const Env = z.object({
     .or(z.literal('').transform(() => undefined)),
   /**
    * Nightly database backups (SPEC "Backups"). off: none (tests, and local unless asked).
-   * local: encrypted dumps in BACKUP_LOCAL_DIR. bunny: the separate private backup zone.
-   * Staging and production must use bunny.
+   * local: encrypted dumps in BACKUP_LOCAL_DIR. s3: a private bucket of their own (Cloudflare R2
+   * on staging and production, decided 30 Dec 2026; the local Garage elsewhere).
+   * Staging and production must use s3.
    */
-  BACKUP_DRIVER: z.enum(['off', 'local', 'bunny']).default('off'),
+  BACKUP_DRIVER: z.enum(['off', 'local', 's3']).default('off'),
   BACKUP_LOCAL_DIR: z.string().default('.backups'),
-  /** Encrypts every dump (AES-256-GCM). 32 bytes, base64. Required outside development. */
-  BACKUP_ENCRYPTION_KEY: z
+  /** The backups bucket: never the documents one, with its own token. */
+  BACKUP_S3_ENDPOINT: z.preprocess((v) => (v === '' ? undefined : v), z.url().optional()),
+  BACKUP_S3_BUCKET: z.string().optional(),
+  BACKUP_S3_ACCESS_KEY_ID: z.string().optional(),
+  BACKUP_S3_SECRET_ACCESS_KEY: z.string().optional(),
+  /**
+   * Every dump is encrypted to this age public key ("age1…") before it leaves the server
+   * (decided 30 Dec 2026). The private key never goes on Railway: the owner keeps it, and a
+   * restore asks for it (RUNBOOK "Backups"). Required with BACKUP_DRIVER on staging and
+   * production; development and tests use a key derived from JWT_ACCESS_SECRET.
+   */
+  BACKUP_ENCRYPTION_PUBLIC_KEY: z
     .string()
+    .regex(/^age1[02-9ac-hj-np-z]{20,}$/, 'must be an age public key (age1…)')
     .optional()
-    .or(z.literal('').transform(() => undefined))
-    .refine((v) => !v || Buffer.from(v, 'base64').length === 32, 'must be 32 bytes, base64'),
-  BUNNY_BACKUP_ZONE: z.string().optional(),
-  BUNNY_BACKUP_KEY: z.string().optional(),
-  /** Empty for the main region; a different region from the documents zone is better. */
-  BUNNY_BACKUP_REGION: z.string().optional(),
+    .or(z.literal('').transform(() => undefined)),
   /** Folder holding pg_dump and pg_restore, when the ones on PATH are older than the server. */
   PG_BIN_DIR: z.string().optional(),
   SENTRY_DSN: z
@@ -294,17 +301,30 @@ export function validateEnv(source: Record<string, string | undefined>): Env {
     }
   }
   const deployed = parsed.data.NODE_ENV === 'production' || parsed.data.NODE_ENV === 'staging';
-  if (deployed && parsed.data.BACKUP_DRIVER !== 'bunny') {
-    throw new Error('Invalid environment variables: BACKUP_DRIVER (must be bunny)');
+  if (deployed && parsed.data.BACKUP_DRIVER !== 's3') {
+    throw new Error('Invalid environment variables: BACKUP_DRIVER (must be s3)');
+  }
+  if (deployed && !parsed.data.BACKUP_ENCRYPTION_PUBLIC_KEY) {
+    throw new Error('Invalid environment variables: BACKUP_ENCRYPTION_PUBLIC_KEY');
   }
   if (
-    parsed.data.BACKUP_DRIVER === 'bunny' &&
-    (!parsed.data.BUNNY_BACKUP_ZONE ||
-      !parsed.data.BUNNY_BACKUP_KEY ||
-      !parsed.data.BACKUP_ENCRYPTION_KEY)
+    parsed.data.BACKUP_DRIVER === 's3' &&
+    (!parsed.data.BACKUP_S3_ENDPOINT ||
+      !parsed.data.BACKUP_S3_BUCKET ||
+      !parsed.data.BACKUP_S3_ACCESS_KEY_ID ||
+      !parsed.data.BACKUP_S3_SECRET_ACCESS_KEY)
   ) {
     throw new Error(
-      'Invalid environment variables: BUNNY_BACKUP_ZONE, BUNNY_BACKUP_KEY, BACKUP_ENCRYPTION_KEY (needed when BACKUP_DRIVER=bunny)',
+      'Invalid environment variables: BACKUP_S3_ENDPOINT, BACKUP_S3_BUCKET, BACKUP_S3_ACCESS_KEY_ID, BACKUP_S3_SECRET_ACCESS_KEY (needed when BACKUP_DRIVER=s3)',
+    );
+  }
+  if (
+    parsed.data.BACKUP_DRIVER === 's3' &&
+    parsed.data.STORAGE_DRIVER === 's3' &&
+    parsed.data.BACKUP_S3_BUCKET === parsed.data.STORAGE_S3_BUCKET
+  ) {
+    throw new Error(
+      'Invalid environment variables: BACKUP_S3_BUCKET (must differ from STORAGE_S3_BUCKET)',
     );
   }
   if (
